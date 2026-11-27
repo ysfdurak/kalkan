@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <!-- Aynı politika sunucu başlığında da var (frame-ancestors yalnız orada); bu satır dosya başka yerden sunulursa korur. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://olcum.ysfdurak.com; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f4e5f">
+  <title>Kalkan · Yaşayan İSG risk değerlendirmesi</title>
+  <meta name="description" content="Ramak kala, saha turu ve periyodik kontroller İSG uzmanının onayıyla risk kaydını günceller. Her puan değişikliğinin arkasında kanıt, tarih ve onaylayan var.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="atla" href="#icerik">İçeriğe geç</a>
+  <header class="ust">
+    <div class="sarmal ust-ic">
+      <a class="marka" href="#/">
+        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M16 2 L28 7 V15 C28 23 22 28 16 30 C10 28 4 23 4 15 V7 Z" fill="currentColor"/><path d="M11 16 l4 4 l7 -8" stroke="#f2b134" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Kalkan</span>
+      </a>
+      <nav class="menu" id="menu" aria-label="Ana menü"></nav>
+      <div class="rol-kutu" id="rol-kutu"></div>
+    </div>
+  </header>
+  <p class="demo-serit gizli" id="demo-serit">Deneme alanı: Yıldız Ev &amp; Yaşam deposu, son 12 ayın <strong>sentetik</strong> verisi. Yaptığın değişiklikler yalnız sana ait ve 24 saat sonra silinir.</p>
+  <main class="sarmal" id="icerik" tabindex="-1">
+    <p class="yukleniyor">Yükleniyor…</p>
+  </main>
+  <div class="bildirim-kutu" id="toast" role="status" aria-live="polite"></div>
+  <footer class="sarmal alt-bilgi">
+    <span>Kalkan bir İSG uzmanının yerine geçmez: puanı uzman verir, Kalkan kanıtı toplar ve süreyi sayar.</span>
+    <a href="https://ysfdurak.com/tr/projeler/kalkan/">Proje sayfası</a>
+    <a href="https://github.com/ysfdurak/kalkan">Kaynak kod</a>
+  </footer>
+</body>
+</html>

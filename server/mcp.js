@@ -1,0 +1,82 @@
+// Kalkan MCP kapısı: servis katmanındaki okuma işlerini MCP araçları olarak sunar.
+//
+// İkili yapı:  çekirdek (src/cekirdek: katalog, kurallar, üretici) + servis (server/servis.js)
+//                ├─ web kapısı: /api/...  (arayüz)
+//                └─ MCP kapısı: /mcp      (Claude ve diğer MCP istemcileri)
+// Bu dosya kural İÇERMEZ. Araçların hepsi salt okumadır: puan değiştirmek ve DÖF kapatmak yalnız uzmanın arayüzden
+// yapacağı işlerdir (bir yapay zekâ asistanına bırakılmaz). Demoda araçlar her gün yeniden üretilen vitrin alanını okur.
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { z } from 'zod';
+import { KuralHatasi } from '../src/cekirdek/kurallar.js';
+
+const OKUMA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
+const OKUYUCU = { rol: 'mudur', kisi: 'mcp', ad: 'MCP' };
+
+export const MCP_ARAC_ADLARI = ['pano_ozeti', 'risk_kaydi', 'risk_detayi', 'oneri_kuyrugu', 'dof_listesi', 'dof_detayi', 'kontrol_durumu', 'bildirimler'];
+
+const talimat = (demo) => `Kalkan, Yıldız Ev & Yaşam deposunun yaşayan İSG risk kaydıdır: ramak kala bildirimleri, saha turu bulguları, DÖF'ler ve periyodik kontroller.
+${demo ? 'Veri SENTETİKTİR (hikâyeli desenlerle üretilmiş demo). Cevaplarda bunu belirt.\n' : ''}Puan Fine-Kinney ile verilir: R = O × F × Ş. Sınıflar: 400+ tolerans gösterilemez, 200-400 esaslı, 70-200 önemli, 20-70 olası, 20 altı önemsiz.
+Öneriler puanı değiştirmez; uzmanın gözden geçirmesi gereken riskleri gösterir. Puanı yalnız İSG uzmanı değiştirir.
+Kodlar: risk R-01, DÖF D-001, bildirim B-0001, bölge MK/TP/OF/YR/SJ/ST/SV, varlık RAF-A, FL-07, YT-05, EP-02.
+Bu araçlar salt okumadır; değişiklik için kullanıcıyı Kalkan arayüzüne yönlendir.`;
+
+export function createMcpHandler({ servis, demo = true, log = () => {} }) {
+  const s = () => servis();
+  const ARACLAR = [
+    ['pano_ozeti', 'Yönetici özeti: sayılar (esaslı risk, geciken DÖF, kontrol sorunları, son 30 gün ramak kala), en yüksek riskler, aylık bildirim eğilimi.', {},
+      () => { const p = s().pano(OKUYUCU); return { sayilar: p.sayilar, enYuksek: p.enYuksek.map(kisa), aylar: p.aylar }; }],
+    ['risk_kaydi', 'Risk kaydının tamamı, puana göre büyükten küçüğe: bölge, tehlike, O/F/Ş, R, sınıf, açık DÖF ve etkin öneri sayısı.', {},
+      () => ({ riskler: s().riskler(OKUYUCU).riskler.map(kisa) })],
+    ['risk_detayi', 'Tek riskin puan geçmişi (gerekçe ve kanıtla), bağlı bildirimleri, DÖF\'leri, dayandığı kontroller ve öneriler.', {
+      id: z.string().regex(/^R-\d{2,3}$/).describe('Risk kodu, ör. R-01.'),
+    }, (a) => s().riskDetay(OKUYUCU, a.id)],
+    ['oneri_kuyrugu', 'Kanıt yüzünden uzmanın gözden geçirmesi gereken riskler ve nedenleri (ramak kala eşiği, süresi geçen ya da uygunsuz kontrol, geri gelen DÖF).', {},
+      () => ({ oneriler: s().pano(OKUYUCU).oneriKuyrugu })],
+    ['dof_listesi', 'Düzeltici/önleyici faaliyetler: sorumlu, termin, durum, gecikme ve 30. gün kalıcılık durumu.', {
+      durum: z.enum(['acik', 'yapiliyor', 'dogrulama', 'kapandi']).optional().describe('Yalnız bu durumdakiler.'),
+    }, (a) => s().doflar(OKUYUCU, { durum: a.durum })],
+    ['dof_detayi', 'Tek DÖF\'ün olay geçmişi, fotoğraf kanıtları ve kaynak bildirimi.', {
+      id: z.string().regex(/^D-\d{3,4}$/).describe('DÖF kodu, ör. D-005.'),
+    }, (a) => s().dofDetay(OKUYUCU, a.id)],
+    ['kontrol_durumu', 'Periyodik kontroller (raf, kaldırma ekipmanı, yangın söndürücü, elektrik): sorunlular önce; son kontrol, sonraki tarih, bağlı riskler.', {},
+      () => s().kontroller(OKUYUCU)],
+    ['bildirimler', 'Ramak kala ve saha turu bildirimleri (yeniden eskiye). Bildiren adları dönmez.', {
+      tur: z.enum(['ramak_kala', 'bulgu']).optional(),
+      durum: z.enum(['yeni', 'baglandi', 'kapandi']).optional(),
+      bolge: z.enum(['MK', 'TP', 'OF', 'YR', 'SJ', 'ST', 'SV']).optional(),
+      risk: z.string().regex(/^R-\d{2,3}$/).optional(),
+      limit: z.number().int().min(1).max(200).optional().describe('Varsayılan 50.'),
+    }, (a) => ({ bildirimler: s().bildirimler(OKUYUCU, { ...a, limit: a.limit ?? 50 }).bildirimler.map(({ bildiren, fotolar, ...b }) => b) })],
+  ];
+
+  function buildServer() {
+    const server = new McpServer({ name: 'kalkan', version: '0.1.0' }, { instructions: talimat(demo) });
+    for (const [name, description, inputSchema, calistir] of ARACLAR) {
+      server.registerTool(name, { description, inputSchema, annotations: OKUMA }, async (args) => {
+        try {
+          return { content: [{ type: 'text', text: JSON.stringify(calistir(args), null, 2) }] };
+        } catch (err) {
+          if (err instanceof KuralHatasi) return { isError: true, content: [{ type: 'text', text: err.message }] };
+          log(`MCP hatası (${name}): ${err?.stack || err}`);
+          return { isError: true, content: [{ type: 'text', text: 'İstek işlenemedi.' }] };
+        }
+      });
+    }
+    return server;
+  }
+
+  async function handle(req, res, body) {
+    const server = buildServer();
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    res.on('close', () => { transport.close(); server.close(); });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, body);
+  }
+  return { handle };
+}
+
+/** MCP cevaplarını kısa tutmak için risk özeti. */
+function kisa(r) {
+  return { id: r.id, bolge: r.bolgeAd, tehlike: r.tehlike, risk: r.risk, o: r.o, f: r.f, s: r.s, R: r.R, sinif: r.sinifAd, acikDof: r.acikDof, oneri: r.oneriler.length };
+}

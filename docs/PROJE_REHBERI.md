@@ -1,0 +1,209 @@
+# Kalkan · Proje rehberi
+
+Yaşayan belge: kod değişince aynı commit'te güncellenir. Ortak altyapı (GitHub, Cloudflare, VPS, Caddy, yedek, güvenlik temeli) ysfdurak.com deposundaki el kitabındadır; burada yalnız Kalkan'a özgü olan var.
+
+## 1. Bir bakışta
+
+| | |
+| --- | --- |
+| **Ne** | Yaşayan İSG risk değerlendirmesi: ramak kala, saha turu, Fine-Kinney risk kaydı, DÖF ve doğrulama, periyodik kontroller |
+| **Kimin için** | Depo ve üretim sahası: çalışan, vardiya amiri, İSG uzmanı, depo müdürü |
+| **Canlı adres** | https://kalkan.ysfdurak.com **[doğrulanacak: henüz kurulmadı]** |
+| **Depo** | github.com/ysfdurak/kalkan **[doğrulanacak: henüz açılmadı]** |
+| **Durum** | 0.1.0: V1 (çekirdek + periyodik kontroller) bitti, yerelde commit'li. V2: kaza kaydı ve kök neden |
+| **Kapsam belgesi** | "Kalkan — Kapsam belgesi" (Claude Docs) |
+| **Aşama** | Portföy 2. aşama: sunucu var, ücretli API yok |
+
+## 2. Sorun ve kararlar
+
+**Sorun.** Risk değerlendirmesi kanunen yapılır ama sahadaki değişikliği izlemez: dosya imzalanır, sonraki yenilemeye kadar aynı puanlarla durur. Ramak kala defterde kaybolur, DÖF "yapıldı" diye kapanır ama sorun geri gelir, kontrol tarihleri ayrı Excel'lerde durur. Denetimde "bu riski neden 70'ten 30'a indirdiniz?" sorusunun cevabı olan fotoğraf, tarih ve onay bir arada değildir.
+
+**İddia (tek cümle):** Her puan değişikliğinin arkasında kanıt, tarih ve onaylayan olsun.
+
+| Karar | Neden | Bedeli |
+| --- | --- | --- |
+| Puanı **yalnız uzman** değiştirir; Kalkan öneri üretir | Risk değerlendirmesi yasal olarak uzmanın imzasıdır; otomatik puan hem yanlış hem savunulamaz olurdu | Uzman bakmazsa öneriler birikir (pano bunu sayıyla gösterir) |
+| **Puan düşüşü kanıt ister** (doğrulanmış DÖF ya da yeni önlem) | "Kâğıt üstünde iyileşme"yi engeller; denetimin en çok sorduğu soru budur | Uzman için bir alan daha |
+| DÖF "yapıldı" ile kapanmaz: sonra fotoğrafı + uzman onayı + 30. gün fotoğrafı | Sahada en sık görülen sorun: kapanan iş birkaç hafta sonra eskiye döner | Amire iki fotoğraf işi |
+| Kapanan DÖF'ün konusu 30 gün içinde geri gelirse **sistem yeniden açar** | Bağı insan kurmak zorunda kalmasın | Yanlış bağlanan bildirim DÖF'ü gereksiz açabilir (uzman bağlarken görür) |
+| Ramak kala **anonim** olabilir, takip koduyla geri bildirim | Ramak kala ancak bildiren cezalandırılmayacağına inanırsa gelir | Anonim bildirimde ek soru sorulamaz |
+| Demoda **gerçek fotoğraf yok**, hazır sahne görselleri | Ziyaretçi iş yeri fotoğrafı (yüz, plaka, ticari sır) yükleyebilirdi | Demo daha az "gerçek" görünür |
+| Demo: **ziyaretçi başına ayrı SQLite dosyası** | Herkes her rolü özgürce dener, birbirinin verisini bozmaz; silmek dosya silmek kadar basit | Disk: alan başına ~200 KB, 200 alan sınırı |
+| Pusula bağlantısı **V1.1'e** kaldı | Nabız'da da Pusula bağını kaldırmıştık; V1 kendi ayakları üzerinde durmalı | DÖF'ler Pusula'da görünmüyor |
+| Fine-Kinney, 5×5 matris yok | Türkiye'de depo ve üretimde en yaygın yöntem | 5×5 kullanan işyeri için uyarlama gerekir |
+
+## 3. Mimari ve veri akışı
+
+```mermaid
+flowchart LR
+  T[Telefon<br/>çalışan, amir] --> C[Caddy]
+  M[Masaüstü<br/>uzman, müdür] --> C
+  C --> W[/api + arayüz/]
+  CL[Claude] -->|anahtarla, salt okuma| MCP[/mcp/]
+  W --> S[servis.js<br/>rol denetimi, iş akışı]
+  MCP --> S
+  S --> K[kurallar.js<br/>puan, DÖF makinesi, öneriler]
+  S --> DB[(SQLite<br/>alan başına bir dosya)]
+  S --> F[foto/<br/>EXIF silinmiş]
+```
+
+**Bir bildirimin yolculuğu:**
+
+```
+Çalışan QR → #/bildir → POST /api/bildirim (kurumda BILDIRIM_KODU, saatte 10 sınırı)
+  → servis.bildirimEkle: kategori/bölge/nokta doğrulanır, metin 10-600 karakter, takip kodu üretilir
+  → bildirim.durum = 'yeni' → uzmanın gelen kutusu
+Uzman → "Riske bağla" → servis.bildirimIsle
+  → bildirim.risk = R-01, durum = 'baglandi', not → takip kodundan bildirene görünür
+  → dofYenidenAc: R-01'in son 30 günde kapanmış DÖF'ü varsa → durum 'yapiliyor', yeniden_acilma++
+Risk kartı açılınca → kurallar.oneriler(son 90 günde ≥3 ramak kala?) → "olasılığı 3 → 6 yükselt" önerisi
+Uzman puanı değiştirir → kurallar.puanDegisikligi (düşüşse DÖF ya da yeni önlem şart) → puan_gecmisi + denetim
+```
+
+**DÖF durum makinesi** (`kurallar.js → GECISLER`):
+
+```mermaid
+stateDiagram-v2
+  [*] --> acik: uzman açar
+  acik --> yapiliyor: amir/uzman
+  acik --> dogrulama: amir/uzman + sonra fotoğrafı
+  yapiliyor --> dogrulama: amir/uzman + sonra fotoğrafı
+  dogrulama --> kapandi: yalnız uzman
+  dogrulama --> yapiliyor: uzman geri çevirir (not zorunlu)
+  kapandi --> yapiliyor: sistem (konu 30 gün içinde geri geldi)
+```
+
+## 4. Teknoloji seçimleri
+
+| Seçim | Neden | Elenen |
+| --- | --- | --- |
+| Node 22 + yerleşik `node:sqlite` | Pusula, Destek, Arıza Defteri ile aynı yığın; güvenlik temeli, Dockerfile, Caddy kalıpları aynen | Python/FastAPI: kalıp birliği bozulurdu |
+| Bağımlılık: yalnız MCP SDK ve zod | Arayüz düz HTML/JS/CSS, derleme yok; tedarik zinciri yüzeyi küçük | React: bu ekran sayısı için gereksiz |
+| Fotoğraf: yeniden kodlama yok, segment temizliği | `sharp` yerli kütüphane ister (imaj büyür, açık yüzeyi artar); EXIF/GPS'i atmak için JPEG segmentlerini ve PNG parçalarını ayıklamak yeter | `sharp`, ImageMagick |
+| Yerleşim planı SVG (1000 × 600 birim) | Bölge dikdörtgen, dokunulan nokta `getScreenCTM().inverse()` ile plan koordinatına çevrilir | Harita kütüphanesi |
+| Tek sayfa, `#` ile gezinme | Sunucu tek `index.html` sunar; yönlendirme tarayıcıda | Sunucu tarafı şablon |
+
+## 5. Kod turu
+
+| Dosya | Ne yapar, neden böyle |
+| --- | --- |
+| `src/cekirdek/katalog.js` | Bölgeler (plan koordinatları), Fine-Kinney ölçekleri, kontrol türleri ve periyotları, başlangıç riskleri, roller ve yetkileri, eşikler. **Yasal sayıların tek yeri**: değişirse yalnız burası değişir. |
+| `src/cekirdek/kurallar.js` | Saf işlevler: `puan`, `sinif`, `puanDegisikligi` (düşüş kanıt ister), `dofGecisi` (kim hangi durumdan hangisine), `kontrolDurumu`, `oneriler`. Veritabanı bilmez; bu yüzden testi kolay. |
+| `src/cekirdek/uretici.js` | Hikâyeli 12 aylık veri: altı tasarlanmış desen (bkz. §7) + sınırlı arka plan. Tohum sabit, tarihler üretim anına göre kayar. Arka plan bildirimleri, kapanmış DÖF'ün 30 günlük penceresine **düşmez** (düşseydi DÖF'ün yeniden açılması gerekirdi; test bunu denetler). |
+| `server/servis.js` | Tek iş kapısı: her işlem `yetki(oturum, '...')` ile başlar, kuralı çağırır, `store.islem()` içinde yazar, `denetim` kaydı bırakır. |
+| `server/app.js` | HTTP: oturum çözümü (demo çerezi / kurum oturumu), Origin denetimi, hız sınırları, güvenlik başlıkları, statik dosyalar. Kural içermez. |
+| `server/alanlar.js` | Demo alanları: oluştur, aç (en çok 40'ı bellekte), 24 saat sonra sil; MCP için günlük vitrin alanı. |
+| `server/foto.js` | JPEG'de APP1–APP15 ve COM, PNG'de görüntü dışı parçalar atılır. Yalnız biçimi doğrulanan JPEG/PNG kabul edilir. |
+| `server/mcp.js` | 8 salt okuma aracı; bildiren adı dönmez. |
+| `web/app.js` | Rol başına sayfalar (`SAYFALAR.masa`, `.bugun`, `.pano`…), plan çizimi, formlar. `innerHTML` yok, her metin `textContent`. |
+
+**Şöyle daha iyi olur:** `web/app.js` tek dosyada ~800 satır. Rol başına modüllere (`masa.js`, `pano.js`) bölmek okumayı kolaylaştırır; derleme adımı istemeden ES modülleriyle yapılabilir.
+
+## 6. Sunucu ve yayın
+
+Ayrıntı: [SUNUCU_KURULUMU.md](SUNUCU_KURULUMU.md). Özet: Cloudflare'de `kalkan` A kaydı (turuncu bulut) → `bash ~/ysfdurak.com/sunucu/kurulum-kalkan.sh` → konteyner `kalkan`, birim `kalkan_kalkan-data`, Caddy bloğu `kalkan.ysfdurak.com { import uygulama kalkan:8080 }`.
+
+Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: ALL`, `no-new-privileges`, bellek 384 MB, 128 süreç, kayıt 3 × 10 MB, port açılmaz.
+
+## 7. Testler
+
+`npm test` (19 test) + tarayıcı duman testi (CI'da Chrome ile).
+
+| Test dosyası | Neyi korur |
+| --- | --- |
+| `kurallar.test.js` | Fine-Kinney sınırları, kanıtsız düşüşün reddi, DÖF makinesi (amir kapatamaz, fotoğrafsız doğrulama yok), kontrol durumu, önerilerin eşiği ve gözden geçirme sonrası susması |
+| `uretici.test.js` | Altı hikâye deseni veride; aynı tohum aynı veri; kapanmış DÖF penceresinde bağlı bildirim yok (3 farklı gün kaymasıyla); gelecekte kayıt yok |
+| `api.test.js` | Güvenlik başlıkları, dizin gezme yok, başka siteden istek reddi, roller (çalışan risk kaydını göremez, amir puan değiştiremez), demo IP sınırı, kurum girişi ve çıkışı, bildirim kodu, JPEG'den EXIF/GPS'in silinmesi, bağlanmamış fotoğrafın 1 gün sonra silinmesi, MCP anahtarı ve salt okuma |
+| `tests/tarayici/duman_test.py` | Dört rolün ana sayfası üç görünümde (masaüstü, koyu, telefon) açılır; konsol hatası, CSP ihlali, yatay taşma yok |
+
+**Örneklem (27.11.2026, yerel, Chromium 390 px):**
+
+| Adım | Beklenen | Gözlenen | Durum |
+| --- | --- | --- | --- |
+| Çalışan: plana dokunup Rampa 3'te ramak kala | Bölge MK seçilir, takip kodu çıkar | MK, kod 9XUDJVSX | Geçti |
+| Uzman: bildirimi R-01'e bağla | R-01 seçili gelir (aynı bölge), not gider | "R-01'e bağlandı" | Geçti |
+| Uzman: öneriyi okuyup O 3 → 6 | 270 → 540, tolerans gösterilemez | Aynı | Geçti |
+| Uzman: kanıtsız puan düşürme | Reddedilir | "Puan düşürmek için doğrulanmış…" | Geçti |
+| Uzman: FL-07 DÖF'ünü onayla | Kapandı, 30. gün beklenir | Aynı | Geçti |
+| Çalışan: takip kodu | Uzman notu ve açılan faaliyet görünür | Aynı, kişi adı yok | Geçti |
+| Çalışan: risk kaydını aç | 403, "bu rol için değil" | Aynı | Geçti |
+
+> 🧪 **Burada bir test daha yapalım:** Gerçek Android telefonda (Chrome) QR bağlantısıyla bildirim formunu açıp plana parmakla dokunmak ve kurum modunda kameradan fotoğraf çekmek. Kamera izni `Permissions-Policy: camera=(self)` ile açık; gerçek cihazda denenmedi.
+
+> 🧪 **Bir test daha:** Bir İSG uzmanına R-01'in risk kartını ve puan formunu gösterip "bu akış sizin yaptığınız işe uyuyor mu?" diye sormak. Özellikle: Fine-Kinney tablosu, kontrol periyotları ve "puan düşüşü kanıt ister" kuralı.
+
+## 8. Kullanıcı gözüyle inceleme
+
+İlk sürümde 390 ve 1350 px'te, dört rolle gezildi. Bulunan ve düzeltilenler:
+
+| Bulgu | Düzeltme |
+| --- | --- |
+| Telefonda menü üç satıra yayılıp ekranın üçte birini kaplıyordu | Menü tek satır, yatay kayar; rol seçici markanın yanında |
+| Plan yazıları telefonda ~8 px kalıyordu, rampa etiketleri bölge adına biniyordu | Kısa bölge adları (34 birim), rampalar R1–R4, ekipman simgeleri etiketlerden uzağa |
+| Bildirim formunda plan beyaz kart üstünde görünmüyordu | Renksiz bölgeler açık zemin rengiyle |
+| Bildirim gönderilince ekran değişmiyordu (sonuç, yönlendiricinin geçici kabına yazılıyordu) | Sayfa kalıcı bir köke yazıyor |
+| Amirin "sana atanmış" listesinde kapanmış DÖF görünüyordu | Kapanmışlar yalnız "30. gün fotoğrafı" bölümünde |
+| Amir, doğrulamadaki işinde neden düğme olmadığını anlamıyordu | "İSG uzmanının onayını bekliyor" notu |
+| Uzmanın gelen kutusunda 5S bulgusu İSG bildiriminin önüne geçiyordu | İSG önce |
+
+**Alan uzmanı gözüyle (gerçekçilik):** Eşikler (3 ramak kala / 90 gün, 30 gün) sahadan gelmeyen sayılardır; ekranda ve katalogda "varsayılan" olarak durur. Kontrol periyotları ve Fine-Kinney sınırları [doğrulanacak].
+
+**Ders:** Bildirim sonrası boş ekran hatasını 19 test bulmadı; görevle (bir bildirim gönder) bulundu.
+
+## 9. Bilinen sınırlar ve sonraki adımlar
+
+- **V2:** Kaza kaydı, yasal bildirim süresi için geri sayım **[doğrulanacak: 6331 ve 5510'a göre süre]**, 5 Neden, ramak kala–kaza ilişkisi.
+- **V1.1:** Pusula'ya tek yönlü DÖF aktarımı (MCP ile), 5×5 matris seçeneği.
+- Fotoğraftan otomatik tehlike tespiti yok (3. aşama, görüntü modeli ister).
+- Kurumda e-posta/parola girişi var; Microsoft/Google ile giriş yok.
+- Demo alanı ziyaretçi başına; bir ziyaretçinin yaptığını başkası görmez (bilinçli).
+- Arayüz Türkçe; İngilizce yok.
+
+## 10. Mülakat soruları
+
+**S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
+C: Risk değerlendirmesi yasal olarak İSG uzmanının ve işverenin imzasıdır. Otomatik puan, kimsenin savunamayacağı bir sayı üretirdi. Kalkan'ın işi kanıtı toplayıp uzmanın önüne doğru zamanda koymak: "son 90 günde 3 ramak kala geldi, olasılığı yükseltmeyi değerlendir". Karar ve imza uzmanda kalır, her kararın gerekçesi kayıtlı olur.
+
+**S: Puan düşüşüne neden kural koydun, artışa koymadın?**
+C: Riskin olduğundan düşük görünmesi, yüksek görünmesinden daha tehlikeli. Denetimde en çok sorulan soru "bu puan neden düştü?" olur. Bu yüzden düşüş ya doğrulanmış bir DÖF'e ya da yeni yazılmış bir önleme bağlı. Artış zaten temkinli tarafta.
+
+**S: DÖF'ü neden "tamamlandı" ile kapatmıyorsun?**
+C: Sahada en sık gördüğüm şey: iş yapıldı denir, birkaç hafta sonra eski hâline döner. Bu yüzden üç adım var: amirin "sonra" fotoğrafı, uzmanın onayı, 30. gün kalıcılık fotoğrafı. Konu 30 gün içinde yeniden bildirilirse sistem DÖF'ü kendisi yeniden açar ve puan düşüşünün geri alınmasını önerir.
+
+**S: Demo verisini nasıl ürettin, gerçek mi?**
+C: Sentetik. 12 aylık, hikâyeli: Rampa 3'te sıklaşan ramak kalalar, geri gelen bir kayma DÖF'ü, başarılı bir acil çıkış DÖF'ü, uygunsuz çıkan forklift kontrolü, termini geçmiş bir DÖF, süresi geçmiş raf muayenesi. Desenleri ben tasarladığım için Kalkan'ın "bulduğu" şeyi önceden biliyorum; bunu açıkça söylüyorum. Gösterdiği şey bulmak değil, kanıtın puana nasıl yol açtığı.
+
+**S: Fotoğraflardaki konum bilgisini nasıl siliyorsun?**
+C: Yeniden kodlamadan: JPEG'de EXIF ve XMP, APP1–APP15 segmentlerinde durur; görüntü verisi SOS'tan sonra gelir. Segmentleri tek tek okuyup APP1–APP15 ve yorumları atıyorum. PNG'de de görüntü için gereken parçalar dışındakileri (tEXt, eXIf…) atıyorum. Böylece yerli bir görüntü kütüphanesi kurmam gerekmedi. Testte içine "GPS" yazılmış bir JPEG yükleyip diske yazılan dosyada olmadığını denetliyorum.
+
+**S: Demo ziyaretçileri birbirinin verisini bozmasın diye ne yaptın?**
+C: Her ziyaretçiye ayrı SQLite dosyası. Alan açılınca sentetik veri ~10 ms'de üretiliyor. 24 saat kullanılmayan dosya siliniyor; aynı anda 200 alan, IP başına saatte 5 alan sınırı var. IP'yi kaydetmiyorum, yalnız bellekte tuzlu özetini tutuyorum.
+
+**S: Bu projede en zor karar neydi?**
+C: Anonim bildirim. Anonimlik ramak kala sayısını artırır ama uzman soru soramaz. Ortası takip kodu oldu: bildiren adını vermeden uzmanın notunu ve açılan faaliyeti görebiliyor. Bu, bildirmenin bir işe yaradığını göstererek bir sonraki bildirimi teşvik ediyor.
+
+## 11. Kendini test et
+
+<details><summary>1. Bir risk O=0,5, F=6, Ş=40. Puanı ve sınıfı?</summary>120, önemli (70–200).</details>
+<details><summary>2. Amir bir DÖF'ü "kapandı" yapabilir mi?</summary>Hayır. Amir yalnız doğrulamaya gönderir; kapatmak uzmanın. `kurallar.js → GECISLER`.</details>
+<details><summary>3. Uzman R-05'in puanını 54'ten 18'e indirmek istiyor; neye ihtiyacı var?</summary>Kapanmış (doğrulanmış) bir DÖF'e ya da yeni yazılmış bir önleme. Yoksa `kanitsiz_dusus` hatası.</details>
+<details><summary>4. Uzman bir öneriye "gözden geçirdim" dedi. Ertesi gün aynı riske yeni ramak kala gelirse?</summary>Öneri yeniden çıkar: öneri, kanıtı son gözden geçirmeden yeniyse etkindir.</details>
+<details><summary>5. Demoda bir ziyaretçi gerçek fotoğraf yükleyebilir mi?</summary>Hayır; `/api/fotograf` demoda reddeder, form yalnız sahne görsellerini gösterir.</details>
+<details><summary>6. Takip kodunda neden 0, O, 1, I, L yok?</summary>Telefonda karışırlar; kod elle yazılabiliyor.</details>
+
+## 12. Elle yapılacak alıştırma ve 5 dakikalık demo
+
+**Alıştırma:** `src/cekirdek/katalog.js → AYARLAR.ramakKalaEsik`'i 3'ten 2'ye indir, `npm test` çalıştır. Hangi test neden kırılıyor? (Cevap: `kurallar.test.js`'deki "iki bildirim eşik altında" testi; kural eşiği katalogdan okuyor, test ise sahadaki varsayılan 3'ü koruyor. Eşik değişecekse testi de bilerek değiştirmen gerekir.) Sonra eski değere döndür.
+
+**5 dakikalık demo:**
+1. Çalışan: Rampa 3'te ramak kala, plana dokun, sahne seç, gönder, takip kodunu göster (1 dk).
+2. Uzman: masada bildirimi R-01'e bağla; risk kartında öneriyi oku, olasılığı yükselt, gerekçe yaz (1,5 dk).
+3. Uzman: puanı kanıtsız düşürmeyi dene, reddi göster; puan geçmişinde R-13'ün DÖF'e bağlı düşüşünü göster (1 dk).
+4. Amir: "Bugün"de DÖF'ü fotoğrafla doğrulamaya gönder (0,5 dk).
+5. Müdür: panodaki tek cümle ve harita (1 dk).
+
+## 13. Değişiklik günlüğü
+
+| Tarih | Sürüm | Ne |
+| --- | --- | --- |
+| 2026-11-27 | 0.1.0 | V1: çekirdek (ramak kala, saha turu, risk kaydı, DÖF ve doğrulama) + periyodik kontroller, harita, pano, denetim kaydı, demo alanları, kurum girişi, EXIF temizliği, MCP (8 araç). 19 test + duman testi. Kullanıcı gözüyle ilk tur (§8). |

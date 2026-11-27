@@ -1,0 +1,175 @@
+// Kalkan'ın kuralları: saf işlevler (veritabanı ve HTTP bilmez). Web, MCP ve sentetik üretici aynı kuralları kullanır.
+//
+//   puan / sinif          Fine-Kinney: R = O × F × Ş ve sınıfı
+//   puanDegisikligi       uzmanın puan değişikliği geçerli mi? (düşüş kanıta bağlı olmalı)
+//   dofGecisi             DÖF durum makinesi: kim, hangi durumdan hangisine
+//   kontrolDurumu         periyodik kontrol zamanında mı, yaklaşıyor mu, geçti mi, uygunsuz mu
+//   oneriler              kanıttan "bu riski gözden geçir" önerileri (puanı KENDİ değiştirmez)
+import { AYARLAR, FREKANS, OLASILIK, SIDDET, SINIFLAR } from './katalog.js';
+
+export const GUN = 86_400_000;
+
+export class KuralHatasi extends Error {
+  constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
+    super(mesaj);
+    this.durum = durum;
+    this.kod = kod;
+  }
+}
+
+/** R = O × F × Ş, bir ondalığa yuvarlanır (0,5 × 6 × 40 = 120). */
+export const puan = (o, f, s) => Math.round(o * f * s * 10) / 10;
+
+export function sinif(r) {
+  return SINIFLAR.find((s) => r >= s.alt) || SINIFLAR.at(-1);
+}
+
+const gecerli = (liste, d) => liste.some(([x]) => x === d);
+
+/** Ölçekte bir basamak yukarısı (en üstteyse aynısı). */
+export function basamakYukari(liste, d) {
+  const i = liste.findIndex(([x]) => x === d);
+  return i < 0 ? d : liste.at(Math.min(liste.length - 1, i + 1))[0];
+}
+
+/**
+ * Uzmanın puan değişikliğini denetler. Kural (kapsam belgesi §Risk kaydı):
+ *  - O, F, Ş ölçekteki değerlerden biri olmalı; gerekçe en az 10 karakter.
+ *  - Puan DÜŞÜYORSA ya doğrulanmış (kapanmış) bir DÖF'e ya da yeni yazılan bir önleme bağlı olmalı.
+ *  - Değişiklik yoksa kaydedilmez (gözden geçirme ayrı kaydedilir).
+ * @returns {{ eskiR:number, yeniR:number, yon:'artis'|'dusus'|'ayni' }}
+ */
+export function puanDegisikligi({ eski, yeni, gerekce, dof, yeniOnlem }) {
+  const [o, f, s] = yeni;
+  if (!gecerli(OLASILIK, o) || !gecerli(FREKANS, f) || !gecerli(SIDDET, s)) {
+    throw new KuralHatasi('Olasılık, frekans ve şiddet Fine-Kinney ölçeğindeki değerlerden biri olmalı.');
+  }
+  if (String(gerekce || '').trim().length < 10) throw new KuralHatasi('Puan değişikliği için en az 10 karakterlik bir gerekçe yazılmalı.');
+  const eskiR = puan(...eski), yeniR = puan(o, f, s);
+  if (eski[0] === o && eski[1] === f && eski[2] === s) throw new KuralHatasi('Puan değişmiyor. Değişiklik gerekmiyorsa "gözden geçirdim" olarak kaydedin.');
+  if (yeniR < eskiR) {
+    const dofTamam = dof && dof.durum === 'kapandi';
+    const onlemVar = String(yeniOnlem || '').trim().length >= 5;
+    if (!dofTamam && !onlemVar) {
+      throw new KuralHatasi('Puan düşürmek için doğrulanmış (kapanmış) bir DÖF seçin ya da eklenen yeni önlemi yazın.', { kod: 'kanitsiz_dusus' });
+    }
+  }
+  return { eskiR, yeniR, yon: yeniR > eskiR ? 'artis' : yeniR < eskiR ? 'dusus' : 'ayni' };
+}
+
+/**
+ * DÖF durumları ve geçişleri. "Tamamlandı" demek DÖF'ü kapatmaz: amir yalnız doğrulamaya gönderir,
+ * kapatmak ve geri çevirmek uzmanındır. Kapanmış DÖF'ün konusu geri gelirse sistem yeniden açar.
+ */
+export const DOF_DURUMLARI = {
+  acik: 'Açık',
+  yapiliyor: 'Yapılıyor',
+  dogrulama: 'Doğrulama bekliyor',
+  kapandi: 'Kapandı',
+};
+const GECISLER = [
+  // [nereden, nereye, kimler]
+  ['acik', 'yapiliyor', ['amir', 'uzman']],
+  ['acik', 'dogrulama', ['amir', 'uzman']],
+  ['yapiliyor', 'dogrulama', ['amir', 'uzman']],
+  ['dogrulama', 'kapandi', ['uzman']],
+  ['dogrulama', 'yapiliyor', ['uzman']],
+  ['kapandi', 'yapiliyor', ['uzman', 'sistem']],
+];
+
+/**
+ * @param {{durum:string}} dof
+ * @param {string} hedef
+ * @param {string} rol  'amir' | 'uzman' | 'sistem' ...
+ * @param {{sonraFotoSayisi?:number, not?:string}} ek
+ */
+export function dofGecisi(dof, hedef, rol, ek = {}) {
+  if (!DOF_DURUMLARI[hedef]) throw new KuralHatasi('Bilinmeyen DÖF durumu.');
+  const g = GECISLER.find(([a, b]) => a === dof.durum && b === hedef);
+  if (!g) throw new KuralHatasi(`DÖF "${DOF_DURUMLARI[dof.durum]}" durumundan "${DOF_DURUMLARI[hedef]}" durumuna geçemez.`, { kod: 'gecersiz_gecis' });
+  if (!g[2].includes(rol)) throw new KuralHatasi('Bu geçiş için yetkiniz yok.', { durum: 403, kod: 'yetki' });
+  if (hedef === 'dogrulama' && !(ek.sonraFotoSayisi > 0)) {
+    throw new KuralHatasi('Doğrulamaya göndermeden önce yapılan işin "sonra" fotoğrafını ekleyin.', { kod: 'foto_yok' });
+  }
+  if (dof.durum === 'dogrulama' && hedef === 'yapiliyor' && String(ek.not || '').trim().length < 5) {
+    throw new KuralHatasi('Geri çevirirken nedenini yazın (amir neyi düzelteceğini bilmeli).');
+  }
+  return hedef;
+}
+
+/**
+ * Bir varlığın periyodik kontrol durumu.
+ * @param {{tarih:number, sonuc:string}[]} kayitlar  bu varlığın kontrolleri (sıra önemsiz)
+ * @param {{periyotAy:number}} tur
+ */
+export function kontrolDurumu(kayitlar, tur, simdi, ayar = AYARLAR) {
+  const sirali = [...kayitlar].filter((k) => k.tarih <= simdi).sort((a, b) => b.tarih - a.tarih);
+  const son = sirali[0];
+  if (!son) return { durum: 'yok', son: null, sonraki: null, kalanGun: null };
+  const sonraki = son.tarih + tur.periyotAy * 30.44 * GUN;
+  const kalanGun = Math.floor((sonraki - simdi) / GUN);
+  let durum = 'zamaninda';
+  if (son.sonuc === 'uygunsuz') durum = 'uygunsuz';
+  else if (kalanGun < 0) durum = 'gecti';
+  else if (kalanGun <= ayar.kontrolUyariGun) durum = 'yaklasiyor';
+  return { durum, son, sonraki: Math.round(sonraki), kalanGun };
+}
+
+export const KONTROL_DURUMLARI = {
+  yok: 'Kayıt yok', zamaninda: 'Zamanında', yaklasiyor: 'Yaklaşıyor', gecti: 'Süresi geçti', uygunsuz: 'Uygunsuz',
+};
+
+/**
+ * Bir risk için kanıttan doğan öneriler. Puanı değiştirmez: uzmanın kuyruğuna "gözden geçir" düşürür.
+ * Bir öneri, kanıtı son gözden geçirmeden YENİYSE etkindir (uzman baktıktan sonra aynı kanıt yeniden öneri üretmez).
+ *
+ * @param {object} risk         { o, f, s, kontrol: [tur kodları] }
+ * @param {object} veri
+ * @param {{tarih:number, tur:string}[]} veri.bildirimler   bu riske bağlı bildirimler
+ * @param {{varlik:string, tur:string, durum:object}[]} veri.kontroller  bu riskin kontrol türlerindeki varlıkların durumu
+ * @param {{id:string, durum:string, yenidenAcilma:number, yenidenAcilmaTarihi:number|null}[]} veri.doflar
+ * @param {number} veri.sonGozden  son gözden geçirme ya da puan değişikliği zamanı (yoksa 0)
+ */
+export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 }, simdi, ayar = AYARLAR) {
+  const liste = [];
+  const pencere = simdi - ayar.ramakKalaGun * GUN;
+  const ramak = bildirimler.filter((b) => b.tur === 'ramak_kala' && b.tarih >= pencere && b.tarih <= simdi);
+  if (ramak.length >= ayar.ramakKalaEsik) {
+    const kanitTarih = Math.max(...ramak.map((b) => b.tarih));
+    const yeniO = basamakYukari(OLASILIK, risk.o);
+    liste.push({
+      tur: 'olasilik', kanitTarih,
+      mesaj: `Son ${ayar.ramakKalaGun} günde ${ramak.length} ramak kala bildirimi geldi (eşik ${ayar.ramakKalaEsik}).`
+        + (yeniO !== risk.o ? ` Olasılığı ${risk.o} → ${yeniO} yükseltmeyi değerlendirin.` : ' Olasılık zaten en üst basamakta; önlemleri gözden geçirin.'),
+      kanitlar: ramak.map((b) => b.id),
+    });
+  }
+  for (const k of kontroller) {
+    if (k.durum.durum === 'gecti' || k.durum.durum === 'uygunsuz' || k.durum.durum === 'yok') {
+      const kanitTarih = k.durum.durum === 'uygunsuz' ? k.durum.son.tarih : k.durum.durum === 'gecti' ? k.durum.sonraki : 0;
+      liste.push({
+        tur: 'kontrol', kanitTarih, varlik: k.varlik,
+        mesaj: k.durum.durum === 'uygunsuz'
+          ? `${k.ad}: son kontrol uygunsuz çıktı. Bu riskin önlemi doğrulanamıyor.`
+          : k.durum.durum === 'gecti'
+            ? `${k.ad}: periyodik kontrolün süresi ${-k.durum.kalanGun} gün önce doldu. Önlem doğrulanamıyor.`
+            : `${k.ad}: hiç kontrol kaydı yok.`,
+        kanitlar: [],
+      });
+    }
+  }
+  for (const d of doflar) {
+    if (d.yenidenAcilma > 0 && d.yenidenAcilmaTarihi) {
+      liste.push({
+        tur: 'dof_geri', kanitTarih: d.yenidenAcilmaTarihi, dof: d.id,
+        mesaj: `${d.id} kapandıktan sonra konusu yeniden bildirildi ve DÖF yeniden açıldı. Puan düşüşü geri alınmalı mı?`,
+        kanitlar: [],
+      });
+    }
+  }
+  return liste.filter((o) => o.kanitTarih > sonGozden);
+}
+
+/** Takip kodu: karışabilen harfler (0/O, 1/I/L) yok, 8 karakter. */
+export const TAKIP_ALFABESI = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const takipKoduGecerli = (k) => typeof k === 'string' && k.length === 8 && [...k].every((c) => TAKIP_ALFABESI.includes(c));

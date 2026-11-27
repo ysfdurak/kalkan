@@ -1,0 +1,38 @@
+# ysfdurak.com ortak altyapısında çalıştırma.
+# Caddy (HTTPS) ortak altyapıda: github.com/ysfdurak/ysfdurak.com → sunucu/
+#   cd deploy && sudo docker compose -f docker-compose.ortak.yml up -d --build
+# Kalkan hiçbir portu dışarı açmaz; ortak Caddy "web" ağı üzerinden kalkan:8080'e ulaşır.
+name: kalkan
+services:
+  kalkan:
+    build: ..
+    container_name: kalkan
+    env_file: ../.env
+    volumes:
+      - kalkan-data:/data
+    restart: unless-stopped
+    # Sertleştirme: kök dosya sistemi salt okunur, yazma yalnız /data ve /tmp'de; Linux yetkileri kapalı,
+    # yetki yükseltme yok; bellek, süreç ve kayıt boyutu sınırlı.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 384m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - web
+
+networks:
+  web:
+    external: true
+
+volumes:
+  kalkan-data: {}

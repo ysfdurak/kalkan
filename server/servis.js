@@ -1,0 +1,504 @@
+// Servis katmanı: web ve MCP kapılarının çağırdığı tek yer. Rol denetimi burada yapılır (arayüzdeki gizleme güvenlik sayılmaz).
+// Kurallar src/cekirdek/kurallar.js'de; burası veriyi okur, kuralı çağırır, sonucu yazar ve denetim kaydı tutar.
+import {
+  AYARLAR, BOLGELER, FREKANS, KATEGORILER, KISILER, KONTROL_TURLERI, OLASILIK, PLAN_ISARETLERI, ROLLER, SAHNELER, SIDDET, SINIFLAR, VARLIKLAR,
+  bolgeBul, kisiBul, kontrolTuruBul, varlikBul,
+} from '../src/cekirdek/katalog.js';
+import {
+  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, dofGecisi, kontrolDurumu, oneriler, puan, puanDegisikligi, sinif, takipKoduGecerli,
+} from '../src/cekirdek/kurallar.js';
+import { gunBasi } from '../src/cekirdek/uretici.js';
+import { randomInt } from 'node:crypto';
+
+export { KuralHatasi };
+
+const metin = (v, ad, { min = 0, max = 600 } = {}) => {
+  const s = String(v ?? '').trim();
+  if (s.length < min) throw new KuralHatasi(min > 1 ? `${ad} en az ${min} karakter olmalı.` : `${ad} boş olamaz.`);
+  if (s.length > max) throw new KuralHatasi(`${ad} en fazla ${max} karakter olabilir.`);
+  return s;
+};
+const sayiMi = (v) => typeof v === 'number' && Number.isFinite(v);
+const json = (s, varsayilan) => { try { return JSON.parse(s); } catch { return varsayilan; } };
+
+/**
+ * @param {object} o
+ * @param {ReturnType<import('./store.js').openStore>} o.store
+ * @param {() => number} [o.simdi]
+ * @param {boolean} [o.demo]  demoda fotoğraf yerine hazır sahne kodu kabul edilir
+ */
+export function servisOlustur({ store, simdi = Date.now, demo = true }) {
+  // Kişiler: demoda katalogdaki kurgusal kişiler; kurumda kullanıcı tablosu (kod = e-posta).
+  const kisiAdi = (kod) => (kod === 'sistem' ? 'Sistem' : kod === 'mcp' ? 'MCP' : demo ? kisiBul(kod)?.ad || kod || null
+    : store.get('SELECT ad FROM kullanici WHERE eposta = ?', kod ?? '')?.ad || kod || null);
+  const amirler = () => (demo ? KISILER.filter((k) => k.rol === 'amir').map((k) => ({ kod: k.kod, ad: k.ad }))
+    : store.all("SELECT eposta AS kod, ad FROM kullanici WHERE rol = 'amir' ORDER BY ad"));
+  const yetki = (oturum, y) => {
+    if (!oturum || !ROLLER[oturum.rol]?.yetki.includes(y)) throw new KuralHatasi('Bu işlem için yetkiniz yok.', { durum: 403, kod: 'yetki' });
+  };
+
+  // --- Okuma yardımcıları -----------------------------------------------------------
+  const riskSatiri = (id) => {
+    const r = store.get('SELECT * FROM risk WHERE id = ?', id);
+    if (!r) throw new KuralHatasi('Risk bulunamadı.', { durum: 404 });
+    return r;
+  };
+  /** Riskin kontrolüne dayandığı varlıklar: aynı bölgedeki o türden varlıklar; bölgede yoksa o türün hepsi. */
+  const riskVarliklari = (r) => json(r.kontrol, []).flatMap((tur) => {
+    const ayni = VARLIKLAR.filter((v) => v.tur === tur && v.bolge === r.bolge);
+    return ayni.length ? ayni : VARLIKLAR.filter((v) => v.tur === tur);
+  });
+  const varlikDurumu = (v, an = simdi()) => {
+    const kayitlar = store.all('SELECT id, tarih, sonuc, not_metni, yapan FROM kontrol WHERE varlik = ? ORDER BY tarih DESC', v.kod);
+    return { varlik: v.kod, ad: v.ad, tur: v.tur, bolge: v.bolge, durum: kontrolDurumu(kayitlar, kontrolTuruBul(v.tur), an), kayitSayisi: kayitlar.length };
+  };
+  const sonGozden = (id) => store.get('SELECT max(tarih) t FROM puan_gecmisi WHERE risk = ?', id)?.t || 0;
+  const riskOnerileri = (r, an = simdi()) => oneriler(
+    { o: r.o, f: r.f, s: r.s },
+    {
+      bildirimler: store.all('SELECT id, tarih, tur FROM bildirim WHERE risk = ?', r.id),
+      kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
+      doflar: store.all('SELECT id, durum, yeniden_acilma AS yenidenAcilma, yeniden_acilma_tarihi AS yenidenAcilmaTarihi FROM dof WHERE risk = ?', r.id),
+      sonGozden: sonGozden(r.id),
+    }, an, AYARLAR,
+  );
+  const riskOzet = (r, an = simdi()) => {
+    const R = puan(r.o, r.f, r.s);
+    return {
+      id: r.id, bolge: r.bolge, bolgeAd: bolgeBul(r.bolge)?.ad, tehlike: r.tehlike, risk: r.risk, onlem: r.onlem,
+      o: r.o, f: r.f, s: r.s, R, sinif: sinif(R).kod, sinifAd: sinif(R).ad,
+      oneriler: riskOnerileri(r, an),
+      acikDof: store.get("SELECT count(*) n FROM dof WHERE risk = ? AND durum != 'kapandi'", r.id).n,
+      bildirim90: store.get("SELECT count(*) n FROM bildirim WHERE risk = ? AND tarih >= ?", r.id, an - 90 * GUN).n,
+    };
+  };
+  const fotolar = (tur, id) => store.all('SELECT id, asama, sahne, tarih, yukleyen FROM fotograf WHERE sahip_tur = ? AND sahip_id = ? AND (sahne IS NOT NULL OR dosya IS NOT NULL) ORDER BY tarih', tur, id)
+    .map((f) => ({ id: f.id, asama: f.asama, sahne: f.sahne, url: f.sahne ? `sahne/${f.sahne}.svg` : `api/fotograf/${f.id}`, tarih: f.tarih, yukleyen: kisiAdi(f.yukleyen) }));
+  const dofOzet = (d, an = simdi()) => ({
+    id: d.id, risk: d.risk, aciklama: d.aciklama, sorumlu: d.sorumlu, sorumluAd: kisiAdi(d.sorumlu), termin: d.termin,
+    durum: d.durum, durumAd: DOF_DURUMLARI[d.durum], olusturma: d.olusturma, kapanis: d.kapanis,
+    gecikti: d.durum !== 'kapandi' && d.durum !== 'dogrulama' && d.termin < gunBasi(an),
+    yenidenKontrol: d.yeniden_kontrol, kalicilik: d.kalicilik_tarih,
+    kalicilikBekliyor: d.durum === 'kapandi' && !d.kalicilik_tarih && d.yeniden_kontrol != null,
+    yenidenAcilma: d.yeniden_acilma, sonNot: d.son_not,
+  });
+  const bildirimOzet = (b, { kisiler = true } = {}) => ({
+    id: b.id, tur: b.tur, etiket: b.etiket.split(','), kategori: b.kategori, kategoriAd: KATEGORILER.find((k) => k.kod === b.kategori)?.ad,
+    bolge: b.bolge, bolgeAd: bolgeBul(b.bolge)?.ad, x: b.x, y: b.y, aciklama: b.aciklama, tarih: b.tarih, durum: b.durum, risk: b.risk,
+    bildiren: kisiler ? (b.bildiren ? kisiAdi(b.bildiren) : 'Anonim') : undefined, uzmanNotu: b.uzman_notu, islemTarihi: b.islem_tarihi,
+    fotolar: fotolar('bildirim', b.id),
+  });
+
+  /** Fotoğraf/sahne ekler. Demoda yalnız hazır sahne kodu; kurumda önceden yüklenmiş ve henüz bağlanmamış fotoğraf kimliği. */
+  function fotoEkle(liste, sahipTur, sahipId, asama, kim, an) {
+    const eklenen = [];
+    for (const f of (Array.isArray(liste) ? liste : []).slice(0, 3)) {
+      if (typeof f !== 'string') continue;
+      if (SAHNELER.some((s) => s.kod === f)) {
+        const id = store.sonrakiId('fotograf', 'F-', 5);
+        store.run('INSERT INTO fotograf (id, sahip_tur, sahip_id, asama, sahne, dosya, tarih, yukleyen) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)', id, sahipTur, sahipId, asama, f, an, kim);
+        eklenen.push(id);
+      } else if (!demo && /^F-\d{5}$/.test(f)) {
+        const r = store.run("UPDATE fotograf SET sahip_tur = ?, sahip_id = ?, asama = ? WHERE id = ? AND sahip_tur = 'bekleyen' AND (yukleyen IS ? OR yukleyen = ?)",
+          sahipTur, sahipId, asama, f, kim ?? null, kim ?? '');
+        if (r.changes) eklenen.push(f);
+      }
+    }
+    return eklenen;
+  }
+
+  /** Bağlanan bildirim, kapanmış ve yakın zamanda kapanmış bir DÖF'ün konusuysa DÖF'ü yeniden açar. */
+  function dofYenidenAc(riskId, an) {
+    const d = store.get("SELECT * FROM dof WHERE risk = ? AND durum = 'kapandi' AND kapanis >= ? ORDER BY kapanis DESC LIMIT 1", riskId, an - AYARLAR.dofGeriGun * GUN);
+    if (!d) return null;
+    dofGecisi(d, 'yapiliyor', 'sistem');
+    store.run('UPDATE dof SET durum = ?, yeniden_acilma = yeniden_acilma + 1, yeniden_acilma_tarihi = ?, kapanis = NULL, yeniden_kontrol = NULL WHERE id = ?', 'yapiliyor', an, d.id);
+    store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, ?, ?, ?)', d.id, an, 'sistem', 'kapandi', 'yapiliyor',
+      `Kapanıştan ${Math.max(0, Math.round((an - d.kapanis) / GUN))} gün sonra aynı konu yeniden bildirildi; DÖF yeniden açıldı.`);
+    store.denetim('sistem', 'dof_yeniden_acildi', d.id, { risk: riskId }, an);
+    return d.id;
+  }
+
+  const yeniTakip = () => {
+    for (;;) {
+      const k = Array.from({ length: 8 }, () => TAKIP_ALFABESI[randomInt(TAKIP_ALFABESI.length)]).join('');
+      if (!store.get('SELECT 1 FROM bildirim WHERE takip = ?', k)) return k;
+    }
+  };
+
+  return {
+    /** Arayüzün ihtiyaç duyduğu sabit listeler. */
+    katalog() {
+      return {
+        bolgeler: BOLGELER, isaretler: PLAN_ISARETLERI, kategoriler: KATEGORILER, sahneler: SAHNELER,
+        olasilik: OLASILIK, frekans: FREKANS, siddet: SIDDET, siniflar: SINIFLAR, kontrolTurleri: KONTROL_TURLERI,
+        varliklar: VARLIKLAR, roller: Object.fromEntries(Object.entries(ROLLER).map(([k, v]) => [k, v.ad])),
+        amirler: amirler(),
+        dofDurumlari: DOF_DURUMLARI, kontrolDurumlari: KONTROL_DURUMLARI, ayarlar: AYARLAR, demo,
+      };
+    },
+
+    // --- Bildirim --------------------------------------------------------------------
+    /** Ramak kala (herkes, giriş gerekmez) ya da saha turu bulgusu (amir, uzman). */
+    bildirimEkle(oturum, g) {
+      const an = simdi();
+      const tur = g.tur === 'bulgu' ? 'bulgu' : 'ramak_kala';
+      if (tur === 'bulgu') yetki(oturum, 'bulgu');
+      const etiket = tur === 'bulgu'
+        ? [...new Set((Array.isArray(g.etiket) ? g.etiket : [g.etiket]).filter((e) => e === 'isg' || e === '5s'))].sort().join(',')
+        : 'isg';
+      if (!etiket) throw new KuralHatasi('Bulgu İSG ya da 5S olarak etiketlenmeli.');
+      if (!KATEGORILER.some((k) => k.kod === g.kategori)) throw new KuralHatasi('Bir kategori seçin.');
+      const bolge = bolgeBul(g.bolge);
+      if (!bolge) throw new KuralHatasi('Bölge seçin.');
+      let x = null, y = null;
+      if (sayiMi(g.x) && sayiMi(g.y)) {
+        if (g.x < bolge.x || g.x > bolge.x + bolge.w || g.y < bolge.y || g.y > bolge.y + bolge.h) throw new KuralHatasi('İşaretlenen nokta seçilen bölgenin dışında.');
+        [x, y] = [Math.round(g.x), Math.round(g.y)];
+      }
+      const aciklama = metin(g.aciklama, 'Açıklama', { min: 10, max: 600 });
+      // Ramak kala anonim olabilir: çalışan adını yazmayı seçmedikçe kimlik tutulmaz.
+      const bildiren = oturum?.kisi && (tur === 'bulgu' || g.adimiYaz === true) ? oturum.kisi : null;
+      return store.islem(() => {
+        const id = store.sonrakiId('bildirim', 'B-', 4);
+        const takip = yeniTakip();
+        store.run(`INSERT INTO bildirim (id, takip, tur, etiket, kategori, bolge, x, y, aciklama, bildiren, tarih, durum)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yeni')`, id, takip, tur, etiket, g.kategori, bolge.kod, x, y, aciklama, bildiren, an);
+        const foto = fotoEkle(g.fotolar, 'bildirim', id, 'kanit', bildiren, an);
+        store.denetim(oturum?.kisi || 'anonim', 'bildirim_eklendi', id, { tur, etiket, foto: foto.length }, an);
+        return { id, takip, tur };
+      });
+    },
+
+    /** Takip kodu ile sorgu: bildiren kişi ad vermeden ne olduğunu görür. Başka kişi adı dönmez. */
+    takip(kod) {
+      const k = String(kod || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!takipKoduGecerli(k)) throw new KuralHatasi('Takip kodu 8 karakterdir (ör. K7M2Q9PX).');
+      const b = store.get('SELECT * FROM bildirim WHERE takip = ?', k);
+      if (!b) throw new KuralHatasi('Bu kodla bir bildirim bulunamadı.', { durum: 404 });
+      const d = b.risk ? store.get("SELECT id, durum, aciklama FROM dof WHERE risk = ? AND (bildirim = ? OR durum != 'kapandi') ORDER BY olusturma DESC LIMIT 1", b.risk, b.id) : null;
+      return {
+        takip: k, tur: b.tur, tarih: b.tarih, kategori: KATEGORILER.find((x) => x.kod === b.kategori)?.ad, bolge: bolgeBul(b.bolge)?.ad,
+        durum: b.durum, durumAd: { yeni: 'İnceleme bekliyor', baglandi: 'Risk kaydına işlendi', kapandi: 'İncelendi, kapatıldı' }[b.durum],
+        not: b.uzman_notu, islemTarihi: b.islem_tarihi,
+        faaliyet: d ? { aciklama: d.aciklama, durum: DOF_DURUMLARI[d.durum] } : null,
+      };
+    },
+
+    bildirimler(oturum, q = {}) {
+      yetki(oturum, 'oku');
+      const kosul = [], p = [];
+      if (q.durum) { kosul.push('durum = ?'); p.push(String(q.durum)); }
+      if (q.tur) { kosul.push('tur = ?'); p.push(String(q.tur)); }
+      if (q.etiket) { kosul.push("(',' || etiket || ',') LIKE ?"); p.push(`%,${String(q.etiket)},%`); }
+      if (q.bolge) { kosul.push('bolge = ?'); p.push(String(q.bolge)); }
+      if (q.risk) { kosul.push('risk = ?'); p.push(String(q.risk)); }
+      const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
+      const satirlar = store.all(`SELECT * FROM bildirim ${kosul.length ? 'WHERE ' + kosul.join(' AND ') : ''} ORDER BY tarih DESC LIMIT ?`, ...p, limit);
+      return { bildirimler: satirlar.map((b) => bildirimOzet(b)) };
+    },
+
+    /**
+     * Uzman bildirimi işler: mevcut riske bağlar, yeni risk olarak ekler ya da kapatır.
+     * 5S bulgusunu amir de kapatabilir (alan düzenlendi).
+     */
+    bildirimIsle(oturum, id, g) {
+      const an = simdi();
+      const b = store.get('SELECT * FROM bildirim WHERE id = ?', id);
+      if (!b) throw new KuralHatasi('Bildirim bulunamadı.', { durum: 404 });
+      if (b.durum !== 'yeni') throw new KuralHatasi('Bu bildirim zaten işlenmiş.', { durum: 409 });
+      const sadece5S = b.etiket === '5s';
+      if (g.islem === 'kapat' && sadece5S) yetki(oturum, 'bulgu');
+      else yetki(oturum, 'sinifla');
+      const not = metin(g.not, 'Bildirene not', { min: 5, max: 300 });
+      return store.islem(() => {
+        let riskId = null, yeniden = null;
+        if (g.islem === 'bagla') {
+          if (sadece5S) throw new KuralHatasi('Yalnız 5S etiketli bulgu risk kaydına bağlanmaz; alan düzenlenince kapatılır.');
+          riskId = riskSatiri(String(g.risk)).id;
+          yeniden = dofYenidenAc(riskId, an);
+        } else if (g.islem === 'yeni_risk') {
+          if (sadece5S) throw new KuralHatasi('Yalnız 5S etiketli bulgudan risk açılmaz.');
+          riskId = this.riskEkle(oturum, { ...g.yeniRisk, bolge: g.yeniRisk?.bolge || b.bolge }, { islemIcinde: true }).id;
+        } else if (g.islem !== 'kapat') throw new KuralHatasi('İşlem bagla, yeni_risk ya da kapat olmalı.');
+        store.run('UPDATE bildirim SET durum = ?, risk = ?, uzman_notu = ?, islem_tarihi = ?, isleyen = ? WHERE id = ?',
+          riskId ? 'baglandi' : 'kapandi', riskId, not, an, oturum.kisi, id);
+        store.denetim(oturum.kisi, 'bildirim_islendi', id, { islem: g.islem, risk: riskId, yenidenAcilanDof: yeniden }, an);
+        return { id, durum: riskId ? 'baglandi' : 'kapandi', risk: riskId, yenidenAcilanDof: yeniden };
+      });
+    },
+
+    // --- Risk kaydı -----------------------------------------------------------------
+    riskler(oturum) {
+      yetki(oturum, 'oku');
+      const an = simdi();
+      const liste = store.all('SELECT * FROM risk').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R || a.id.localeCompare(b.id));
+      return { riskler: liste };
+    },
+
+    riskDetay(oturum, id) {
+      yetki(oturum, 'oku');
+      const an = simdi();
+      const r = riskSatiri(id);
+      return {
+        ...riskOzet(r, an),
+        gecmis: store.all('SELECT * FROM puan_gecmisi WHERE risk = ? ORDER BY tarih DESC', id).map((p) => ({
+          tarih: p.tarih, tur: p.tur, eski: p.eski_o == null ? null : { o: p.eski_o, f: p.eski_f, s: p.eski_s, R: puan(p.eski_o, p.eski_f, p.eski_s) },
+          yeni: { o: p.yeni_o, f: p.yeni_f, s: p.yeni_s, R: puan(p.yeni_o, p.yeni_f, p.yeni_s) }, gerekce: p.gerekce, dof: p.dof, yeniOnlem: p.yeni_onlem,
+          kanitlar: json(p.kanitlar, []), onaylayan: kisiAdi(p.onaylayan),
+        })),
+        bildirimler: store.all('SELECT * FROM bildirim WHERE risk = ? ORDER BY tarih DESC LIMIT 30', id).map((b) => bildirimOzet(b)),
+        doflar: store.all('SELECT * FROM dof WHERE risk = ? ORDER BY olusturma DESC', id).map((d) => dofOzet(d, an)),
+        kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
+      };
+    },
+
+    riskEkle(oturum, g, { islemIcinde = false } = {}) {
+      yetki(oturum, 'puanla');
+      const an = simdi();
+      const bolge = bolgeBul(g.bolge);
+      if (!bolge) throw new KuralHatasi('Bölge seçin.');
+      const tehlike = metin(g.tehlike, 'Tehlike', { min: 5, max: 200 });
+      const riskMetni = metin(g.risk, 'Risk', { min: 5, max: 200 });
+      const onlem = metin(g.onlem, 'Mevcut önlem', { min: 2, max: 400 });
+      const kontrol = (Array.isArray(g.kontrol) ? g.kontrol : []).filter((k) => kontrolTuruBul(k));
+      const o = Number(g.o), f = Number(g.f), s = Number(g.s);
+      if (![o, f, s].every(Number.isFinite) || !OLASILIK.some(([x]) => x === o) || !FREKANS.some(([x]) => x === f) || !SIDDET.some(([x]) => x === s)) {
+        throw new KuralHatasi('Olasılık, frekans ve şiddet Fine-Kinney ölçeğinden seçilmeli.');
+      }
+      const yaz = () => {
+        const id = store.sonrakiId('risk', 'R-', 2);
+        store.run('INSERT INTO risk (id, bolge, tehlike, risk, onlem, o, f, s, kontrol, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          id, bolge.kod, tehlike, riskMetni, onlem, o, f, s, JSON.stringify(kontrol), an);
+        store.run(`INSERT INTO puan_gecmisi (risk, tarih, tur, yeni_o, yeni_f, yeni_s, gerekce, onaylayan) VALUES (?, ?, 'ilk', ?, ?, ?, ?, ?)`,
+          id, an, o, f, s, metin(g.gerekce || 'Bildirimden yeni tehlike olarak eklendi.', 'Gerekçe', { max: 400 }), oturum.kisi);
+        store.denetim(oturum.kisi, 'risk_eklendi', id, { R: puan(o, f, s) }, an);
+        return { id, R: puan(o, f, s) };
+      };
+      return islemIcinde ? yaz() : store.islem(yaz);
+    },
+
+    /** Puan değişikliği: yalnız uzman; düşüş doğrulanmış DÖF'e ya da yeni önleme bağlı olmalı (kurallar.puanDegisikligi). */
+    puanGuncelle(oturum, id, g) {
+      yetki(oturum, 'puanla');
+      const an = simdi();
+      const r = riskSatiri(id);
+      const dof = g.dof ? store.get('SELECT * FROM dof WHERE id = ? AND risk = ?', String(g.dof), id) : null;
+      if (g.dof && !dof) throw new KuralHatasi('Seçilen DÖF bu riske ait değil.');
+      const yeni = [Number(g.o), Number(g.f), Number(g.s)];
+      const sonuc = puanDegisikligi({ eski: [r.o, r.f, r.s], yeni, gerekce: g.gerekce, dof, yeniOnlem: g.yeniOnlem });
+      const yeniOnlem = String(g.yeniOnlem || '').trim().slice(0, 300) || null;
+      const kanitlar = riskOnerileri(r, an).flatMap((o) => o.kanitlar);
+      return store.islem(() => {
+        store.run('UPDATE risk SET o = ?, f = ?, s = ?, onlem = ? WHERE id = ?', ...yeni, yeniOnlem ? `${r.onlem}; ${yeniOnlem}` : r.onlem, id);
+        store.run(`INSERT INTO puan_gecmisi (risk, tarih, tur, eski_o, eski_f, eski_s, yeni_o, yeni_f, yeni_s, gerekce, dof, yeni_onlem, kanitlar, onaylayan)
+          VALUES (?, ?, 'degisiklik', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, an, r.o, r.f, r.s, ...yeni, String(g.gerekce).trim().slice(0, 400), dof?.id ?? null, yeniOnlem, JSON.stringify(kanitlar), oturum.kisi);
+        store.denetim(oturum.kisi, 'puan_degisti', id, { eski: sonuc.eskiR, yeni: sonuc.yeniR, dof: dof?.id ?? null }, an);
+        return { id, ...sonuc, sinif: sinif(sonuc.yeniR).ad };
+      });
+    },
+
+    /** "Gözden geçirdim, değişiklik gerekmiyor": öneriyi kapatır, puanı değiştirmez. */
+    gozdenGecir(oturum, id, g) {
+      yetki(oturum, 'puanla');
+      const an = simdi();
+      const r = riskSatiri(id);
+      const gerekce = metin(g.gerekce, 'Gerekçe', { min: 10, max: 400 });
+      store.islem(() => {
+        store.run(`INSERT INTO puan_gecmisi (risk, tarih, tur, eski_o, eski_f, eski_s, yeni_o, yeni_f, yeni_s, gerekce, onaylayan)
+          VALUES (?, ?, 'gozden', ?, ?, ?, ?, ?, ?, ?, ?)`, id, an, r.o, r.f, r.s, r.o, r.f, r.s, gerekce, oturum.kisi);
+        store.denetim(oturum.kisi, 'gozden_gecirildi', id, null, an);
+      });
+      return { id, tamam: true };
+    },
+
+    // --- DÖF -------------------------------------------------------------------------
+    doflar(oturum, q = {}) {
+      yetki(oturum, 'oku');
+      const an = simdi();
+      const satirlar = q.durum ? store.all('SELECT * FROM dof WHERE durum = ? ORDER BY olusturma DESC', String(q.durum)) : store.all('SELECT * FROM dof ORDER BY olusturma DESC');
+      return { doflar: satirlar.map((d) => dofOzet(d, an)) };
+    },
+
+    dofDetay(oturum, id) {
+      yetki(oturum, 'oku');
+      const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+      if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
+      const r = riskSatiri(d.risk);
+      return {
+        ...dofOzet(d), riskOzet: { id: r.id, tehlike: r.tehlike, R: puan(r.o, r.f, r.s) },
+        olaylar: store.all('SELECT * FROM dof_olay WHERE dof = ? ORDER BY tarih, id', id).map((o) => ({
+          tarih: o.tarih, kim: kisiAdi(o.kim), eski: o.eski && DOF_DURUMLARI[o.eski], yeni: DOF_DURUMLARI[o.yeni], not: o.not_metni,
+        })),
+        fotolar: fotolar('dof', id),
+        kaynak: d.bildirim ? bildirimOzet(store.get('SELECT * FROM bildirim WHERE id = ?', d.bildirim)) : null,
+      };
+    },
+
+    dofAc(oturum, g) {
+      yetki(oturum, 'dof_ac');
+      const an = simdi();
+      const r = riskSatiri(String(g.risk));
+      const aciklama = metin(g.aciklama, 'Faaliyet', { min: 10, max: 400 });
+      const sorumlu = amirler().find((k) => k.kod === g.sorumlu);
+      if (!sorumlu) throw new KuralHatasi('Sorumlu bir vardiya amiri olmalı.');
+      const termin = Date.parse(`${g.termin}T00:00:00+03:00`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(g.termin)) || !Number.isFinite(termin)) throw new KuralHatasi('Termin GG.AA.YYYY biçiminde bir tarih olmalı.');
+      if (termin < gunBasi(an)) throw new KuralHatasi('Termin geçmiş bir tarih olamaz.');
+      if (termin > an + 366 * GUN) throw new KuralHatasi('Termin en çok bir yıl sonrası olabilir.');
+      const bildirim = g.bildirim ? store.get('SELECT id FROM bildirim WHERE id = ? AND risk = ?', String(g.bildirim), r.id)?.id ?? null : null;
+      return store.islem(() => {
+        const id = store.sonrakiId('dof', 'D-', 3);
+        store.run(`INSERT INTO dof (id, risk, aciklama, sorumlu, termin, durum, olusturma, bildirim) VALUES (?, ?, ?, ?, ?, 'acik', ?, ?)`, id, r.id, aciklama, sorumlu.kod, termin, an, bildirim);
+        store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, NULL, ?, ?)', id, an, oturum.kisi, 'acik', 'DÖF açıldı.');
+        store.denetim(oturum.kisi, 'dof_acildi', id, { risk: r.id, sorumlu: sorumlu.kod }, an);
+        return { id };
+      });
+    },
+
+    /** Durum değişikliği: kurallar.dofGecisi kimin neyi yapabileceğini söyler. */
+    dofDurum(oturum, id, g) {
+      yetki(oturum, 'dof_yurut');
+      const an = simdi();
+      const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+      if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
+      const not = String(g.not || '').trim().slice(0, 300) || null;
+      return store.islem(() => {
+        const yeniFoto = fotoEkle(g.fotolar, 'dof', id, g.durum === 'dogrulama' ? 'sonra' : 'once', oturum.kisi, an);
+        const sonraSayisi = store.get("SELECT count(*) n FROM fotograf WHERE sahip_tur = 'dof' AND sahip_id = ? AND asama = 'sonra'", id).n;
+        dofGecisi(d, g.durum, oturum.rol, { sonraFotoSayisi: sonraSayisi, not });
+        if (g.durum === 'kapandi') {
+          store.run('UPDATE dof SET durum = ?, kapanis = ?, yeniden_kontrol = ?, son_not = ? WHERE id = ?', 'kapandi', an, gunBasi(an) + AYARLAR.yenidenKontrolGun * GUN, not, id);
+        } else {
+          store.run('UPDATE dof SET durum = ?, son_not = ? WHERE id = ?', g.durum, not, id);
+        }
+        store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, ?, ?, ?)', id, an, oturum.kisi, d.durum, g.durum, not);
+        store.denetim(oturum.kisi, 'dof_durum', id, { eski: d.durum, yeni: g.durum, foto: yeniFoto.length }, an);
+        return { id, durum: g.durum, durumAd: DOF_DURUMLARI[g.durum] };
+      });
+    },
+
+    /** Kapanıştan sonra kalıcılık fotoğrafı (30. gün). DÖF durumu değişmez. */
+    kalicilik(oturum, id, g) {
+      yetki(oturum, 'dof_yurut');
+      const an = simdi();
+      const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+      if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
+      if (d.durum !== 'kapandi') throw new KuralHatasi('Kalıcılık fotoğrafı yalnız kapanmış DÖF için eklenir.');
+      if (d.kalicilik_tarih) throw new KuralHatasi('Bu DÖF\'ün kalıcılık fotoğrafı zaten var.', { durum: 409 });
+      return store.islem(() => {
+        const eklenen = fotoEkle(g.fotolar, 'dof', id, 'kalicilik', oturum.kisi, an);
+        if (!eklenen.length) throw new KuralHatasi('Bir fotoğraf ekleyin.');
+        store.run('UPDATE dof SET kalicilik_tarih = ? WHERE id = ?', an, id);
+        store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, ?, ?, ?)', id, an, oturum.kisi, 'kapandi', 'kapandi', '30. gün kalıcılık fotoğrafı eklendi.');
+        store.denetim(oturum.kisi, 'dof_kalicilik', id, null, an);
+        return { id, tamam: true };
+      });
+    },
+
+    // --- Periyodik kontroller -------------------------------------------------------
+    kontroller(oturum) {
+      yetki(oturum, 'oku');
+      const an = simdi();
+      const liste = VARLIKLAR.map((v) => {
+        const vd = varlikDurumu(v, an);
+        return { ...vd, turAd: kontrolTuruBul(v.tur).ad, bolgeAd: bolgeBul(v.bolge)?.ad,
+          riskler: store.all('SELECT id, kontrol, bolge FROM risk').filter((r) => riskVarliklari(r).some((x) => x.kod === v.kod)).map((r) => r.id) };
+      });
+      const sira = { uygunsuz: 0, gecti: 1, yok: 2, yaklasiyor: 3, zamaninda: 4 };
+      liste.sort((a, b) => sira[a.durum.durum] - sira[b.durum.durum] || (a.durum.kalanGun ?? 0) - (b.durum.kalanGun ?? 0));
+      return { kontroller: liste };
+    },
+
+    kontrolEkle(oturum, g) {
+      yetki(oturum, 'kontrol_gir');
+      const an = simdi();
+      const v = varlikBul(g.varlik);
+      if (!v) throw new KuralHatasi('Kontrol edilen varlığı seçin.');
+      if (!['uygun', 'kismen', 'uygunsuz'].includes(g.sonuc)) throw new KuralHatasi('Sonuç uygun, kısmen ya da uygunsuz olmalı.');
+      const tarih = Date.parse(`${g.tarih}T12:00:00+03:00`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(g.tarih)) || !Number.isFinite(tarih)) throw new KuralHatasi('Kontrol tarihi geçerli değil.');
+      if (tarih > an + 12 * 3_600_000) throw new KuralHatasi('Kontrol tarihi gelecekte olamaz.');
+      if (tarih < an - 400 * GUN) throw new KuralHatasi('Bir yıldan eski kontrol girilemez.');
+      const not = String(g.not || '').trim().slice(0, 300) || null;
+      if (g.sonuc !== 'uygun' && !not) throw new KuralHatasi('Uygunsuz ya da kısmen uygun sonuçta bulguyu yazın.');
+      return store.islem(() => {
+        const id = store.sonrakiId('kontrol', 'K-', 4);
+        store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, kaydeden) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          id, v.kod, v.tur, tarih, g.sonuc, not, String(g.yapan || '').trim().slice(0, 80) || null, oturum.kisi);
+        fotoEkle(g.fotolar, 'kontrol', id, 'rapor', oturum.kisi, an);
+        store.denetim(oturum.kisi, 'kontrol_eklendi', id, { varlik: v.kod, sonuc: g.sonuc }, an);
+        return { id, durum: varlikDurumu(v, an).durum };
+      });
+    },
+
+    // --- Harita ve pano ----------------------------------------------------------------
+    harita(oturum) {
+      yetki(oturum, 'oku');
+      const an = simdi();
+      const riskler = store.all('SELECT * FROM risk').map((r) => ({ ...r, R: puan(r.o, r.f, r.s) }));
+      return {
+        bolgeler: BOLGELER.map((b) => {
+          const br = riskler.filter((r) => r.bolge === b.kod);
+          const enYuksek = br.reduce((m, r) => (r.R > (m?.R ?? -1) ? r : m), null);
+          return { ...b, enYuksekR: enYuksek?.R ?? 0, sinif: enYuksek ? sinif(enYuksek.R).kod : 'onemsiz', riskSayisi: br.length };
+        }),
+        noktalar: store.all("SELECT id, tur, etiket, x, y, bolge, tarih, durum, aciklama FROM bildirim WHERE x IS NOT NULL AND (tarih >= ? OR durum = 'yeni') ORDER BY tarih", an - 30 * GUN)
+          .map((b) => ({ ...b, etiket: b.etiket.split(',') })),
+        varliklar: VARLIKLAR.filter((v) => v.x != null).map((v) => ({ kod: v.kod, ad: v.ad, x: v.x, y: v.y, tur: v.tur, durum: varlikDurumu(v, an).durum.durum })),
+        isaretler: PLAN_ISARETLERI,
+      };
+    },
+
+    pano(oturum) {
+      yetki(oturum, 'oku');
+      const an = simdi();
+      const riskler = store.all('SELECT * FROM risk').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R);
+      const doflar = store.all('SELECT * FROM dof').map((d) => dofOzet(d, an));
+      const kontroller = VARLIKLAR.map((v) => varlikDurumu(v, an));
+      const ayBasi = (t) => { const d = new Date(t + 3 * 3_600_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; };
+      const aylar = [];
+      for (let i = 11, b = ayBasi(an); i >= 0; i--) {
+        const d = new Date(b + 3 * 3_600_000); d.setUTCMonth(d.getUTCMonth() - i);
+        const bas = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000;
+        const sonD = new Date(bas + 3 * 3_600_000); sonD.setUTCMonth(sonD.getUTCMonth() + 1);
+        const son = Date.UTC(sonD.getUTCFullYear(), sonD.getUTCMonth(), 1) - 3 * 3_600_000;
+        const say = (sql) => store.get(`SELECT count(*) n FROM bildirim WHERE tarih >= ? AND tarih < ? AND ${sql}`, bas, son).n;
+        aylar.push({ ay: new Date(bas + 3 * 3_600_000).toISOString().slice(0, 7), ramakKala: say("tur = 'ramak_kala'"),
+          isgBulgu: say("tur = 'bulgu' AND etiket LIKE '%isg%'"), besS: say("tur = 'bulgu' AND etiket LIKE '%5s%'") });
+      }
+      const besS = BOLGELER.map((b) => {
+        const acik = store.get("SELECT count(*) n FROM bildirim WHERE bolge = ? AND etiket LIKE '%5s%' AND durum = 'yeni'", b.kod).n;
+        const son30 = store.get("SELECT count(*) n FROM bildirim WHERE bolge = ? AND etiket LIKE '%5s%' AND tarih >= ?", b.kod, an - 30 * GUN).n;
+        return { bolge: b.kod, ad: b.ad, acik, son30 };
+      });
+      return {
+        simdi: an,
+        sayilar: {
+          toleransYok: riskler.filter((r) => r.sinif === 'tolerans_yok').length,
+          esasli: riskler.filter((r) => r.sinif === 'esasli').length,
+          oneri: riskler.reduce((n, r) => n + (r.oneriler.length ? 1 : 0), 0),
+          gelen: store.get("SELECT count(*) n FROM bildirim WHERE durum = 'yeni'").n,
+          gecikenDof: doflar.filter((d) => d.gecikti).length,
+          dogrulama: doflar.filter((d) => d.durum === 'dogrulama').length,
+          kalicilik: doflar.filter((d) => d.kalicilikBekliyor && d.yenidenKontrol <= an + 7 * GUN).length,
+          kontrolSorun: kontroller.filter((k) => ['gecti', 'uygunsuz', 'yok'].includes(k.durum.durum)).length,
+          kontrolYaklasan: kontroller.filter((k) => k.durum.durum === 'yaklasiyor').length,
+          ramak30: store.get("SELECT count(*) n FROM bildirim WHERE tur = 'ramak_kala' AND tarih >= ?", an - 30 * GUN).n,
+        },
+        enYuksek: riskler.slice(0, 6),
+        oneriKuyrugu: riskler.filter((r) => r.oneriler.length).map((r) => ({ id: r.id, tehlike: r.tehlike, R: r.R, sinif: r.sinif, oneriler: r.oneriler })),
+        doflar: doflar.filter((d) => d.durum !== 'kapandi' || d.kalicilikBekliyor),
+        kontroller: kontroller.filter((k) => k.durum.durum !== 'zamaninda').map((k) => ({ ...k, turAd: kontrolTuruBul(k.tur).ad })),
+        aylar,
+        besS,
+      };
+    },
+
+    denetimKaydi(oturum, q = {}) {
+      yetki(oturum, 'denetim');
+      const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
+      return { kayitlar: store.all('SELECT * FROM denetim ORDER BY tarih DESC, id DESC LIMIT ?', limit).map((d) => ({ ...d, kim: kisiAdi(d.kim) || d.kim, ayrinti: json(d.ayrinti, null) })) };
+    },
+  };
+}

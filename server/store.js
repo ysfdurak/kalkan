@@ -1,0 +1,105 @@
+// SQLite deposu (Node'un yerleşik node:sqlite modülü; ek paket yok). Her SQL parametrelidir.
+// Bir dosya = bir çalışma alanı: kurum kurulumunda tek dosya (kalkan.db), demoda her ziyaretçiye ayrı dosya.
+//
+//   risk           yaşayan risk kaydı (güncel O, F, Ş)
+//   puan_gecmisi   her puan değişikliği ve gözden geçirme: eski/yeni değerler, gerekçe, kanıt, onaylayan. Yalnız eklenir.
+//   bildirim       ramak kala ve saha turu bulguları (İSG / 5S etiketli), takip koduyla
+//   fotograf       kanıt fotoğrafları: demoda hazır sahne kodu, kurumda diskteki dosyanın adı
+//   dof            düzeltici/önleyici faaliyet; dof_olay her durum değişikliği
+//   kontrol        periyodik kontrol kayıtları
+//   kullanici, oturum   yalnız kurum kurulumunda (demoda rol seçilir)
+//   denetim        kim, ne zaman, neyi değiştirdi (yalnız eklenir)
+import { DatabaseSync } from 'node:sqlite';
+
+const SEMA = `
+  PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS meta (anahtar TEXT PRIMARY KEY, deger TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS risk (
+    id TEXT PRIMARY KEY, bolge TEXT NOT NULL, tehlike TEXT NOT NULL, risk TEXT NOT NULL, onlem TEXT NOT NULL,
+    o REAL NOT NULL, f REAL NOT NULL, s REAL NOT NULL, kontrol TEXT NOT NULL DEFAULT '[]', olusturma INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS puan_gecmisi (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, risk TEXT NOT NULL REFERENCES risk(id), tarih INTEGER NOT NULL,
+    tur TEXT NOT NULL CHECK (tur IN ('ilk', 'degisiklik', 'gozden')),
+    eski_o REAL, eski_f REAL, eski_s REAL, yeni_o REAL NOT NULL, yeni_f REAL NOT NULL, yeni_s REAL NOT NULL,
+    gerekce TEXT NOT NULL, dof TEXT, yeni_onlem TEXT, kanitlar TEXT NOT NULL DEFAULT '[]', onaylayan TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS puan_risk ON puan_gecmisi (risk, tarih);
+  CREATE TABLE IF NOT EXISTS bildirim (
+    id TEXT PRIMARY KEY, takip TEXT NOT NULL UNIQUE, tur TEXT NOT NULL CHECK (tur IN ('ramak_kala', 'bulgu')),
+    etiket TEXT NOT NULL, kategori TEXT NOT NULL, bolge TEXT NOT NULL, x REAL, y REAL, aciklama TEXT NOT NULL,
+    bildiren TEXT, tarih INTEGER NOT NULL, durum TEXT NOT NULL CHECK (durum IN ('yeni', 'baglandi', 'kapandi')),
+    risk TEXT REFERENCES risk(id), uzman_notu TEXT, islem_tarihi INTEGER, isleyen TEXT);
+  CREATE INDEX IF NOT EXISTS bildirim_tarih ON bildirim (tarih);
+  CREATE INDEX IF NOT EXISTS bildirim_risk ON bildirim (risk, tarih);
+  CREATE TABLE IF NOT EXISTS fotograf (
+    id TEXT PRIMARY KEY, sahip_tur TEXT NOT NULL, sahip_id TEXT NOT NULL,
+    asama TEXT NOT NULL CHECK (asama IN ('kanit', 'once', 'sonra', 'kalicilik', 'rapor')),
+    sahne TEXT, dosya TEXT, tarih INTEGER NOT NULL, yukleyen TEXT);
+  CREATE INDEX IF NOT EXISTS fotograf_sahip ON fotograf (sahip_tur, sahip_id);
+  CREATE TABLE IF NOT EXISTS dof (
+    id TEXT PRIMARY KEY, risk TEXT NOT NULL REFERENCES risk(id), aciklama TEXT NOT NULL, sorumlu TEXT NOT NULL,
+    termin INTEGER NOT NULL, durum TEXT NOT NULL CHECK (durum IN ('acik', 'yapiliyor', 'dogrulama', 'kapandi')),
+    olusturma INTEGER NOT NULL, kapanis INTEGER, yeniden_kontrol INTEGER, kalicilik_tarih INTEGER,
+    yeniden_acilma INTEGER NOT NULL DEFAULT 0, yeniden_acilma_tarihi INTEGER, bildirim TEXT, son_not TEXT);
+  CREATE TABLE IF NOT EXISTS dof_olay (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, dof TEXT NOT NULL REFERENCES dof(id), tarih INTEGER NOT NULL,
+    kim TEXT NOT NULL, eski TEXT, yeni TEXT NOT NULL, not_metni TEXT);
+  CREATE TABLE IF NOT EXISTS kontrol (
+    id TEXT PRIMARY KEY, varlik TEXT NOT NULL, tur TEXT NOT NULL, tarih INTEGER NOT NULL,
+    sonuc TEXT NOT NULL CHECK (sonuc IN ('uygun', 'kismen', 'uygunsuz')), not_metni TEXT, yapan TEXT, kaydeden TEXT NOT NULL);
+  CREATE INDEX IF NOT EXISTS kontrol_varlik ON kontrol (varlik, tarih);
+  CREATE TABLE IF NOT EXISTS kullanici (
+    eposta TEXT PRIMARY KEY, ad TEXT NOT NULL, rol TEXT NOT NULL, kisi TEXT, parola TEXT NOT NULL, olusturma INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS oturum (ozet TEXT PRIMARY KEY, eposta TEXT NOT NULL, bitis INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS denetim (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, tarih INTEGER NOT NULL, kim TEXT NOT NULL, eylem TEXT NOT NULL, nesne TEXT, ayrinti TEXT);
+`;
+
+/** Bir çalışma alanı dosyasını açar (yoksa oluşturur). */
+export function openStore(dosya) {
+  const db = new DatabaseSync(dosya);
+  db.exec(SEMA);
+  const hazir = new Map();
+  /** Hazırlanmış sorgular önbelleklenir (aynı SQL tekrar derlenmez). */
+  const q = (sql) => {
+    let s = hazir.get(sql);
+    if (!s) hazir.set(sql, (s = db.prepare(sql)));
+    return s;
+  };
+  return {
+    db,
+    q,
+    all: (sql, ...p) => q(sql).all(...p),
+    get: (sql, ...p) => q(sql).get(...p),
+    run: (sql, ...p) => q(sql).run(...p),
+    /** Birden çok yazma tek işlemde: hepsi ya yazılır ya hiçbiri. */
+    islem(fn) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const sonuc = fn();
+        db.exec('COMMIT');
+        return sonuc;
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+    },
+    meta(anahtar, deger) {
+      if (deger === undefined) return q('SELECT deger FROM meta WHERE anahtar = ?').get(anahtar)?.deger ?? null;
+      q('INSERT INTO meta (anahtar, deger) VALUES (?, ?) ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger').run(anahtar, String(deger));
+      return deger;
+    },
+    /** Sıradaki kimlik: "B-0042", "D-007". Önek + sıfırla doldurulmuş sayı. */
+    sonrakiId(tablo, onek, hane) {
+      if (!['bildirim', 'dof', 'kontrol', 'fotograf', 'risk'].includes(tablo)) throw new Error('bilinmeyen tablo');
+      const r = q(`SELECT id FROM ${tablo} WHERE id LIKE ? ORDER BY length(id) DESC, id DESC LIMIT 1`).get(onek + '%');
+      const n = r ? Number(r.id.slice(onek.length)) + 1 : 1;
+      return onek + String(n).padStart(hane, '0');
+    },
+    denetim(kim, eylem, nesne, ayrinti, tarih = Date.now()) {
+      q('INSERT INTO denetim (tarih, kim, eylem, nesne, ayrinti) VALUES (?, ?, ?, ?, ?)').run(tarih, kim, eylem, nesne ?? null, ayrinti == null ? null : JSON.stringify(ayrinti));
+    },
+    close: () => db.close(),
+  };
+}

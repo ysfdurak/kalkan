@@ -1,0 +1,783 @@
+// Anonim kullanım ölçümü ve geri bildirim düğmesi (ortak servis: olcum.ysfdurak.com; kaynak: ysfdurak.com → sunucu/olcum).
+// Yalnız resmî demo adresinde yüklenir: kurum kurulumları dışarıya hiç istek atmaz.
+// Gönderilenler: ekran adı ("masa", "pano"…), aktif süre, cihaz türü, dil. Bildirim, risk ya da kişi içeriği gönderilmez; çerez yok; DNT/GPC'ye uyar.
+if (location.hostname === 'kalkan.ysfdurak.com') {
+  window.olcumKuyruk ||= [];
+  const s = document.createElement('script');
+  s.src = 'https://olcum.ysfdurak.com/olcum.js';
+  s.defer = true;
+  s.dataset.proje = 'kalkan';
+  document.head.appendChild(s);
+}
+
+// Kalkan arayüzü: tek sayfa, adres çubuğundaki # ile gezinir (#/masa, #/risk/R-01…).
+// Güvenlik: sayfaya giden her metin textContent ile yazılır; innerHTML kullanılmaz. Stil yalnız style.css ve CSSOM.
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+
+/** el('li', { class: 'x', onclick: f }, 'metin', çocuk) */
+function el(etiket, ozellik = {}, ...cocuklar) {
+  const e = document.createElement(etiket);
+  for (const [k, v] of Object.entries(ozellik || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (k === 'value') e.value = v;
+    else e.setAttribute(k, v === true ? '' : String(v));
+  }
+  ekle(e, cocuklar);
+  return e;
+}
+function ekle(e, cocuklar) {
+  for (const c of cocuklar.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+function svg(etiket, ozellik = {}, ...cocuklar) {
+  const e = document.createElementNS(NS, etiket);
+  for (const [k, v] of Object.entries(ozellik || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, String(v));
+  }
+  for (const c of cocuklar.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+
+// --- Biçim -----------------------------------------------------------------------------
+const GUN = 86_400_000;
+const tarih = (t) => (t ? new Date(t).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric' }) : '–');
+const tarihSaat = (t) => (t ? new Date(t).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–');
+const sayi = (x) => (x == null ? '–' : Number(x).toLocaleString('tr-TR', { maximumFractionDigits: 1 }));
+function once(t) {
+  const g = Math.floor((Date.now() - t) / GUN);
+  if (g <= 0) return 'bugün';
+  if (g === 1) return 'dün';
+  if (g < 30) return `${g} gün önce`;
+  if (g < 365) return `${Math.round(g / 30)} ay önce`;
+  return `${Math.round(g / 365)} yıl önce`;
+}
+const isoGun = (t = Date.now()) => new Date(t + 3 * 3_600_000).toISOString().slice(0, 10);
+
+// --- Durum ---------------------------------------------------------------------------
+const D = { oturum: null, demo: true, alan: false, katalog: null };
+const ROL_ANASAYFA = { calisan: '#/bildir', amir: '#/bugun', uzman: '#/masa', mudur: '#/pano' };
+const MENU = {
+  calisan: [['#/bildir', 'Bildir'], ['#/takip', 'Bildirimim ne oldu?']],
+  amir: [['#/bugun', 'Bugün'], ['#/bildir', 'Bulgu / bildirim'], ['#/kontroller', 'Kontroller'], ['#/harita', 'Harita'], ['#/riskler', 'Risk kaydı']],
+  uzman: [['#/masa', 'Masam'], ['#/riskler', 'Risk kaydı'], ['#/dof', 'DÖF'], ['#/kontroller', 'Kontroller'], ['#/harita', 'Harita'], ['#/denetim', 'Denetim kaydı']],
+  mudur: [['#/pano', 'Pano'], ['#/riskler', 'Risk kaydı'], ['#/dof', 'DÖF'], ['#/harita', 'Harita'], ['#/denetim', 'Denetim kaydı']],
+};
+
+class ApiHatasi extends Error {
+  constructor(mesaj, durum, kod) { super(mesaj); this.durum = durum; this.kod = kod; }
+}
+async function api(yol, govde, secenek = {}) {
+  const istek = { method: govde === undefined ? 'GET' : 'POST', headers: {}, credentials: 'same-origin' };
+  if (govde !== undefined) {
+    if (govde instanceof Blob) { istek.body = govde; istek.headers['Content-Type'] = govde.type || 'application/octet-stream'; }
+    else { istek.body = JSON.stringify(govde); istek.headers['Content-Type'] = 'application/json'; }
+  }
+  const r = await fetch(`api/${yol}`, istek);
+  const veri = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (veri.kod === 'alan_yok' && !secenek.sessiz) { D.alan = false; location.hash = '#/'; }
+    throw new ApiHatasi(veri.hata || 'İstek başarısız oldu.', r.status, veri.kod);
+  }
+  return veri;
+}
+
+let toastZaman;
+function toast(m) {
+  const t = $('toast');
+  t.textContent = m;
+  t.classList.add('goster');
+  clearTimeout(toastZaman);
+  toastZaman = setTimeout(() => t.classList.remove('goster'), 3600);
+}
+
+/** Bir düğmeyi işlem süresince kilitler, hatayı formun altına yazar. */
+async function islem(dugme, hataYeri, fn) {
+  dugme.disabled = true;
+  if (hataYeri) { hataYeri.textContent = ''; hataYeri.classList.add('gizli'); }
+  try { return await fn(); } catch (e) {
+    if (hataYeri) { hataYeri.textContent = e.message; hataYeri.classList.remove('gizli'); } else toast(e.message);
+    return undefined;
+  } finally { dugme.disabled = false; }
+}
+const hataKutusu = () => el('p', { class: 'form-hata gizli', role: 'alert' });
+
+// --- Ortak parçalar ---------------------------------------------------------------------
+function rozetR(R, sinifKod, sinifAd) {
+  return el('span', { class: `rozet r ${sinifKod}`, title: `Fine-Kinney R = ${sayi(R)}` }, `${sayi(R)} · ${sinifAd}`);
+}
+const SINIF_AD = () => Object.fromEntries(D.katalog.siniflar.map((s) => [s.kod, s.ad]));
+function sinifBul(R) { return D.katalog.siniflar.find((s) => R >= s.alt) || D.katalog.siniflar.at(-1); }
+const R_hesap = (o, f, s) => Math.round(o * f * s * 10) / 10;
+function dofRozet(d) {
+  const sinif = d.gecikti ? 'kotu' : d.durum === 'dogrulama' ? 'uyari' : d.durum === 'kapandi' ? 'iyi' : 'ana';
+  return el('span', { class: `rozet ${sinif}` }, d.gecikti ? `${d.durumAd} · termin geçti` : d.durumAd);
+}
+const KONTROL_SINIF = { uygunsuz: 'kotu', gecti: 'kotu', yok: 'kotu', yaklasiyor: 'uyari', zamaninda: 'iyi' };
+function kontrolRozet(durum) {
+  const k = durum.durum;
+  const ek = k === 'gecti' ? ` · ${-durum.kalanGun} gün` : k === 'yaklasiyor' ? ` · ${durum.kalanGun} gün kaldı` : '';
+  return el('span', { class: `rozet ${KONTROL_SINIF[k]}` }, D.katalog.kontrolDurumlari[k] + ek);
+}
+function fotoSira(fotolar) {
+  if (!fotolar?.length) return null;
+  const ASAMA = { kanit: 'Kanıt', once: 'Önce', sonra: 'Sonra', kalicilik: '30. gün', rapor: 'Rapor' };
+  return el('div', { class: 'foto-sira' }, fotolar.map((f) => el('figure', {},
+    el('img', { src: f.url, alt: f.sahne ? (D.katalog.sahneler.find((s) => s.kod === f.sahne)?.ad || 'Sahne görseli') : 'Kanıt fotoğrafı', loading: 'lazy' }),
+    el('figcaption', {}, `${ASAMA[f.asama] || f.asama} · ${tarih(f.tarih)}`))));
+}
+function bolum(baslik, aciklama, ...icerik) {
+  return el('section', { class: 'kart' }, el('h2', {}, baslik), aciklama ? el('p', { class: 'soluk kucuk' }, aciklama) : null, icerik);
+}
+function sayfaBasi(baslik, aciklama, ...sag) {
+  return el('div', { class: 'sayfa-bas' }, el('div', {}, el('h1', {}, baslik), aciklama ? el('p', {}, aciklama) : null), sag.length ? el('div', { class: 'dugmeler' }, sag) : null);
+}
+
+/**
+ * Fotoğraf seçici. Demoda hazır sahne görselleri (gerçek fotoğraf yüklenmez); kurumda kameradan ya da dosyadan.
+ * Döner: { dugum, al: async () => [kimlik/sahne kodu] }
+ */
+function fotoSecici({ etiket = 'Fotoğraf (isteğe bağlı)', enCok = 3, kod = null } = {}) {
+  if (D.demo) {
+    const secili = new Set();
+    const izgara = el('div', { class: 'sahne-sec', role: 'group', 'aria-label': etiket });
+    for (const s of D.katalog.sahneler) {
+      const b = el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => {
+        if (secili.has(s.kod)) secili.delete(s.kod); else if (secili.size < enCok) secili.add(s.kod);
+        b.setAttribute('aria-pressed', String(secili.has(s.kod)));
+      } }, el('img', { src: `sahne/${s.kod}.svg`, alt: '' }), el('span', {}, s.ad));
+      izgara.append(b);
+    }
+    return {
+      dugum: el('div', {}, el('label', {}, etiket), el('p', { class: 'ipucu' }, 'Demoda gerçek fotoğraf yüklenmez: iş yeri fotoğrafında yüz, plaka ya da ticari bilgi olabilir. Sahneye en yakın görseli seç.'), izgara),
+      al: async () => [...secili],
+    };
+  }
+  const girdi = el('input', { type: 'file', accept: 'image/jpeg,image/png', capture: 'environment', multiple: true });
+  return {
+    dugum: el('div', {}, el('label', {}, etiket, girdi), el('p', { class: 'ipucu' }, 'JPEG ya da PNG, en çok 3 MB. Konum ve cihaz bilgisi sunucuda silinir. Yüz ve plaka çekmemeye özen gösterin.')),
+    al: async () => {
+      const idler = [];
+      for (const f of [...girdi.files].slice(0, enCok)) {
+        if (f.size > 3 * 1024 * 1024) throw new Error(`${f.name} 3 MB'tan büyük.`);
+        const r = await api(`fotograf${kod ? `?kod=${encodeURIComponent(kod)}` : ''}`, f);
+        idler.push(r.id);
+      }
+      return idler;
+    },
+  };
+}
+
+/**
+ * Yerleşim planı (SVG, 1000 × 600). bolgeRenk: kod → sınıf; noktalar: bildirimler; varliklar: kontrol durumu.
+ * tikla(x, y, bolge) verilirse plan dokunulabilir olur.
+ */
+function plan({ bolgeRenk = {}, noktalar = [], varliklar = [], isaret = null, secili = null, tikla = null, baslik = 'Depo yerleşim planı' }) {
+  const s = svg('svg', { viewBox: '0 0 1000 600', class: 'plan', role: tikla ? 'application' : 'img', 'aria-label': baslik });
+  s.append(svg('title', {}, baslik));
+  for (const b of D.katalog.bolgeler) {
+    const r = svg('rect', { x: b.x + 2, y: b.y + 2, width: b.w - 4, height: b.h - 4, rx: 10, class: `bolge${secili === b.kod ? ' secili' : ''}`, 'data-kod': b.kod });
+    const sinif = bolgeRenk[b.kod];
+    r.style.fill = sinif ? `var(--c-${sinif})` : 'var(--ana-acik)';
+    r.style.fillOpacity = sinif ? '0.32' : '1';
+    r.append(svg('title', {}, b.ad));
+    s.append(r, svg('text', { x: b.x + 18, y: b.y + (b.kod === 'MK' ? 110 : 48) }, b.kisa || b.ad));
+  }
+  for (const i of D.katalog.isaretler) s.append(svg('text', { x: i.x, y: i.y + 26, class: 'ince', 'text-anchor': i.x > 900 ? 'end' : i.x < 20 ? 'start' : 'middle' }, i.ad));
+  for (const v of varliklar) {
+    const renk = { uygunsuz: 'var(--kotu)', gecti: 'var(--kotu)', yok: 'var(--kotu)', yaklasiyor: 'var(--uyari)', zamaninda: 'var(--iyi)' }[v.durum];
+    const g = svg('g', {}, svg('title', {}, `${v.ad}: ${D.katalog.kontrolDurumlari[v.durum]}`), svg('rect', { x: v.x - 9, y: v.y - 9, width: 18, height: 18, rx: 3 }));
+    g.lastChild.style.fill = renk;
+    g.lastChild.style.stroke = 'var(--kart)';
+    g.lastChild.style.strokeWidth = '3';
+    s.append(g);
+  }
+  for (const n of noktalar) {
+    const yeni = n.durum === 'yeni';
+    const c = n.tur === 'ramak_kala'
+      ? svg('circle', { cx: n.x, cy: n.y, r: yeni ? 13 : 9 })
+      : svg('path', { d: `M${n.x} ${n.y - 11} L${n.x + 11} ${n.y} L${n.x} ${n.y + 11} L${n.x - 11} ${n.y} Z` });
+    c.style.fill = n.tur === 'ramak_kala' ? 'var(--vurgu)' : 'var(--ana)';
+    c.style.stroke = yeni ? 'var(--yazi)' : 'var(--kart)';
+    c.style.strokeWidth = yeni ? '4' : '2';
+    c.append(svg('title', {}, `${n.tur === 'ramak_kala' ? 'Ramak kala' : 'Saha bulgusu'} · ${tarih(n.tarih)}${yeni ? ' · işlenmedi' : ''}`));
+    s.append(c);
+  }
+  if (isaret) {
+    const m = svg('circle', { cx: isaret.x, cy: isaret.y, r: 14 });
+    m.style.fill = 'var(--vurgu)'; m.style.stroke = '#fff'; m.style.strokeWidth = '4';
+    s.append(m);
+  }
+  if (tikla) {
+    s.addEventListener('click', (e) => {
+      const p = s.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+      const q = p.matrixTransform(s.getScreenCTM().inverse());
+      const b = D.katalog.bolgeler.find((z) => q.x >= z.x && q.x <= z.x + z.w && q.y >= z.y && q.y <= z.y + z.h);
+      if (b) tikla(Math.round(q.x), Math.round(q.y), b.kod);
+    });
+  }
+  return s;
+}
+function planLejanti() {
+  return el('div', { class: 'lejant' },
+    D.katalog.siniflar.map((s) => el('span', {}, el('i', { class: s.kod }), s.ad)),
+    el('span', {}, '● ramak kala (son 30 gün)'), el('span', {}, '◆ saha bulgusu'), el('span', {}, '■ kontrol edilen ekipman (yeşil zamanında, sarı yaklaşıyor, kırmızı geçti/uygunsuz)'),
+    el('span', {}, 'Kalın çerçeve: henüz işlenmedi'));
+}
+
+// --- Sayfalar -------------------------------------------------------------------------
+const SAYFALAR = {};
+
+/** Başlangıç: demo alanı aç ya da rol seç; kurumda giriş. */
+SAYFALAR[''] = async (main) => {
+  if (D.demo && !D.alan) {
+    const hata = hataKutusu();
+    const dugme = el('button', { class: 'dugme', type: 'button', onclick: () => islem(dugme, hata, async () => {
+      await api('demo', {}); D.alan = true; await oturumYenile(); location.hash = '#/'; yonlendir();
+    }) }, 'Deneme alanını aç');
+    main.append(
+      el('section', { class: 'kart' },
+        el('h1', {}, 'Risk değerlendirmesi dolapta durmasın.'),
+        el('p', {}, 'Kalkan, sahadan gelen her ramak kala bildirimini, saha turu fotoğrafını ve süresi geçen kontrolü risk kaydına kanıt olarak bağlar. Puanı İSG uzmanı değiştirir; her değişikliğin arkasında kanıt, tarih ve onaylayan durur.'),
+        el('ul', {}, el('li', {}, 'Çalışan 30 saniyede, istersen adını vermeden bildirir; takip koduyla ne olduğunu görür.'),
+          el('li', {}, 'Düzeltici faaliyet (DÖF) "yapıldı" demekle kapanmaz: uzman onayı ve 30. gün fotoğrafı ister.'),
+          el('li', {}, 'Süresi geçen raf, forklift, yangın tüpü ve elektrik kontrolü ilgili riski gözden geçirme kuyruğuna alır.')),
+        el('p', { class: 'soluk kucuk' }, 'Deneme alanı Yıldız Ev & Yaşam adlı kurgusal deponun son 12 ayının sentetik verisiyle açılır. Yalnız sana aittir, 24 saat sonra silinir.'),
+        el('div', { class: 'dugmeler' }, dugme), hata));
+    return;
+  }
+  if (!D.demo && !D.oturum) return girisSayfasi(main);
+  main.append(sayfaBasi('Kimin gözünden bakmak istersin?', 'Rolü istediğin an üstteki menüden değiştirebilirsin. Aynı veriye dört farklı iş açısından bakılır.'));
+  const ROL_ACIKLAMA = {
+    calisan: ['Çalışan', 'Telefondan ramak kala bildir, takip koduyla ne olduğunu gör. Risk kaydını görmez.'],
+    amir: ['Vardiya amiri', 'Saha turunda bulgu aç, sana atanan DÖF\'leri yürüt, periyodik kontrol gir.'],
+    uzman: ['İSG uzmanı', 'Bildirimleri riske bağla, puanı kanıtla güncelle, DÖF aç ve doğrula.'],
+    mudur: ['Depo müdürü', 'Karar gerektirenleri tek ekranda gör: esaslı riskler, geciken işler, eğilim.'],
+  };
+  main.append(el('div', { class: 'rol-kartlari' }, Object.entries(ROL_ACIKLAMA).map(([rol, [ad, ac]]) => el('button', {
+    class: 'rol-karti', type: 'button', onclick: async () => { await rolSec(rol); location.hash = ROL_ANASAYFA[rol]; },
+  }, el('b', {}, ad), el('span', { class: 'soluk' }, ac)))));
+  if (D.demo) {
+    main.append(bolum('3 dakikalık deneme', 'Projenin özü bu zincir: bildirim → kanıt → puan → faaliyet → doğrulama.',
+      el('ol', { class: 'adimlar' },
+        el('li', {}, el('b', {}, 'Çalışan: '), 'Rampa 3\'te bir ramak kala bildir, takip kodunu not et.'),
+        el('li', {}, el('b', {}, 'İSG uzmanı: '), 'Masanda bildirimi R-01\'e bağla. R-01\'in önerisini oku: son 90 günde eşik aşıldı, olasılığı yükselt.'),
+        el('li', {}, el('b', {}, 'İSG uzmanı: '), 'Doğrulama bekleyen FL-07 DÖF\'ünü onayla ya da gerekçeyle geri çevir.'),
+        el('li', {}, el('b', {}, 'Çalışan: '), 'Takip koduyla bildiriminin ne olduğuna bak.'),
+        el('li', {}, el('b', {}, 'Depo müdürü: '), 'Panoda bu hafta karar gerektirenlere bak.'))));
+  }
+};
+
+function girisSayfasi(main) {
+  const eposta = el('input', { type: 'email', autocomplete: 'username', required: true });
+  const parola = el('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const hata = hataKutusu();
+  const dugme = el('button', { class: 'dugme', type: 'submit' }, 'Giriş yap');
+  const form = el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); islem(dugme, hata, async () => {
+    await api('giris', { eposta: eposta.value, parola: parola.value }); await oturumYenile(); location.hash = ROL_ANASAYFA[D.oturum.rol]; yonlendir();
+  }); } }, el('h1', {}, 'Kalkan\'a giriş'), el('label', {}, 'E-posta', eposta), el('label', {}, 'Parola', parola), el('div', { class: 'dugmeler' }, dugme), hata,
+  el('p', { class: 'ipucu' }, 'Ramak kala bildirmek için giriş gerekmez: sahadaki QR kodu okutun.'));
+  main.append(form);
+}
+
+/** Bildir: çalışan (ramak kala) ya da amir/uzman (saha turu bulgusu). */
+SAYFALAR.bildir = async (sayfa, _p, q) => {
+  // Gönderince sayfa içeriği değişir: yönlendirici geçici kabı taşıdığı için kalıcı bir kök kullanılır.
+  const main = el('div');
+  sayfa.append(main);
+  const rol = D.oturum?.rol || 'calisan';
+  const bulguYetkisi = rol === 'amir' || rol === 'uzman';
+  const s = { tur: bulguYetkisi ? 'bulgu' : 'ramak_kala', etiket: new Set(['isg']), kategori: null, bolge: null, x: null, y: null };
+  const hata = hataKutusu();
+  const turCipleri = bulguYetkisi ? el('div', { class: 'cipler', role: 'group', 'aria-label': 'Ne bildiriyorsun?' },
+    [['bulgu', 'Saha turu bulgusu'], ['ramak_kala', 'Ramak kala']].map(([k, a]) => el('button', { type: 'button', class: 'cip', 'aria-pressed': String(s.tur === k), 'data-k': k, onclick: (e) => {
+      s.tur = k; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b.dataset.k === k)); etiketKutu.classList.toggle('gizli', k !== 'bulgu');
+    } }, a))) : null;
+  const etiketKutu = el('div', { class: bulguYetkisi ? '' : 'gizli' }, el('label', {}, 'Bulgu türü'),
+    el('div', { class: 'cipler' }, [['isg', 'İSG (risk kaydına gider)'], ['5s', '5S (düzen ve temizlik skoru)']].map(([k, a]) => el('button', { type: 'button', class: 'cip', 'aria-pressed': String(s.etiket.has(k)), onclick: (e) => {
+      if (s.etiket.has(k)) s.etiket.delete(k); else s.etiket.add(k); e.currentTarget.setAttribute('aria-pressed', String(s.etiket.has(k)));
+    } }, a))), el('p', { class: 'ipucu' }, 'İkisini birden seçebilirsin: güvenliği de ilgilendiren bir dağınıklık gibi.'));
+  const kategoriler = el('div', { class: 'cipler', role: 'group', 'aria-label': 'Ne oldu?' }, D.katalog.kategoriler.map((k) => el('button', {
+    type: 'button', class: 'cip', 'aria-pressed': 'false', onclick: (e) => { s.kategori = k.kod; for (const b of kategoriler.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); },
+  }, k.ad)));
+  const bolgeSec = el('select', { onchange: () => { s.bolge = bolgeSec.value || null; s.x = s.y = null; planYenile(); } },
+    el('option', { value: '' }, 'Bölge seç ya da planda dokun'), D.katalog.bolgeler.map((b) => el('option', { value: b.kod }, b.ad)));
+  const planYeri = el('div');
+  const planYenile = () => planYeri.replaceChildren(plan({ secili: s.bolge, isaret: s.x != null ? { x: s.x, y: s.y } : null, baslik: 'Olduğu yeri planda işaretle', tikla: (x, y, b) => { s.x = x; s.y = y; s.bolge = b; bolgeSec.value = b; planYenile(); } }));
+  planYenile();
+  const aciklama = el('textarea', { maxlength: 600, placeholder: 'Ne oldu, ne olabilirdi? Örnek: Rampa 3\'te forklift geri çıkarken kornası duyulmadı.' });
+  const foto = fotoSecici({ kod: q.get('kod') });
+  const adim = el('input', { type: 'checkbox' });
+  const dugme = el('button', { class: 'dugme', type: 'submit' }, 'Gönder');
+  const form = el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); islem(dugme, hata, async () => {
+    const r = await api('bildirim', { tur: s.tur, etiket: [...s.etiket], kategori: s.kategori, bolge: s.bolge, x: s.x, y: s.y, aciklama: aciklama.value, fotolar: await foto.al(), adimiYaz: adim.checked, kod: q.get('kod') || undefined });
+    main.replaceChildren(bolum('Teşekkürler, bildirimin alındı.', null,
+      el('p', {}, r.tur === 'ramak_kala' ? 'Bu kodu sakla; ad vermeden bildiriminin ne olduğunu görebilirsin:' : 'Bulgu uzmanın gelen kutusuna düştü. Kod:'),
+      el('p', {}, el('span', { class: 'takip-kod' }, r.takip)),
+      el('div', { class: 'dugmeler' }, el('a', { class: 'dugme', href: `#/takip?kod=${r.takip}` }, 'Durumuna bak'), el('button', { class: 'dugme ikincil', type: 'button', onclick: () => yonlendir() }, 'Yeni bildirim'))));
+    $('icerik').focus();
+    window.scrollTo(0, 0);
+  }); } },
+  bulguYetkisi ? [el('label', {}, 'Ne bildiriyorsun?'), turCipleri, etiketKutu] : null,
+  el('label', {}, 'Ne oldu?'), kategoriler,
+  el('label', {}, 'Nerede?'), bolgeSec, el('div', { class: 'ipucu' }, 'Plana dokunursan tam yeri de işaretlenir.'), planYeri,
+  el('label', {}, 'Kısaca anlat', aciklama),
+  foto.dugum,
+  rol === 'calisan' ? el('label', { class: 'satir' }, adim, 'Adım yazılsın (isteğe bağlı). Yazılmazsa bildirim anonim kalır.') : null,
+  el('div', { class: 'dugmeler' }, dugme), hata);
+  main.append(sayfaBasi(bulguYetkisi ? 'Bulgu ya da ramak kala' : 'Ramak kala bildir', bulguYetkisi ? 'Saha turunda gördüğünü kaydet. İSG bulgusu uzmanın masasına, 5S bulgusu bölgenin düzen skoruna gider.' : 'Kaza olmadı ama olabilirdi. Bildirmek ceza değil; aynı şey bir daha olmasın diye.'), form);
+};
+
+SAYFALAR.takip = async (main, _p, q) => {
+  const kod = el('input', { type: 'text', maxlength: 12, autocomplete: 'off', placeholder: 'Ör. K7M2Q9PX', value: q.get('kod') || '' });
+  const sonuc = el('div');
+  const hata = hataKutusu();
+  const dugme = el('button', { class: 'dugme', type: 'submit' }, 'Sorgula');
+  const sorgula = () => islem(dugme, hata, async () => {
+    const r = await api(`takip/${encodeURIComponent(kod.value.trim())}`);
+    sonuc.replaceChildren(bolum(r.durumAd, `${r.tur === 'ramak_kala' ? 'Ramak kala' : 'Saha bulgusu'} · ${r.kategori} · ${r.bolge} · ${tarih(r.tarih)}`,
+      r.not ? el('p', {}, el('b', {}, 'İSG uzmanının notu: '), r.not) : el('p', { class: 'soluk' }, 'Henüz incelenmedi. Uzman genelde birkaç gün içinde bakar.'),
+      r.faaliyet ? el('p', {}, el('b', {}, 'Bu konuda yapılan iş: '), r.faaliyet.aciklama, ' ', el('span', { class: 'rozet ana' }, r.faaliyet.durum)) : null));
+  });
+  main.append(sayfaBasi('Bildirimim ne oldu?', 'Takip koduyla, adını vermeden bildiriminin durumunu gör.'),
+    el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); sorgula(); } }, el('label', {}, 'Takip kodu', kod), el('div', { class: 'dugmeler' }, dugme), hata), sonuc);
+  if (kod.value) sorgula();
+};
+
+/** Amirin günü: kendisine atanmış DÖF'ler, 30. gün fotoğrafı, kontroller, açık 5S. */
+SAYFALAR.bugun = async (main) => {
+  const [p, b5] = await Promise.all([api('pano'), api('bildirimler?durum=yeni&etiket=5s')]);
+  const benim = p.doflar.filter((d) => d.sorumlu === kisiKodu() && d.durum !== 'kapandi');
+  const digerleri = p.doflar.filter((d) => d.sorumlu !== kisiKodu() && d.durum !== 'kapandi');
+  main.append(sayfaBasi(`Bugün · ${D.oturum.ad}`, 'Sana atanmış işler önce. Vardiya amirleri birbirinin yerine de iş yürütebilir.', el('a', { class: 'dugme', href: '#/bildir' }, 'Saha turu bulgusu aç')));
+  main.append(bolum('Sana atanmış faaliyetler', 'DÖF "yapıldı" demekle kapanmaz: "sonra" fotoğrafıyla doğrulamaya gönderirsin, uzman onaylar.',
+    benim.length ? el('ul', { class: 'liste' }, benim.map((d) => dofSatiri(d, true))) : el('p', { class: 'bos' }, 'Sana atanmış açık iş yok.')));
+  const kalicilik = p.doflar.filter((d) => d.kalicilikBekliyor);
+  if (kalicilik.length) main.append(bolum('30. gün fotoğrafı bekleyenler', 'Kapanan işin kalıcı olduğunu göstermek için aynı yerin yeni fotoğrafı.', el('ul', { class: 'liste' }, kalicilik.map((d) => dofSatiri(d, true)))));
+  main.append(bolum('Periyodik kontroller', 'Süresi geçen ya da uygunsuz kontrol ilgili riski uzmanın kuyruğuna alır.',
+    p.kontroller.length ? el('ul', { class: 'liste' }, p.kontroller.map((k) => el('li', {}, el('div', { class: 'satir-bas' }, el('b', {}, k.ad), kontrolRozet(k.durum), el('span', { class: 'soluk kucuk' }, k.turAd)),
+      k.durum.son ? el('div', { class: 'soluk kucuk' }, `Son kontrol ${tarih(k.durum.son.tarih)}${k.durum.son.not_metni ? ` · ${k.durum.son.not_metni}` : ''}`) : null)))
+      : el('p', { class: 'bos' }, 'Bütün kontroller zamanında.'),
+    el('div', { class: 'dugmeler' }, el('a', { class: 'dugme ikincil', href: '#/kontroller' }, 'Kontrol kaydı gir'))));
+  main.append(bolum('Açık 5S bulguları', 'Alan düzenlenince kapat; bölgenin düzen skoru buna göre değişir.',
+    b5.bildirimler.length ? el('ul', { class: 'liste' }, b5.bildirimler.map((b) => bildirimSatiri(b, { kapat5S: true }))) : el('p', { class: 'bos' }, 'Açık 5S bulgusu yok.')));
+  if (digerleri.length) main.append(bolum('Diğer açık faaliyetler', null, el('ul', { class: 'liste' }, digerleri.map((d) => dofSatiri(d, false)))));
+};
+
+/** Uzmanın masası: gelen kutusu, öneri kuyruğu, doğrulama bekleyen DÖF'ler. */
+SAYFALAR.masa = async (main) => {
+  const [p, gelen, riskler] = await Promise.all([api('pano'), api('bildirimler?durum=yeni'), api('riskler')]);
+  const dogrulama = p.doflar.filter((d) => d.durum === 'dogrulama');
+  gelen.bildirimler.sort((a, b) => (a.etiket.includes('isg') ? 0 : 1) - (b.etiket.includes('isg') ? 0 : 1) || b.tarih - a.tarih);
+  main.append(sayfaBasi('Masam', 'Önce gelen bildirimler, sonra kanıtın işaret ettiği riskler, sonra onay bekleyen işler.'));
+  main.append(el('p', { class: 'ozet-cumle' }, `${gelen.bildirimler.length} bildirim işlenmeyi, ${p.oneriKuyrugu.length} risk gözden geçirilmeyi, ${dogrulama.length} faaliyet onayını bekliyor.`
+    + (p.sayilar.gecikenDof ? ` ${p.sayilar.gecikenDof} faaliyetin termini geçti.` : '')));
+  main.append(bolum(`Gelen kutusu (${gelen.bildirimler.length})`, 'Bildirimi bir riske bağla, yeni tehlike olarak ekle ya da gerekçeyle kapat. Notun bildirene takip kodundan gider.',
+    gelen.bildirimler.length ? el('ul', { class: 'liste' }, gelen.bildirimler.map((b) => bildirimSatiri(b, { isle: true, riskler: riskler.riskler }))) : el('p', { class: 'bos' }, 'Gelen kutusu boş.')));
+  main.append(bolum(`Gözden geçirilecek riskler (${p.oneriKuyrugu.length})`, 'Kalkan puanı kendisi değiştirmez; kanıtın biriktiği riskleri buraya getirir. Puanı değiştirebilir ya da "gözden geçirdim" diyebilirsin.',
+    p.oneriKuyrugu.length ? el('ul', { class: 'liste' }, p.oneriKuyrugu.map((r) => el('li', {},
+      el('div', { class: 'satir-bas' }, el('a', { href: `#/risk/${r.id}` }, el('b', {}, `${r.id} · ${r.tehlike}`)), rozetR(r.R, r.sinif, SINIF_AD()[r.sinif])),
+      r.oneriler.map((o) => el('div', { class: 'oneri' }, o.mesaj)),
+      el('a', { class: 'dugme kucuk ikincil', href: `#/risk/${r.id}` }, 'Risk kartını aç')))) : el('p', { class: 'bos' }, 'Kanıtın işaret ettiği yeni bir şey yok.')));
+  main.append(bolum(`Onay bekleyen faaliyetler (${dogrulama.length})`, 'Sonra fotoğrafına bak; sahada da gördüysen onayla, eksikse gerekçesiyle geri çevir.',
+    dogrulama.length ? el('ul', { class: 'liste' }, dogrulama.map((d) => dofSatiri(d, true))) : el('p', { class: 'bos' }, 'Onay bekleyen faaliyet yok.')));
+};
+
+function kisiKodu() { return D.demo ? { amir: 'K-AKOC', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT', calisan: 'K-O01' }[D.oturum.rol] : D.oturum.eposta; }
+
+/** Bir bildirimin satırı; isle: uzman işlem formu; kapat5S: amir kapatma. */
+function bildirimSatiri(b, { isle = false, riskler = [], kapat5S = false } = {}) {
+  const li = el('li', {},
+    el('div', { class: 'satir-bas' }, el('b', {}, b.tur === 'ramak_kala' ? 'Ramak kala' : 'Saha bulgusu'),
+      b.etiket.map((e) => el('span', { class: `rozet ${e === '5s' ? 'gri' : 'ana'}` }, e === '5s' ? '5S' : 'İSG')),
+      el('span', { class: 'soluk kucuk' }, `${b.kategoriAd} · ${b.bolgeAd} · ${tarihSaat(b.tarih)} · ${b.bildiren}`),
+      el('span', { class: 'sag soluk kucuk' }, b.id)),
+    el('p', {}, b.aciklama), fotoSira(b.fotolar));
+  const sadece5S = b.etiket.length === 1 && b.etiket[0] === '5s';
+  if ((isle || kapat5S) && sadece5S) {
+    const not = el('input', { type: 'text', value: 'Alan düzenlendi, teşekkürler.', maxlength: 300 });
+    const hata = hataKutusu();
+    const d = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(d, hata, async () => {
+      await api(`bildirimler/${b.id}/isle`, { islem: 'kapat', not: not.value }); toast('5S bulgusu kapatıldı.'); yonlendir();
+    }) }, 'Düzenlendi, kapat');
+    li.append(el('label', {}, 'Bildirene not', not), el('div', { class: 'dugmeler' }, d), hata);
+  } else if (isle) {
+    const ayni = riskler.filter((r) => r.bolge === b.bolge), diger = riskler.filter((r) => r.bolge !== b.bolge);
+    const sec = el('select', {}, el('optgroup', { label: `${b.bolgeAd} bölgesindeki riskler` }, ayni.map((r) => el('option', { value: r.id }, `${r.id} · ${r.tehlike} (R ${sayi(r.R)})`))),
+      el('optgroup', { label: 'Diğer bölgeler' }, diger.map((r) => el('option', { value: r.id }, `${r.id} · ${r.bolgeAd} · ${r.tehlike}`))));
+    const not = el('input', { type: 'text', maxlength: 300, value: 'İncelendi, risk kaydına kanıt olarak eklendi. Teşekkürler.' });
+    const hata = hataKutusu();
+    const bagla = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(bagla, hata, async () => {
+      const r = await api(`bildirimler/${b.id}/isle`, { islem: 'bagla', risk: sec.value, not: not.value });
+      toast(r.yenidenAcilanDof ? `${r.risk}'e bağlandı. Yakında kapanmış ${r.yenidenAcilanDof} yeniden açıldı.` : `${r.risk}'e bağlandı.`);
+      yonlendir();
+    }) }, 'Riske bağla');
+    const kapat = el('button', { class: 'dugme kucuk ikincil', type: 'button', onclick: () => islem(kapat, hata, async () => {
+      if (not.value.startsWith('İncelendi, risk kaydına')) throw new Error('Kapatırken nedenini bildirene yazın (ör. "Kontrol edildi, tehlike yok çünkü …").');
+      await api(`bildirimler/${b.id}/isle`, { islem: 'kapat', not: not.value }); toast('Bildirim kapatıldı.'); yonlendir();
+    }) }, 'Önlem gerekmiyor, kapat');
+    const yeniRisk = yeniRiskFormu(b, hata);
+    li.append(el('div', { class: 'izgara' }, el('div', {}, el('label', {}, 'Hangi riske kanıt?', sec)), el('div', {}, el('label', {}, 'Bildirene not', not))),
+      el('div', { class: 'dugmeler' }, bagla, kapat), yeniRisk, hata);
+  }
+  return li;
+}
+
+function puanSecicileri(o = 3, f = 6, s = 15) {
+  const sec = (liste, deger, ad) => el('select', { 'aria-label': ad }, liste.map(([v, a]) => el('option', { value: v, selected: v === deger }, `${sayi(v)} · ${a}`)));
+  const so = sec(D.katalog.olasilik, o, 'Olasılık'), sf = sec(D.katalog.frekans, f, 'Frekans'), ss = sec(D.katalog.siddet, s, 'Şiddet');
+  const onizleme = el('div', { class: 'puan-kutu' });
+  const yenile = () => {
+    const R = R_hesap(+so.value, +sf.value, +ss.value), sn = sinifBul(R);
+    onizleme.replaceChildren(el('span', { class: 'formul' }, `${sayi(+so.value)} × ${sayi(+sf.value)} × ${sayi(+ss.value)} =`), rozetR(R, sn.kod, sn.ad), el('span', { class: 'soluk kucuk' }, sn.eylem));
+  };
+  for (const x of [so, sf, ss]) x.addEventListener('change', yenile);
+  yenile();
+  return { dugum: el('div', {}, el('div', { class: 'ucluk' }, el('label', {}, 'Olasılık (O)', so), el('label', {}, 'Frekans (F)', sf), el('label', {}, 'Şiddet (Ş)', ss)), onizleme),
+    deger: () => ({ o: +so.value, f: +sf.value, s: +ss.value }), so, sf, ss, yenile };
+}
+
+function yeniRiskFormu(b, hata) {
+  const tehlike = el('input', { type: 'text', maxlength: 200, placeholder: 'Ör. Sorter çıkışında çalışan bant' });
+  const risk = el('input', { type: 'text', maxlength: 200, placeholder: 'Ör. El ve kolun banda kapılması' });
+  const onlem = el('input', { type: 'text', maxlength: 400, placeholder: 'Şu anki önlem (yoksa "yok")' });
+  const puanlar = puanSecicileri(3, 6, 15);
+  const d = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(d, hata, async () => {
+    const r = await api(`bildirimler/${b.id}/isle`, { islem: 'yeni_risk', not: 'Yeni bir tehlike olarak risk kaydına eklendi. Teşekkürler.',
+      yeniRisk: { bolge: b.bolge, tehlike: tehlike.value, risk: risk.value, onlem: onlem.value, ...puanlar.deger(), gerekce: `${b.id} bildiriminden yeni tehlike.` } });
+    toast(`${r.risk} olarak risk kaydına eklendi.`); yonlendir();
+  }) }, 'Risk kaydına ekle');
+  return el('details', {}, el('summary', {}, 'Mevcut risklere uymuyor: yeni tehlike olarak ekle'),
+    el('label', {}, 'Tehlike', tehlike), el('label', {}, 'Risk (ne olabilir?)', risk), el('label', {}, 'Mevcut önlem', onlem), puanlar.dugum, el('div', { class: 'dugmeler' }, d));
+}
+
+/** DÖF satırı; eylem=true ise role ve duruma göre düğmeler. */
+function dofSatiri(d, eylem) {
+  const li = el('li', {},
+    el('div', { class: 'satir-bas' }, el('a', { href: `#/dof/${d.id}` }, el('b', {}, d.id)), dofRozet(d), el('span', { class: 'soluk kucuk' }, `${d.risk} · ${d.sorumluAd} · termin ${tarih(d.termin)}`),
+      d.yenidenAcilma ? el('span', { class: 'rozet kotu' }, `${d.yenidenAcilma} kez yeniden açıldı`) : null),
+    el('p', {}, d.aciklama));
+  if (eylem) li.append(dofEylemleri(d));
+  return li;
+}
+
+function dofEylemleri(d) {
+  const rol = D.oturum.rol;
+  const kutu = el('div');
+  const hata = hataKutusu();
+  const gecis = (durum, metin, ek = {}) => {
+    const b = el('button', { class: `dugme kucuk${ek.ikincil ? ' ikincil' : ''}`, type: 'button', onclick: () => islem(b, hata, async () => {
+      const govde = { durum };
+      if (ek.foto) govde.fotolar = await ek.foto.al();
+      if (ek.not) govde.not = ek.not.value;
+      await api(`dof/${d.id}/durum`, govde); toast(`${d.id}: ${D.katalog.dofDurumlari[durum]}`); yonlendir();
+    }) }, metin);
+    return b;
+  };
+  const yurutur = rol === 'amir' || rol === 'uzman';
+  if (yurutur && d.durum === 'acik') kutu.append(el('div', { class: 'dugmeler' }, gecis('yapiliyor', 'Başladım')));
+  if (yurutur && (d.durum === 'acik' || d.durum === 'yapiliyor')) {
+    const foto = fotoSecici({ etiket: 'Yapılan işin "sonra" fotoğrafı (zorunlu)', enCok: 2 });
+    const not = el('input', { type: 'text', maxlength: 300, placeholder: 'Ne yapıldı? (isteğe bağlı)' });
+    kutu.append(el('details', {}, el('summary', {}, 'İş bitti: doğrulamaya gönder'), foto.dugum, el('label', {}, 'Not', not), el('div', { class: 'dugmeler' }, gecis('dogrulama', 'Doğrulamaya gönder', { foto, not }))));
+  }
+  if (rol === 'amir' && d.durum === 'dogrulama') kutu.append(el('p', { class: 'ipucu' }, 'İSG uzmanının onayını bekliyor. Geri çevrilirse nedeni burada görünür.'));
+  if (rol === 'uzman' && d.durum === 'dogrulama') {
+    const not = el('input', { type: 'text', maxlength: 300, placeholder: 'Onay notu ya da geri çevirme nedeni' });
+    kutu.append(el('label', {}, 'Not', not), el('div', { class: 'dugmeler' }, gecis('kapandi', 'Onayla, kapat', { not }), gecis('yapiliyor', 'Geri çevir', { not, ikincil: true })),
+      el('p', { class: 'ipucu' }, `Onaylarsan ${D.katalog.ayarlar.yenidenKontrolGun} gün sonra kalıcılık fotoğrafı istenir. Puanı ayrıca risk kartından düşürebilirsin.`));
+  }
+  if (yurutur && d.kalicilikBekliyor) {
+    const foto = fotoSecici({ etiket: `${D.katalog.ayarlar.yenidenKontrolGun}. gün: aynı yerin bugünkü fotoğrafı`, enCok: 1 });
+    const b = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(b, hata, async () => {
+      await api(`dof/${d.id}/kalicilik`, { fotolar: await foto.al() }); toast('Kalıcılık fotoğrafı eklendi.'); yonlendir();
+    }) }, 'Fotoğrafı ekle');
+    kutu.append(el('details', {}, el('summary', {}, `Kalıcılık fotoğrafı ekle${d.yenidenKontrol ? ` (beklenen ${tarih(d.yenidenKontrol)})` : ''}`), foto.dugum, el('div', { class: 'dugmeler' }, b)));
+  }
+  kutu.append(hata);
+  return kutu;
+}
+
+SAYFALAR.riskler = async (main) => {
+  const { riskler } = await api('riskler');
+  const filtre = el('select', { 'aria-label': 'Bölge' }, el('option', { value: '' }, 'Bütün bölgeler'), D.katalog.bolgeler.map((b) => el('option', { value: b.kod }, b.ad)));
+  const govde = el('tbody');
+  const ciz = () => govde.replaceChildren(...riskler.filter((r) => !filtre.value || r.bolge === filtre.value).map((r) => el('tr', { class: 'tikla', onclick: () => { location.hash = `#/risk/${r.id}`; } },
+    el('td', {}, el('a', { href: `#/risk/${r.id}` }, r.id)), el('td', {}, r.bolgeAd), el('td', {}, el('b', {}, r.tehlike), el('div', { class: 'soluk kucuk' }, r.risk)),
+    el('td', { class: 'sayi-h' }, `${sayi(r.o)} × ${sayi(r.f)} × ${sayi(r.s)}`), el('td', {}, rozetR(r.R, r.sinif, r.sinifAd)),
+    el('td', {}, r.oneriler.length ? el('span', { class: 'rozet uyari' }, 'Gözden geçir') : '', r.acikDof ? el('span', { class: 'rozet ana' }, `${r.acikDof} açık DÖF`) : ''),
+    el('td', { class: 'sayi-h' }, r.bildirim90))));
+  filtre.addEventListener('change', ciz);
+  ciz();
+  main.append(sayfaBasi('Risk kaydı', `${riskler.length} risk, puana göre. R = olasılık × frekans × şiddet (Fine-Kinney).`, filtre),
+    el('div', { class: 'kart tablo-sar' }, el('table', {}, el('thead', {}, el('tr', {}, ['Kod', 'Bölge', 'Tehlike / risk', 'O × F × Ş', 'Puan', 'Durum', 'Bildirim (90 gün)'].map((b) => el('th', {}, b)))), govde)));
+};
+
+SAYFALAR.risk = async (main, [id]) => {
+  const r = await api(`riskler/${id}`);
+  const uzman = D.oturum.rol === 'uzman';
+  main.append(sayfaBasi(`${r.id} · ${r.tehlike}`, `${r.bolgeAd} · ${r.risk}`, el('a', { class: 'dugme ikincil', href: '#/riskler' }, 'Risk kaydı')));
+  const sol = el('div'), sag = el('div');
+  sol.append(bolum('Güncel puan', null, el('div', { class: 'puan-kutu' }, el('span', { class: 'buyuk' }, sayi(r.R)), el('span', { class: `rozet r ${r.sinif}` }, r.sinifAd),
+    el('span', { class: 'formul' }, `O ${sayi(r.o)} × F ${sayi(r.f)} × Ş ${sayi(r.s)}`)), el('p', { class: 'kucuk' }, el('b', {}, 'Mevcut önlemler: '), r.onlem)));
+  if (r.oneriler.length) sol.append(bolum('Kanıt ne diyor?', 'Bu öneriler puanı değiştirmez; uzmanın karar vermesini ister.', r.oneriler.map((o) => el('div', { class: 'oneri' }, o.mesaj))));
+  if (uzman) sol.append(puanFormu(r), dofAcFormu(r));
+  sol.append(bolum('Puan geçmişi', 'Her değişiklik: eski ve yeni değer, gerekçe, varsa doğrulanmış DÖF, onaylayan. Silinmez.',
+    el('ul', { class: 'zaman' }, r.gecmis.map((g) => el('li', { class: g.eski && g.yeni.R < g.eski.R ? 'dusus' : g.eski && g.yeni.R > g.eski.R ? 'artis' : '' },
+      el('div', { class: 'satir-bas' }, el('b', {}, { ilk: 'İlk değerlendirme', degisiklik: 'Puan değişti', gozden: 'Gözden geçirildi' }[g.tur]), el('span', { class: 'soluk kucuk' }, `${tarih(g.tarih)} · ${g.onaylayan}`)),
+      el('div', { class: 'kucuk' }, g.tur === 'degisiklik' ? `${sayi(g.eski.R)} → ${sayi(g.yeni.R)} (O ${sayi(g.eski.o)}→${sayi(g.yeni.o)}, F ${sayi(g.eski.f)}→${sayi(g.yeni.f)}, Ş ${sayi(g.eski.s)}→${sayi(g.yeni.s)})` : `R ${sayi(g.yeni.R)}`),
+      el('div', { class: 'kucuk' }, g.gerekce), g.dof ? el('div', { class: 'kucuk' }, 'Dayanak: ', el('a', { href: `#/dof/${g.dof}` }, g.dof)) : null,
+      g.yeniOnlem ? el('div', { class: 'kucuk' }, `Eklenen önlem: ${g.yeniOnlem}`) : null)))));
+  sag.append(bolum('Faaliyetler (DÖF)', null, r.doflar.length ? el('ul', { class: 'liste' }, r.doflar.map((d) => dofSatiri(d, false))) : el('p', { class: 'bos' }, 'Bu risk için faaliyet yok.')));
+  if (r.kontroller.length) sag.append(bolum('Dayandığı kontroller', 'Bu kontrollerin süresi geçerse ya da sonuç uygunsuzsa önlem doğrulanamaz.',
+    el('ul', { class: 'liste' }, r.kontroller.map((k) => el('li', {}, el('div', { class: 'satir-bas' }, el('b', {}, k.ad), kontrolRozet(k.durum)),
+      k.durum.son ? el('div', { class: 'soluk kucuk' }, `Son: ${tarih(k.durum.son.tarih)} · sonraki: ${tarih(k.durum.sonraki)}`) : null)))));
+  sag.append(bolum(`Bağlı bildirimler (${r.bildirimler.length})`, 'Son 30 kayıt.', r.bildirimler.length ? el('ul', { class: 'liste' }, r.bildirimler.map((b) => bildirimSatiri(b))) : el('p', { class: 'bos' }, 'Bağlı bildirim yok.')));
+  main.append(el('div', { class: 'izgara-2' }, sol, sag));
+};
+
+function puanFormu(r) {
+  const p = puanSecicileri(r.o, r.f, r.s);
+  const gerekce = el('textarea', { maxlength: 400, placeholder: 'Neden? Ör. Son 90 günde Rampa 3\'te 3 ramak kala; kör nokta aynası yok.' });
+  const kapali = r.doflar.filter((d) => d.durum === 'kapandi');
+  const dofSec = el('select', {}, el('option', { value: '' }, 'Doğrulanmış DÖF seç'), kapali.map((d) => el('option', { value: d.id }, `${d.id} · ${d.aciklama.slice(0, 60)}`)));
+  const yeniOnlem = el('input', { type: 'text', maxlength: 300, placeholder: 'ya da eklenen yeni önlemi yaz' });
+  const dususKutu = el('div', { class: 'oneri gizli' }, el('b', {}, 'Puan düşüyor: dayanağı ne?'), el('p', { class: 'kucuk' }, 'Puan yalnız doğrulanmış bir DÖF\'e ya da yeni bir önleme dayanarak düşürülebilir.'), dofSec, el('div', { class: 'ipucu' }, 'veya'), yeniOnlem);
+  const kontrol = () => dususKutu.classList.toggle('gizli', !(R_hesap(+p.so.value, +p.sf.value, +p.ss.value) < r.R));
+  for (const x of [p.so, p.sf, p.ss]) x.addEventListener('change', kontrol);
+  const hata = hataKutusu();
+  const kaydet = el('button', { class: 'dugme', type: 'button', onclick: () => islem(kaydet, hata, async () => {
+    const s = await api(`riskler/${r.id}/puan`, { ...p.deger(), gerekce: gerekce.value, dof: dofSec.value || undefined, yeniOnlem: yeniOnlem.value || undefined });
+    toast(`${r.id}: ${sayi(s.eskiR)} → ${sayi(s.yeniR)} (${s.sinif})`); yonlendir();
+  }) }, 'Puanı değiştir');
+  const gozden = el('button', { class: 'dugme ikincil', type: 'button', onclick: () => islem(gozden, hata, async () => {
+    await api(`riskler/${r.id}/gozden`, { gerekce: gerekce.value }); toast(`${r.id} gözden geçirildi.`); yonlendir();
+  }) }, 'Gözden geçirdim, değişiklik yok');
+  return bolum('Puanı güncelle', 'Gerekçe iki düğme için de zorunlu: denetimde "neden?" sorusunun cevabı.', p.dugum, dususKutu, el('label', {}, 'Gerekçe', gerekce), el('div', { class: 'dugmeler' }, kaydet, gozden), hata);
+}
+
+function dofAcFormu(r) {
+  const aciklama = el('textarea', { maxlength: 400, placeholder: 'Ne yapılacak? Ör. Rampa 3\'e kör nokta aynası ve yaya bariyeri.' });
+  const sorumlu = el('select', {}, D.katalog.amirler.map((a) => el('option', { value: a.kod }, a.ad)));
+  const termin = el('input', { type: 'date', value: isoGun(Date.now() + 14 * GUN), min: isoGun() });
+  const hata = hataKutusu();
+  const d = el('button', { class: 'dugme', type: 'button', onclick: () => islem(d, hata, async () => {
+    const s = await api('dof', { risk: r.id, aciklama: aciklama.value, sorumlu: sorumlu.value, termin: termin.value }); toast(`${s.id} açıldı.`); location.hash = `#/dof/${s.id}`;
+  }) }, 'Faaliyet aç');
+  return el('details', { class: 'kart' }, el('summary', {}, 'Düzeltici / önleyici faaliyet aç'),
+    el('label', {}, 'Faaliyet', aciklama), el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (vardiya amiri)', sorumlu), el('label', {}, 'Termin', termin)), el('div', { class: 'dugmeler' }, d), hata);
+}
+
+SAYFALAR.dof = async (main, [id]) => {
+  if (id) return dofDetay(main, id);
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const { doflar } = await api(`dof${q.get('durum') ? `?durum=${q.get('durum')}` : ''}`);
+  const gruplar = [['Termini geçmiş', doflar.filter((d) => d.gecikti)], ['Onay bekliyor', doflar.filter((d) => d.durum === 'dogrulama')],
+    ['Sürüyor', doflar.filter((d) => !d.gecikti && (d.durum === 'acik' || d.durum === 'yapiliyor'))], ['Kapandı', doflar.filter((d) => d.durum === 'kapandi')]];
+  main.append(sayfaBasi('Düzeltici ve önleyici faaliyetler', `${doflar.length} faaliyet. Kapanan bir işin konusu ${D.katalog.ayarlar.dofGeriGun} gün içinde yeniden bildirilirse faaliyet kendiliğinden yeniden açılır.`));
+  for (const [baslik, liste] of gruplar) if (liste.length) main.append(bolum(`${baslik} (${liste.length})`, null, el('ul', { class: 'liste' }, liste.map((d) => dofSatiri(d, D.oturum.rol === 'uzman' || D.oturum.rol === 'amir')))));
+};
+
+async function dofDetay(main, id) {
+  const d = await api(`dof/${id}`);
+  main.append(sayfaBasi(`${d.id} · ${d.riskOzet.tehlike}`, d.aciklama, el('a', { class: 'dugme ikincil', href: `#/risk/${d.risk}` }, `${d.risk} risk kartı`)));
+  main.append(el('div', { class: 'izgara-2' },
+    el('div', {}, bolum('Durum', null, el('div', { class: 'satir-bas' }, dofRozet(d), d.yenidenAcilma ? el('span', { class: 'rozet kotu' }, `${d.yenidenAcilma} kez yeniden açıldı`) : null),
+      el('p', { class: 'kucuk' }, `Sorumlu ${d.sorumluAd} · termin ${tarih(d.termin)} · açılış ${tarih(d.olusturma)}${d.kapanis ? ` · kapanış ${tarih(d.kapanis)}` : ''}`),
+      d.kalicilikBekliyor ? el('p', { class: 'oneri' }, `Kalıcılık fotoğrafı bekleniyor (${tarih(d.yenidenKontrol)}).`) : null,
+      d.kalicilik ? el('p', { class: 'kucuk' }, `30. gün fotoğrafı ${tarih(d.kalicilik)} tarihinde eklendi.`) : null,
+      dofEylemleri(d)),
+    bolum('Fotoğraf kanıtları', null, fotoSira(d.fotolar) || el('p', { class: 'bos' }, 'Henüz fotoğraf yok.')),
+    d.kaynak ? bolum('Kaynak bildirim', null, el('ul', { class: 'liste' }, bildirimSatiri(d.kaynak))) : null),
+    bolum('Olaylar', 'Kim, ne zaman, hangi durumdan hangisine.', el('ul', { class: 'zaman' }, d.olaylar.map((o) => el('li', {},
+      el('div', { class: 'satir-bas' }, el('b', {}, o.eski && o.eski !== o.yeni ? `${o.eski} → ${o.yeni}` : o.yeni), el('span', { class: 'soluk kucuk' }, `${tarihSaat(o.tarih)} · ${o.kim}`)),
+      o.not ? el('div', { class: 'kucuk' }, o.not) : null))))));
+}
+
+SAYFALAR.kontroller = async (main) => {
+  const { kontroller } = await api('kontroller');
+  const sorunlu = kontroller.filter((k) => ['uygunsuz', 'gecti', 'yok'].includes(k.durum.durum)).length;
+  main.append(sayfaBasi('Periyodik kontroller', `${kontroller.length} ekipman. ${sorunlu ? `${sorunlu} tanesinin kontrolü sorunlu.` : 'Hepsi zamanında ya da yaklaşıyor.'} Periyotlar ayar tablosundadır; iş yerinin kendi programı esastır.`));
+  if (D.oturum.rol === 'amir' || D.oturum.rol === 'uzman') main.append(kontrolFormu(kontroller));
+  main.append(el('div', { class: 'kart tablo-sar' }, el('table', {}, el('thead', {}, el('tr', {}, ['Ekipman', 'Kontrol', 'Durum', 'Son kontrol', 'Sonraki', 'Bağlı riskler'].map((b) => el('th', {}, b)))),
+    el('tbody', {}, kontroller.map((k) => el('tr', {}, el('td', {}, el('b', {}, k.ad), el('div', { class: 'soluk kucuk' }, `${k.varlik} · ${k.bolgeAd}`)), el('td', {}, k.turAd), el('td', {}, kontrolRozet(k.durum)),
+      el('td', {}, k.durum.son ? [tarih(k.durum.son.tarih), k.durum.son.sonuc !== 'uygun' ? el('div', { class: 'soluk kucuk' }, `${k.durum.son.sonuc === 'kismen' ? 'Kısmen uygun' : 'Uygunsuz'}: ${k.durum.son.not_metni || ''}`) : null] : '–'),
+      el('td', {}, tarih(k.durum.sonraki)), el('td', {}, k.riskler.map((r) => el('a', { href: `#/risk/${r}`, class: 'rozet ana' }, r)))))))));
+};
+
+function kontrolFormu(kontroller) {
+  const varlik = el('select', {}, kontroller.map((k) => el('option', { value: k.varlik }, `${k.ad} (${k.varlik}) · ${D.katalog.kontrolDurumlari[k.durum.durum]}`)));
+  const tarihG = el('input', { type: 'date', value: isoGun(), max: isoGun() });
+  const sonuc = el('select', {}, [['uygun', 'Uygun'], ['kismen', 'Kısmen uygun'], ['uygunsuz', 'Uygunsuz']].map(([v, a]) => el('option', { value: v }, a)));
+  const yapan = el('input', { type: 'text', maxlength: 80, placeholder: 'Kontrolü yapan kişi / firma' });
+  const not = el('input', { type: 'text', maxlength: 300, placeholder: 'Bulgu (uygunsuz ya da kısmen uygunsa zorunlu)' });
+  const foto = fotoSecici({ etiket: 'Rapor fotoğrafı (isteğe bağlı)', enCok: 1 });
+  const hata = hataKutusu();
+  const d = el('button', { class: 'dugme', type: 'button', onclick: () => islem(d, hata, async () => {
+    const r = await api('kontroller', { varlik: varlik.value, tarih: tarihG.value, sonuc: sonuc.value, yapan: yapan.value, not: not.value, fotolar: await foto.al() });
+    toast(`Kontrol kaydedildi: ${D.katalog.kontrolDurumlari[r.durum.durum]}.`); yonlendir();
+  }) }, 'Kaydet');
+  return el('details', { class: 'kart' }, el('summary', {}, 'Kontrol kaydı gir'), el('div', { class: 'izgara' }, el('label', {}, 'Ekipman', varlik), el('label', {}, 'Tarih', tarihG), el('label', {}, 'Sonuç', sonuc)),
+    el('div', { class: 'izgara' }, el('label', {}, 'Yapan', yapan), el('label', {}, 'Bulgu', not)), foto.dugum, el('div', { class: 'dugmeler' }, d), hata);
+}
+
+SAYFALAR.harita = async (main, _p, q) => {
+  const [h, { riskler }] = await Promise.all([api('harita'), api('riskler')]);
+  let secili = q.get('bolge') || null;
+  const yer = el('div'), liste = el('div');
+  const renk = Object.fromEntries(h.bolgeler.map((b) => [b.kod, b.sinif]));
+  const ciz = () => {
+    yer.replaceChildren(plan({ bolgeRenk: renk, noktalar: h.noktalar, varliklar: h.varliklar, secili, baslik: 'Risk haritası: bölgeler en yüksek riskin sınıfına göre renkli', tikla: (_x, _y, b) => { secili = b; ciz(); } }), planLejanti());
+    const b = D.katalog.bolgeler.find((z) => z.kod === secili);
+    liste.replaceChildren(b ? bolum(b.ad, `${h.noktalar.filter((n) => n.bolge === b.kod).length} bildirim (son 30 gün)`, el('ul', { class: 'liste' },
+      riskler.filter((r) => r.bolge === b.kod).map((r) => el('li', {}, el('div', { class: 'satir-bas' }, el('a', { href: `#/risk/${r.id}` }, el('b', {}, `${r.id} · ${r.tehlike}`)), rozetR(r.R, r.sinif, r.sinifAd),
+        r.oneriler.length ? el('span', { class: 'rozet uyari' }, 'Gözden geçir') : null)))))
+      : el('p', { class: 'soluk' }, 'Bir bölgeye dokun: riskleri ve bildirimleri burada listelenir.'));
+  };
+  ciz();
+  main.append(sayfaBasi('Risk haritası', 'Bölgenin rengi oradaki en yüksek riskin sınıfı. Noktalar son 30 günün bildirimleri.'), el('div', { class: 'kart' }, yer), liste);
+};
+
+SAYFALAR.pano = async (main) => {
+  const p = await api('pano');
+  const s = p.sayilar;
+  const cumle = [];
+  if (s.esasli + s.toleransYok) cumle.push(`${s.toleransYok ? `${s.toleransYok} tolerans gösterilemez ve ` : ''}${s.esasli} esaslı risk var`);
+  if (s.gecikenDof) cumle.push(`${s.gecikenDof} faaliyetin termini geçti`);
+  if (s.kontrolSorun) cumle.push(`${s.kontrolSorun} periyodik kontrol sorunlu`);
+  if (s.oneri) cumle.push(`kanıt ${s.oneri} riskin yeniden değerlendirilmesini istiyor`);
+  main.append(sayfaBasi('Pano', `Depo müdürü için: bu hafta karar ya da kaynak gerektirenler. ${tarih(p.simdi)} itibarıyla.`));
+  main.append(el('p', { class: 'ozet-cumle' }, cumle.length ? `${cumle.join('; ')}.` : 'Karar gerektiren bir şey yok.'));
+  const kutu = (deger, ad, sinif, href) => el('a', { class: `sayi ${deger ? sinif : 'iyi'}`, href }, el('b', {}, deger), el('span', {}, ad));
+  main.append(el('div', { class: 'sayilar' },
+    kutu(s.toleransYok + s.esasli, 'esaslı ve üstü risk', 'kotu', '#/riskler'), kutu(s.oneri, 'gözden geçirilecek risk', 'uyari', D.oturum.rol === 'uzman' ? '#/masa' : '#/riskler'),
+    kutu(s.gecikenDof, 'termini geçmiş DÖF', 'kotu', '#/dof'), kutu(s.dogrulama, 'onay bekleyen DÖF', 'uyari', '#/dof?durum=dogrulama'),
+    kutu(s.kontrolSorun, 'sorunlu kontrol', 'kotu', '#/kontroller'), el('div', { class: 'sayi' }, el('b', {}, s.ramak30), el('span', {}, 'ramak kala (son 30 gün)'))));
+  main.append(el('div', { class: 'izgara-2' },
+    el('div', {}, bolum('En yüksek riskler', null, el('ul', { class: 'liste' }, p.enYuksek.map((r) => el('li', {}, el('div', { class: 'satir-bas' }, el('a', { href: `#/risk/${r.id}` }, el('b', {}, `${r.id} · ${r.tehlike}`)), rozetR(r.R, r.sinif, r.sinifAd)),
+      el('div', { class: 'soluk kucuk' }, `${r.bolgeAd}${r.acikDof ? ` · ${r.acikDof} açık DÖF` : ' · açık DÖF yok'}${r.oneriler.length ? ' · kanıt gözden geçirme istiyor' : ''}`))))),
+    bolum('Bildirimler ay ay', 'Ramak kala bildirimi artıyorsa ya tehlike artıyor ya da insanlar bildirmeye güveniyor; ikisi de bakılacak bir şey.', trendGrafik(p.aylar))),
+    el('div', {}, bolum('Açık faaliyetler', 'Kapanmış olup 30. gün kalıcılık fotoğrafı beklenenler de burada.', el('ul', { class: 'liste' }, p.doflar.map((d) => dofSatiri(d, false)))),
+      bolum('5S: açık düzen bulguları', 'Bölgedeki işlenmemiş 5S bulgusu sayısı ve son 30 günde gelen bulgu.', el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Bölge'), el('th', {}, 'Açık'), el('th', {}, 'Son 30 gün'))),
+        el('tbody', {}, p.besS.map((b) => el('tr', {}, el('td', {}, b.ad), el('td', { class: 'sayi-h' }, b.acik), el('td', { class: 'sayi-h' }, b.son30)))))))));
+};
+
+/** Aylık bildirim grafiği: iki seri yan yana çubuk, lejant ve üzerine gelince değer. */
+function trendGrafik(aylar) {
+  const W = 640, H = 240, sol = 30, alt = 28, ust = 12;
+  const en = Math.max(1, ...aylar.flatMap((a) => [a.ramakKala, a.isgBulgu]));
+  const adim = Math.max(1, Math.ceil(en / 4));
+  const tepe = adim * 4;
+  const y = (v) => ust + (H - ust - alt) * (1 - v / tepe);
+  const genislik = (W - sol) / aylar.length;
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'grafik', role: 'img', 'aria-label': 'Son 12 ayda aylık ramak kala ve İSG bulgusu sayısı' });
+  for (let v = 0; v <= tepe; v += adim) g.append(svg('line', { x1: sol, x2: W, y1: y(v), y2: y(v), class: 'eksen' }), svg('text', { x: sol - 6, y: y(v) + 4, 'text-anchor': 'end' }, v));
+  const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  aylar.forEach((a, i) => {
+    const x0 = sol + i * genislik + genislik * 0.18, w = genislik * 0.3;
+    const cubuk = (v, x, sinif, ad) => {
+      const h = Math.max(0, y(0) - y(v));
+      const r = svg('path', { d: h > 4 ? `M${x} ${y(0)} V${y(v) + 4} q0 -4 4 -4 H${x + w - 4} q4 0 4 4 V${y(0)} Z` : `M${x} ${y(0)} V${y(0) - h} H${x + w} V${y(0)} Z`, class: sinif });
+      r.append(svg('title', {}, `${AY[Number(a.ay.slice(5)) - 1]} ${a.ay.slice(0, 4)}: ${v} ${ad}`));
+      return r;
+    };
+    g.append(cubuk(a.ramakKala, x0, 's2', 'ramak kala'), cubuk(a.isgBulgu, x0 + w + 2, 's1', 'İSG bulgusu'),
+      svg('text', { x: sol + i * genislik + genislik / 2, y: H - 8, 'text-anchor': 'middle' }, AY[Number(a.ay.slice(5)) - 1]));
+  });
+  const tablo = el('details', {}, el('summary', {}, 'Tablo olarak gör'), el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Ay'), el('th', {}, 'Ramak kala'), el('th', {}, 'İSG bulgusu'), el('th', {}, '5S bulgusu'))),
+    el('tbody', {}, aylar.map((a) => el('tr', {}, el('td', {}, a.ay), el('td', { class: 'sayi-h' }, a.ramakKala), el('td', { class: 'sayi-h' }, a.isgBulgu), el('td', { class: 'sayi-h' }, a.besS))))));
+  const lejant = el('div', { class: 'lejant' }, el('span', {}, el('i', { class: 'onemli' }), 'Ramak kala'), el('span', {}, el('i', { class: 'lejant-ana' }), 'İSG bulgusu (saha turu)'));
+  lejant.lastChild.firstChild.style.background = 'var(--ana)';
+  lejant.firstChild.firstChild.style.background = 'var(--vurgu)';
+  return el('div', {}, g, lejant, tablo);
+}
+
+SAYFALAR.denetim = async (main) => {
+  const { kayitlar } = await api('denetim?limit=150');
+  const EYLEM = { bildirim_eklendi: 'Bildirim geldi', bildirim_islendi: 'Bildirim işlendi', puan_degisti: 'Puan değişti', gozden_gecirildi: 'Gözden geçirildi', risk_eklendi: 'Risk eklendi',
+    dof_acildi: 'DÖF açıldı', dof_durum: 'DÖF durumu', dof_yeniden_acildi: 'DÖF yeniden açıldı', dof_kalicilik: '30. gün fotoğrafı', kontrol_eklendi: 'Kontrol girildi', sentetik_veri: 'Sentetik veri üretildi', giris: 'Giriş', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_silindi: 'Kullanıcı silindi' };
+  main.append(sayfaBasi('Denetim kaydı', 'Kim, ne zaman, neyi değiştirdi. Yalnız eklenir; düzenlenemez, silinemez. Son 150 kayıt.'),
+    el('div', { class: 'kart tablo-sar' }, el('table', {}, el('thead', {}, el('tr', {}, ['Zaman', 'Kim', 'Eylem', 'Kayıt', 'Ayrıntı'].map((b) => el('th', {}, b)))),
+      el('tbody', {}, kayitlar.map((k) => el('tr', {}, el('td', {}, tarihSaat(k.tarih)), el('td', {}, k.kim), el('td', {}, EYLEM[k.eylem] || k.eylem),
+        el('td', {}, k.nesne ? (/^R-/.test(k.nesne) ? el('a', { href: `#/risk/${k.nesne}` }, k.nesne) : /^D-/.test(k.nesne) ? el('a', { href: `#/dof/${k.nesne}` }, k.nesne) : k.nesne) : ''),
+        el('td', { class: 'kucuk soluk' }, k.ayrinti ? Object.entries(k.ayrinti).filter(([, v]) => v != null).map(([a, v]) => `${a}: ${v}`).join(' · ') : '')))))));
+};
+
+// --- Yönlendirme ------------------------------------------------------------------------
+async function rolSec(rol) {
+  await api('rol', { rol });
+  await oturumYenile();
+}
+
+async function oturumYenile() {
+  const o = await api('oturum', undefined, { sessiz: true });
+  D.demo = o.demo; D.alan = o.alan; D.oturum = o.oturum;
+  if ((D.alan || !D.demo) && !D.katalog) { try { D.katalog = await api('katalog', undefined, { sessiz: true }); } catch { /* alan yoksa sonra */ } }
+  ustBar();
+}
+
+function ustBar() {
+  const menu = $('menu'), kutu = $('rol-kutu');
+  menu.replaceChildren(); kutu.replaceChildren();
+  $('demo-serit').classList.toggle('gizli', !(D.demo && D.alan));
+  if (!D.oturum) {
+    if (!D.demo) menu.append(el('a', { href: '#/takip' }, 'Bildirimim ne oldu?'));
+    return;
+  }
+  for (const [href, ad] of MENU[D.oturum.rol]) menu.append(el('a', { href }, ad));
+  if (D.demo) {
+    const sec = el('select', { 'aria-label': 'Rol', onchange: async () => { await rolSec(sec.value); location.hash = ROL_ANASAYFA[sec.value]; } },
+      Object.entries(D.katalog?.roller || {}).map(([k, a]) => el('option', { value: k, selected: k === D.oturum.rol }, a)));
+    kutu.append(el('span', {}, 'Rol:'), sec);
+  } else {
+    kutu.append(el('span', {}, D.oturum.ad), el('button', { type: 'button', onclick: async () => { await api('cikis', {}); await oturumYenile(); location.hash = '#/'; } }, 'Çıkış'));
+  }
+  isaretle();
+}
+function isaretle() {
+  const h = location.hash.split('?')[0];
+  for (const a of $('menu').querySelectorAll('a')) {
+    const hedef = a.getAttribute('href');
+    if (h === hedef || (hedef !== '#/' && h.startsWith(hedef + '/')) || (h.startsWith('#/risk/') && hedef === '#/riskler')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+}
+
+let sira = 0;
+async function yonlendir() {
+  const benim = ++sira;
+  const [yol, sorgu] = location.hash.replace(/^#\/?/, '').split('?');
+  const [ad, ...param] = yol.split('/');
+  const q = new URLSearchParams(sorgu || '');
+  const main = $('icerik');
+  if (D.demo && !D.alan && ad) { location.hash = '#/'; return; }
+  // Kurumda giriş yapmadan yalnız bildir (QR kodlu) ve takip açılır.
+  if (!D.demo && !D.oturum && !['', 'bildir', 'takip'].includes(ad)) { location.hash = '#/'; return; }
+  const sayfa = SAYFALAR[ad] || SAYFALAR[''];
+  const yeni = el('div');
+  try {
+    if (!D.katalog && (D.alan || !D.demo)) D.katalog = await api('katalog');
+    await sayfa(yeni, param, q);
+  } catch (e) {
+    if (benim !== sira) return;
+    yeni.replaceChildren(el('div', { class: 'kart' }, el('h1', {}, e.durum === 403 ? 'Bu sayfa bu rol için değil' : e.durum === 404 ? 'Bulunamadı' : 'Bir sorun oldu'), el('p', {}, e.message),
+      el('a', { class: 'dugme', href: D.oturum ? ROL_ANASAYFA[D.oturum.rol] : '#/' }, 'Başlangıca dön')));
+  }
+  if (benim !== sira) return;
+  main.replaceChildren(...yeni.childNodes);
+  isaretle();
+  if (location.hostname === 'kalkan.ysfdurak.com') window.olcumKuyruk.push(['ekran', ad || 'baslangic']);
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', yonlendir);
+(async () => {
+  try { await oturumYenile(); } catch (e) { $('icerik').replaceChildren(el('p', { class: 'form-hata' }, `Sunucuya ulaşılamadı: ${e.message}`)); return; }
+  if (!location.hash && D.oturum && (D.alan || !D.demo)) location.hash = '#/';
+  yonlendir();
+})();

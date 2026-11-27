@@ -1,0 +1,174 @@
+// HTTP katmanı: güvenlik başlıkları, demo alanları ve roller, kurum girişi, bildirim kodu, fotoğraf temizliği, MCP.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadConfig } from '../server/config.js';
+import { createApp } from '../server/app.js';
+import { MCP_ARAC_ADLARI } from '../server/mcp.js';
+
+const MCP_ANAHTAR = 'k'.repeat(40);
+
+async function sunucu(env) {
+  const dataDir = mkdtempSync(join(tmpdir(), 'kalkan-api-'));
+  const config = loadConfig({ DATA_DIR: dataDir, APP_URL: 'http://127.0.0.1/', ...env });
+  assert.deepEqual(config.errors, []);
+  const app = createApp({ config });
+  const srv = createServer(app.handle);
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const kok = `http://127.0.0.1:${srv.address().port}`;
+  let cerez = '';
+  const istek = async (yol, { govde, yontem, basliklar = {}, ham } = {}) => {
+    const r = await fetch(kok + yol, {
+      method: yontem || (govde !== undefined || ham ? 'POST' : 'GET'),
+      headers: { ...(cerez ? { cookie: cerez } : {}), ...(govde !== undefined ? { 'content-type': 'application/json' } : {}), ...basliklar },
+      body: ham ?? (govde !== undefined ? JSON.stringify(govde) : undefined),
+    });
+    for (const c of r.headers.getSetCookie()) {
+      const [kv] = c.split(';');
+      const ad = kv.split('=')[0];
+      cerez = [...cerez.split('; ').filter((x) => x && !x.startsWith(ad + '=')), kv].join('; ');
+    }
+    const metin = await r.text();
+    let veri; try { veri = JSON.parse(metin); } catch { veri = metin; }
+    return { durum: r.status, veri, basliklar: r.headers };
+  };
+  return { app, dataDir, istek, kapat: () => { srv.close(); app.kapat(); }, cerezSifirla: () => { cerez = ''; } };
+}
+
+test('güvenlik başlıkları ve arayüz dosyaları', async (t) => {
+  const s = await sunucu({});
+  t.after(s.kapat);
+  const r = await s.istek('/');
+  assert.equal(r.durum, 200);
+  assert.match(r.basliklar.get('content-security-policy'), /default-src 'self'.*frame-ancestors 'none'/);
+  assert.equal(r.basliklar.get('x-content-type-options'), 'nosniff');
+  assert.equal(r.basliklar.get('x-frame-options'), 'DENY');
+  assert.equal((await s.istek('/sahne/rampa-yaya.svg')).durum, 200);
+  assert.equal((await s.istek('/../server/app.js')).durum, 404);
+  assert.equal((await s.istek('/server/app.js')).durum, 404);
+});
+
+test('demo: alan, roller, başka siteden istek', async (t) => {
+  const s = await sunucu({});
+  t.after(s.kapat);
+  assert.equal((await s.istek('/api/pano')).veri.kod, 'alan_yok');
+  assert.equal((await s.istek('/api/demo', { govde: {}, basliklar: { origin: 'https://kotu.example' } })).durum, 403);
+  assert.equal((await s.istek('/api/demo', { govde: {} })).durum, 201);
+  assert.equal((await s.istek('/api/oturum')).veri.oturum.rol, 'uzman', 'varsayılan rol uzman');
+  assert.equal((await s.istek('/api/pano')).durum, 200);
+  await s.istek('/api/rol', { govde: { rol: 'calisan' } });
+  assert.equal((await s.istek('/api/riskler')).durum, 403, 'çalışan risk kaydını görmez');
+  const b = await s.istek('/api/bildirim', { govde: { tur: 'ramak_kala', kategori: 'kayma', bolge: 'TP', aciklama: 'Koridorda yağ lekesi vardı.', fotolar: ['zemin-atik', '../../etc/passwd'] } });
+  assert.equal(b.durum, 201);
+  const tk = await s.istek(`/api/takip/${b.veri.takip}`);
+  assert.equal(tk.veri.durum, 'yeni');
+  assert.equal(tk.veri.bildiren, undefined, 'takip cevabında kişi yok');
+  assert.equal((await s.istek('/api/bildirim', { govde: { tur: 'bulgu', etiket: ['isg'], kategori: 'kayma', bolge: 'TP', aciklama: 'Çalışan bulgu açamaz.' } })).durum, 403);
+  await s.istek('/api/rol', { govde: { rol: 'amir' } });
+  const p = await s.istek('/api/riskler/R-01/puan', { govde: { o: 6, f: 6, s: 15, gerekce: 'Amir puan değiştiremez' } });
+  assert.equal(p.durum, 403);
+  await s.istek('/api/rol', { govde: { rol: 'uzman' } });
+  const liste = await s.istek('/api/bildirimler?durum=yeni');
+  const yeni = liste.veri.bildirimler.find((x) => x.id === b.veri.id);
+  assert.equal(yeni.fotolar.length, 1, 'yalnız katalogdaki sahne kabul edildi');
+  assert.equal(yeni.bildiren, 'Anonim');
+  assert.equal((await s.istek('/api/fotograf', { ham: Buffer.from('x'), basliklar: { 'content-type': 'image/jpeg' } })).durum, 400, 'demoda gerçek fotoğraf yok');
+});
+
+test('demo: IP başına alan sınırı', async (t) => {
+  const s = await sunucu({ DEMO_PER_IP_HOUR: '2' });
+  t.after(s.kapat);
+  assert.equal((await s.istek('/api/demo', { govde: {} })).durum, 201);
+  assert.equal((await s.istek('/api/demo', { govde: {} })).durum, 201);
+  assert.equal((await s.istek('/api/demo', { govde: {} })).durum, 429);
+});
+
+test('kurum: bildirim kodu, giriş, roller, fotoğrafın üst verisi silinir', async (t) => {
+  const s = await sunucu({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026' });
+  t.after(s.kapat);
+  const db = s.app.kurumStore;
+  db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, ?)', 'elif@firma.test', 'Elif Şahin', 'uzman', 'elif@firma.test', s.app.parolaOzeti('cok-gizli-parola-1'), Date.now());
+  db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, ?)', 'ayse@firma.test', 'Ayşe Koç', 'amir', 'ayse@firma.test', s.app.parolaOzeti('cok-gizli-parola-2'), Date.now());
+  const govde = { tur: 'ramak_kala', kategori: 'carpma', bolge: 'MK', aciklama: 'Rampa önünde forklift yaklaştı.' };
+  assert.equal((await s.istek('/api/bildirim', { govde })).veri.kod, 'bildirim_kodu');
+  assert.equal((await s.istek('/api/bildirim', { govde: { ...govde, kod: 'yanlis-kod' } })).durum, 403);
+  const b = await s.istek('/api/bildirim', { govde: { ...govde, kod: 'depoqr2026' } });
+  assert.equal(b.durum, 201);
+  assert.equal((await s.istek('/api/riskler')).durum, 401);
+  assert.equal((await s.istek('/api/giris', { govde: { eposta: 'elif@firma.test', parola: 'yanlis' } })).durum, 401);
+  assert.equal((await s.istek('/api/giris', { govde: { eposta: 'yok@firma.test', parola: 'yanlis' } })).durum, 401);
+  assert.equal((await s.istek('/api/giris', { govde: { eposta: 'Elif@Firma.test', parola: 'cok-gizli-parola-1' } })).durum, 200);
+  assert.equal((await s.istek('/api/oturum')).veri.oturum.rol, 'uzman');
+  const r = await s.istek('/api/riskler', { govde: { bolge: 'MK', tehlike: 'Rampa önü yaya geçişi', risk: 'Forklift çarpması', onlem: 'Zemin çizgisi', o: 3, f: 6, s: 15 } });
+  assert.equal(r.durum, 201);
+  assert.equal(r.veri.id, 'R-01');
+  assert.equal((await s.istek(`/api/bildirimler/${b.veri.id}/isle`, { govde: { islem: 'bagla', risk: 'R-01', not: 'Riske bağlandı.' } })).durum, 200);
+  const d = await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', sorumlu: 'ayse@firma.test', termin: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } });
+  assert.equal(d.durum, 201);
+  assert.equal((await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Sorumlu amir değil.', sorumlu: 'elif@firma.test', termin: '2099-01-01' } })).durum, 400);
+
+  // JPEG: SOI + APP1 (Exif, konum taşır) + APP0 + SOS + veri + EOI. Diske yazılan dosyada Exif olmamalı.
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, 0x00, 0x12]), Buffer.from('Exif\0\0GPS-KONUM!')]);
+  const app0 = Buffer.concat([Buffer.from([0xff, 0xe0, 0x00, 0x10]), Buffer.from('JFIF\0\x01\x01\0\0\x01\0\x01\0\0', 'latin1')]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), app1, app0, Buffer.from([0xff, 0xda, 0x00, 0x04, 0x01, 0x02, 0x10, 0x20, 0x30, 0xff, 0xd9])]);
+  const f = await s.istek('/api/fotograf', { ham: jpeg, basliklar: { 'content-type': 'image/jpeg' } });
+  assert.equal(f.durum, 201);
+  const dosya = readFileSync(join(s.dataDir, 'foto', readdirSync(join(s.dataDir, 'foto'))[0]));
+  assert.ok(!dosya.includes(Buffer.from('Exif')), 'EXIF silindi');
+  assert.ok(!dosya.includes(Buffer.from('GPS-KONUM')), 'konum silindi');
+  assert.ok(dosya.includes(Buffer.from('JFIF')), 'görüntü başlığı kaldı');
+  assert.equal((await s.istek('/api/fotograf', { ham: Buffer.from('<svg onload=alert(1)>'), basliklar: { 'content-type': 'image/jpeg' } })).durum, 400);
+  assert.equal((await s.istek(`/api/fotograf/${f.veri.id}`)).durum, 404, 'bağlanmamış fotoğraf okunmaz');
+
+  await s.istek('/api/cikis', { govde: {} });
+  assert.equal((await s.istek('/api/riskler')).durum, 401, 'çıkıştan sonra oturum yok');
+});
+
+test('kurum: bildirim kodu olmadan başlamaz', () => {
+  assert.match(loadConfig({ DEMO_MODE: 'false' }).errors.join(), /BILDIRIM_KODU/);
+  assert.match(loadConfig({ MCP_ENABLED: 'true' }).errors.join(), /MCP_ANAHTARLARI/);
+});
+
+test('MCP: anahtar ister, araçlar salt okuma, vitrin verisi döner', async (t) => {
+  const s = await sunucu({ MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP_ANAHTAR });
+  t.after(s.kapat);
+  const mcp = (govde, anahtar = MCP_ANAHTAR) => s.istek('/mcp', { govde, basliklar: { accept: 'application/json, text/event-stream', ...(anahtar ? { authorization: `Bearer ${anahtar}` } : {}) } });
+  assert.equal((await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, null)).durum, 401);
+  assert.equal((await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'y'.repeat(40))).durum, 401);
+  await mcp({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
+  const liste = await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const araclar = liste.veri.result.tools;
+  assert.deepEqual(araclar.map((a) => a.name).sort(), [...MCP_ARAC_ADLARI].sort());
+  assert.ok(araclar.every((a) => a.annotations.readOnlyHint === true));
+  const kayit = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'risk_kaydi', arguments: {} } });
+  const riskler = JSON.parse(kayit.veri.result.content[0].text).riskler;
+  assert.equal(riskler[0].id, 'R-01');
+  const b = await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'bildirimler', arguments: { limit: 5 } } });
+  assert.ok(JSON.parse(b.veri.result.content[0].text).bildirimler.every((x) => !('bildiren' in x)), 'MCP kişi adı döndürmez');
+});
+
+test('kurum: bağlanmamış fotoğraf bir gün sonra silinir', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'kalkan-foto-'));
+  let an = Date.now();
+  const config = loadConfig({ DATA_DIR: dataDir, APP_URL: 'http://127.0.0.1/', DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026' });
+  const app = createApp({ config, simdi: () => an });
+  const srv = createServer(app.handle);
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from([0, 0, 0, 0]), Buffer.from('tEXt'), Buffer.from([0, 0, 0, 0]), Buffer.from([0, 0, 0, 0]), Buffer.from('IEND'), Buffer.from([0xae, 0x42, 0x60, 0x82])]);
+  const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/fotograf?kod=depoqr2026`, { method: 'POST', body: png, headers: { 'content-type': 'image/png' } });
+  assert.equal(r.status, 201);
+  const dosyalar = () => readdirSync(join(dataDir, 'foto'));
+  assert.equal(dosyalar().length, 1);
+  assert.ok(!readFileSync(join(dataDir, 'foto', dosyalar()[0])).includes(Buffer.from('tEXt')), 'PNG metin parçası silindi');
+  app.bakim();
+  assert.equal(dosyalar().length, 1, 'bir gün dolmadan silinmez');
+  an += 2 * 86_400_000;
+  app.bakim();
+  assert.equal(dosyalar().length, 0, 'bağlanmamış yükleme silindi');
+  srv.close();
+  app.kapat();
+});

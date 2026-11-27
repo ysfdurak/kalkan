@@ -1,0 +1,57 @@
+// Ayarlar: hepsi ortam değişkeninden okunur (.env.example). Hatalar toplu döner; sunucu eksik ayarla başlamaz.
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const kok = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const sayi = (v, varsayilan, alt, ust) => Math.min(ust, Math.max(alt, Number.isFinite(Number(v)) && v !== '' && v != null ? Math.round(Number(v)) : varsayilan));
+
+/** "a,b,c" → anahtar listesi; her biri en az 32 karakter, yalnız güvenli karakterler. */
+function anahtarlar(deger, ad, errors) {
+  const liste = String(deger || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (liste.some((a) => a.length < 32 || !/^[A-Za-z0-9_-]+$/.test(a))) {
+    errors.push(`${ad}: her anahtar en az 32 karakter olmalı ve yalnızca harf, rakam, tire, alt çizgi içermeli (üretmek için: openssl rand -hex 32).`);
+  }
+  return liste;
+}
+
+export function loadConfig(env = process.env) {
+  const errors = [];
+  let appUrl = String(env.APP_URL || 'http://localhost:8080/').trim();
+  if (!appUrl.endsWith('/')) appUrl += '/';
+  try {
+    new URL(appUrl);
+  } catch {
+    errors.push('APP_URL geçerli bir adres olmalı (ör. https://kalkan.ysfdurak.com/).');
+  }
+  const demo = env.DEMO_MODE !== 'false';
+  const bildirimKodu = String(env.BILDIRIM_KODU || '').trim();
+  // Kurum kurulumunda giriş yapmadan ramak kala bildirmek QR'daki bu kodla olur; kod yoksa internetten herkes bildirebilirdi.
+  if (!demo && !/^[A-Za-z0-9]{8,64}$/.test(bildirimKodu)) errors.push('DEMO_MODE=false için BILDIRIM_KODU gerekli: 8-64 harf/rakam (QR bağlantısına girer).');
+  const mcpEnabled = env.MCP_ENABLED === 'true';
+  const mcpAnahtarlari = anahtarlar(env.MCP_ANAHTARLARI, 'MCP_ANAHTARLARI', errors);
+  if (mcpEnabled && !mcpAnahtarlari.length) errors.push('MCP_ENABLED=true için MCP_ANAHTARLARI gerekli (anahtarsız MCP kapısı açılmaz).');
+
+  const dataDir = resolve(env.DATA_DIR || join(kok, 'tmp', 'data'));
+  return {
+    errors,
+    appUrl,
+    guvenli: appUrl.startsWith('https://'),
+    port: sayi(env.PORT, 8080, 1, 65535),
+    host: env.HOST || '0.0.0.0',
+    dataDir,
+    webDir: join(kok, 'web'),
+    demo,
+    // Demo: her ziyaretçiye ayrı, sentetik verili alan. Son kullanımdan bu kadar saat sonra silinir.
+    demoSaat: sayi(env.DEMO_TTL_HOURS, 24, 1, 168),
+    demoMax: sayi(env.DEMO_MAX, 200, 1, 5000),
+    demoIpSaat: sayi(env.DEMO_PER_IP_HOUR, 5, 1, 100),
+    bildirimKodu,
+    oturumSaat: sayi(env.OTURUM_SAAT, 12, 1, 72),
+    dakikalikIstek: sayi(env.DAKIKALIK_ISTEK, 300, 10, 5000), // kurumda herkes aynı NAT IP'sinden gelebilir
+    saatlikBildirim: sayi(env.SAATLIK_BILDIRIM, 10, 1, 500),
+    // Fotoğraf saklama (kurum): bu kadar günden eski ve kapanmış kayıtlara ait fotoğraflar silinir. 0 = silme.
+    fotoSaklamaGun: sayi(env.FOTO_SAKLAMA_GUN, 730, 0, 3650),
+    mcpEnabled,
+    mcpAnahtarlari,
+  };
+}
