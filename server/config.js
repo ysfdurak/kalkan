@@ -24,6 +24,8 @@ export function loadConfig(env = process.env) {
     errors.push('APP_URL geçerli bir adres olmalı (ör. https://kalkan.ysfdurak.com/).');
   }
   const demo = env.DEMO_MODE !== 'false';
+  const yukTestiAnahtari = String(env.YUK_TESTI_ANAHTARI || '').trim() || null;
+  if (yukTestiAnahtari && !/^[A-Za-z0-9_-]{32,128}$/.test(yukTestiAnahtari)) errors.push('YUK_TESTI_ANAHTARI: en az 32 harf/rakam/tire olmalı (üretmek için: openssl rand -hex 32).');
   const bildirimKodu = String(env.BILDIRIM_KODU || '').trim();
   // Kurum kurulumunda giriş yapmadan ramak kala bildirmek QR'daki bu kodla olur; kod yoksa internetten herkes bildirebilirdi.
   if (!demo && !/^[A-Za-z0-9]{8,64}$/.test(bildirimKodu)) errors.push('DEMO_MODE=false için BILDIRIM_KODU gerekli: 8-64 harf/rakam (QR bağlantısına girer).');
@@ -53,5 +55,7 @@ export function loadConfig(env = process.env) {
     fotoSaklamaGun: sayi(env.FOTO_SAKLAMA_GUN, 730, 0, 3650),
     mcpEnabled,
     mcpAnahtarlari,
+    // Geçici yük testi anahtarı: X-Yuk-Testi başlığıyla gelen istekler hız ve alan sınırlarına girmez. Test bitince silinmeli.
+    yukTestiAnahtari,
   };
 }
