@@ -172,3 +172,25 @@ test('kurum: bağlanmamış fotoğraf bir gün sonra silinir', async () => {
   srv.close();
   app.kapat();
 });
+
+test('yük testi anahtarı: yalnız doğru anahtar sınırları atlar, anahtar tanımlı değilse başlık etkisiz', async (t) => {
+  const ANAHTAR = 'y'.repeat(40);
+  const s = await sunucu({ DAKIKALIK_ISTEK: '10', DEMO_PER_IP_HOUR: '1', YUK_TESTI_ANAHTARI: ANAHTAR });
+  t.after(s.kapat);
+  const yuk = { basliklar: { 'x-yuk-testi': ANAHTAR } };
+  for (let i = 0; i < 3; i++) assert.equal((await s.istek('/api/demo', { govde: {}, ...yuk })).durum, 201, 'IP başına alan sınırı atlanır');
+  for (let i = 0; i < 15; i++) assert.equal((await s.istek('/api/oturum', yuk)).durum, 200, 'dakikalık sınır atlanır');
+  const yanlis = [];
+  for (let i = 0; i < 12; i++) yanlis.push((await s.istek('/api/oturum', { basliklar: { 'x-yuk-testi': 'z'.repeat(40) } })).durum);
+  assert.ok(yanlis.includes(429), 'yanlış anahtar sınıra girer');
+
+  const kapali = await sunucu({ DAKIKALIK_ISTEK: '10' });
+  t.after(kapali.kapat);
+  const sonuc = [];
+  for (let i = 0; i < 12; i++) sonuc.push((await kapali.istek('/api/oturum', { basliklar: { 'x-yuk-testi': ANAHTAR } })).durum);
+  assert.ok(sonuc.includes(429), 'anahtar tanımlı değilken başlık işe yaramaz');
+});
+
+test('yük testi anahtarı: kısa ya da geçersiz anahtar kabul edilmez', () => {
+  assert.ok(loadConfig({ DATA_DIR: tmpdir(), YUK_TESTI_ANAHTARI: 'kisa' }).errors.some((e) => e.startsWith('YUK_TESTI_ANAHTARI')));
+});
