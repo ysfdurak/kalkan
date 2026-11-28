@@ -5,6 +5,7 @@
 name: kalkan
 services:
   kalkan:
+    init: true  # PID 1 olarak tini: alt süreçleri toplar (zombie birikmez), sinyalleri düzgün iletir
     build: ..
     container_name: kalkan
     env_file: ../.env
