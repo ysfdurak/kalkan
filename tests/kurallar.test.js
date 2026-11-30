@@ -83,3 +83,19 @@ test('takip kodu alfabesi karışan harfleri dışlar', () => {
   assert.ok(!takipKoduGecerli('K7M2Q9PI'), 'I yok');
   assert.ok(!takipKoduGecerli('K7M2Q9P'), '8 karakter');
 });
+
+test('iş kazası bildirimi: 3 iş günü, hafta sonu ve tatil düşülür', async () => {
+  const { kazaBildirimSonGunu, kazaBildirimDurumu } = await import('../src/cekirdek/kurallar.js');
+  assert.equal(kazaBildirimSonGunu('2026-12-01'), '2026-12-04'); // salı → cuma
+  assert.equal(kazaBildirimSonGunu('2026-12-03'), '2026-12-08'); // perşembe → cuma, pzt, salı
+  assert.equal(kazaBildirimSonGunu('2026-12-05'), '2026-12-09'); // cumartesi kazası → pzt, salı, çarşamba
+  assert.equal(kazaBildirimSonGunu('2026-12-30', { tatiller: ['2027-01-01'] }), '2027-01-05'); // 31 Ara, (1 Oca tatil), 4 Oca, 5 Oca
+  assert.equal(kazaBildirimSonGunu('2026-12-03', { cumartesiIsGunu: true }), '2026-12-07');
+  assert.throws(() => kazaBildirimSonGunu('2026-02-30'), /biçiminde/);
+
+  assert.deepEqual(kazaBildirimDurumu({ kazaTarihi: '2026-12-03', bugun: '2026-12-04' }), { sonGun: '2026-12-08', kalanIsGunu: 2, durum: 'suresinde' });
+  assert.equal(kazaBildirimDurumu({ kazaTarihi: '2026-12-03', bugun: '2026-12-08' }).durum, 'son_gun');
+  assert.equal(kazaBildirimDurumu({ kazaTarihi: '2026-12-03', bugun: '2026-12-09' }).durum, 'gecikti');
+  assert.equal(kazaBildirimDurumu({ kazaTarihi: '2026-12-03', bildirimTarihi: '2026-12-08' }).durum, 'bildirildi');
+  assert.equal(kazaBildirimDurumu({ kazaTarihi: '2026-12-03', bildirimTarihi: '2026-12-09' }).durum, 'gec_bildirildi');
+});

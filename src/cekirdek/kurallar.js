@@ -5,7 +5,9 @@
 //   dofGecisi             DÖF durum makinesi: kim, hangi durumdan hangisine
 //   kontrolDurumu         periyodik kontrol zamanında mı, yaklaşıyor mu, geçti mi, uygunsuz mu
 //   oneriler              kanıttan "bu riski gözden geçir" önerileri (puanı KENDİ değiştirmez)
-import { AYARLAR, FREKANS, OLASILIK, SIDDET, SINIFLAR } from './katalog.js';
+//   kazaBildirimSonGunu   iş kazası SGK bildiriminin son günü (3 iş günü, tatiller düşülür)
+//   kazaBildirimDurumu    kalan iş günü, gecikme
+import { AYARLAR, FREKANS, KAZA_BILDIRIM, OLASILIK, SIDDET, SINIFLAR } from './katalog.js';
 
 export const GUN = 86_400_000;
 
@@ -173,3 +175,52 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
 /** Takip kodu: karışabilen harfler (0/O, 1/I/L) yok, 8 karakter. */
 export const TAKIP_ALFABESI = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const takipKoduGecerli = (k) => typeof k === 'string' && k.length === 8 && [...k].every((c) => TAKIP_ALFABESI.includes(c));
+
+const TARIH = /^\d{4}-\d{2}-\d{2}$/;
+const tarihGecerli = (t) => typeof t === 'string' && TARIH.test(t) && new Date(t + 'T00:00:00Z').toISOString().slice(0, 10) === t;
+const sonrakiGun = (t) => new Date(new Date(t + 'T00:00:00Z').getTime() + GUN).toISOString().slice(0, 10);
+
+/** Gün iş günü mü: pazar her zaman, cumartesi ayara göre, tatil listesindeki günler değil. */
+function isGunuMu(t, tatil, cumartesi) {
+  const g = new Date(t + 'T00:00:00Z').getUTCDay();
+  if (g === 0 || (g === 6 && !cumartesi)) return false;
+  return !tatil.has(t);
+}
+
+/**
+ * İş kazası bildiriminin son günü (YYYY-AA-GG). Sayım kaza gününden SONRAKİ ilk iş gününde başlar;
+ * hafta sonu ve verilen tatiller atlanır. Örnek: perşembe günkü kaza → pazartesi, (pazartesi tatilse) salı.
+ * @param {string} kazaTarihi YYYY-AA-GG
+ * @param {{ tatiller?: string[], cumartesiIsGunu?: boolean, isGunu?: number }} [secenek]
+ */
+export function kazaBildirimSonGunu(kazaTarihi, { tatiller = [], cumartesiIsGunu = KAZA_BILDIRIM.cumartesiIsGunu, isGunu = KAZA_BILDIRIM.isGunu } = {}) {
+  if (!tarihGecerli(kazaTarihi)) throw new KuralHatasi('Kaza tarihi YYYY-AA-GG biçiminde olmalı.');
+  const tatil = new Set(tatiller.filter(tarihGecerli));
+  let t = kazaTarihi;
+  for (let kalan = isGunu; kalan > 0; ) {
+    t = sonrakiGun(t);
+    if (isGunuMu(t, tatil, cumartesiIsGunu)) kalan--;
+  }
+  return t;
+}
+
+/**
+ * Bildirim durumu: son gün, bugünden son güne kalan iş günü (bugün dahil değil), gecikme.
+ * Bildirildiyse tarihine göre süresinde mi diye bakar.
+ * @returns {{ sonGun:string, kalanIsGunu:number, durum:'suresinde'|'son_gun'|'gecikti'|'bildirildi'|'gec_bildirildi' }}
+ */
+export function kazaBildirimDurumu({ kazaTarihi, bildirimTarihi = null, bugun }, secenek = {}) {
+  const sonGun = kazaBildirimSonGunu(kazaTarihi, secenek);
+  if (bildirimTarihi) {
+    if (!tarihGecerli(bildirimTarihi)) throw new KuralHatasi('Bildirim tarihi YYYY-AA-GG biçiminde olmalı.');
+    return { sonGun, kalanIsGunu: 0, durum: bildirimTarihi <= sonGun ? 'bildirildi' : 'gec_bildirildi' };
+  }
+  if (!tarihGecerli(bugun)) throw new KuralHatasi('Bugünün tarihi YYYY-AA-GG biçiminde olmalı.');
+  if (bugun > sonGun) return { sonGun, kalanIsGunu: 0, durum: 'gecikti' };
+  if (bugun === sonGun) return { sonGun, kalanIsGunu: 0, durum: 'son_gun' };
+  const tatil = new Set((secenek.tatiller || []).filter(tarihGecerli));
+  const cts = secenek.cumartesiIsGunu ?? KAZA_BILDIRIM.cumartesiIsGunu;
+  let n = 0;
+  for (let t = sonrakiGun(bugun); t <= sonGun; t = sonrakiGun(t)) if (isGunuMu(t, tatil, cts)) n++;
+  return { sonGun, kalanIsGunu: n, durum: 'suresinde' };
+}

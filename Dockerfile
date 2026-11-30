@@ -1,7 +1,7 @@
 # Kalkan sunucusu (derleme adımı yok: arayüz düz HTML/JS/CSS)
 #   docker build -t kalkan .
 # Ayrıntı: docs/SUNUCU_KURULUMU.md
-FROM node:22.23.5-bookworm-slim
+FROM node:26-bookworm-slim
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080
 WORKDIR /app
 COPY package.json package-lock.json ./

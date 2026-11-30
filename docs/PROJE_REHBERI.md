@@ -77,7 +77,7 @@ stateDiagram-v2
 
 | Seçim | Neden | Elenen |
 | --- | --- | --- |
-| Node 22 + yerleşik `node:sqlite` | Pusula, Destek, Arıza Defteri ile aynı yığın; güvenlik temeli, Dockerfile, Caddy kalıpları aynen | Python/FastAPI: kalıp birliği bozulurdu |
+| Node 26 (LTS) + yerleşik `node:sqlite` | Pusula, Destek, Arıza Defteri ile aynı yığın; güvenlik temeli, Dockerfile, Caddy kalıpları aynen | Python/FastAPI: kalıp birliği bozulurdu |
 | Bağımlılık: yalnız MCP SDK ve zod | Arayüz düz HTML/JS/CSS, derleme yok; tedarik zinciri yüzeyi küçük | React: bu ekran sayısı için gereksiz |
 | Fotoğraf: yeniden kodlama yok, segment temizliği | `sharp` yerli kütüphane ister (imaj büyür, açık yüzeyi artar); EXIF/GPS'i atmak için JPEG segmentlerini ve PNG parçalarını ayıklamak yeter | `sharp`, ImageMagick |
 | Yerleşim planı SVG (1000 × 600 birim) | Bölge dikdörtgen, dokunulan nokta `getScreenCTM().inverse()` ile plan koordinatına çevrilir | Harita kütüphanesi |
@@ -152,7 +152,8 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 
 ## 9. Bilinen sınırlar ve sonraki adımlar
 
-- **V2:** Kaza kaydı, yasal bildirim süresi için geri sayım **[doğrulanacak: 6331 ve 5510'a göre süre]**, 5 Neden, ramak kala–kaza ilişkisi.
+- **V2:** Kaza kaydı, 5 Neden, ramak kala–kaza ilişkisi. Yasal bildirim süresinin kuralı hazır (30 Kasım 2026): `kazaBildirimSonGunu` ve `kazaBildirimDurumu` (`src/cekirdek/kurallar.js`, testi `tests/kurallar.test.js`). 6331 md. 14/2-b ve 5510 md. 13'e göre işveren kazayı **kazadan sonraki üç iş günü içinde** SGK'ya bildirir; geri sayım takvim günü değil iş günüdür, hafta sonu ve tatiller düşülür. **[doğrulanacak: sayımın kazanın ertesi günü başladığı ve cumartesinin iş günü sayılmadığı varsayıldı (`KAZA_BILDIRIM.cumartesiIsGunu`); İSG uzmanı ya da SGK'nın güncel uygulamasıyla teyit et.]**
+- **Kaza sonrası işe dönüş:** 2 Nisan 2026 eğitim yönetmeliği iş kazası sonrası işe dönüşte ilave eğitim istiyor. Kaza kaydı kapanınca Zimmet'in yetki kapısına "işe dönüş eğitimi gerekli" işareti gidecek (Zimmet'te kural hazır; iki uygulamayı bağlayan MCP çağrısı V2'de).
 - **V1.1:** Pusula'ya tek yönlü DÖF aktarımı (MCP ile), 5×5 matris seçeneği.
 - Fotoğraftan otomatik tehlike tespiti yok (3. aşama, görüntü modeli ister).
 - Kurumda e-posta/parola girişi var; Microsoft/Google ile giriş yok.
@@ -206,4 +207,5 @@ C: Anonim bildirim. Anonimlik ramak kala sayısını artırır ama uzman soru so
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-11-30 | 0.1.1 | Güncellik Radarı: iş kazası bildirim süresi kuralı (3 iş günü, tatiller düşülür) ve testi; Node 26 (Docker, CI). |
 | 2026-11-27 | 0.1.0 | V1: çekirdek (ramak kala, saha turu, risk kaydı, DÖF ve doğrulama) + periyodik kontroller, harita, pano, denetim kaydı, demo alanları, kurum girişi, EXIF temizliği, MCP (8 araç). 19 test + duman testi. Kullanıcı gözüyle ilk tur (§8). |

@@ -135,6 +135,19 @@ export const AYARLAR = {
 };
 
 /**
+ * İş kazası bildirimi (V2 kaza kaydının kuralı; modül henüz yok, kural ve testi hazır).
+ * 6331 sayılı Kanun md. 14/2-b ve 5510 sayılı Kanun md. 13: işveren iş kazasını kazadan sonraki
+ * ÜÇ İŞ GÜNÜ içinde SGK'ya bildirir (Güncellik Radarı, 30 Kasım 2026).
+ * [doğrulanacak: kaza gününün sayıma girmediği (sayım ertesi gün başlar) ve cumartesinin iş günü
+ * sayılmadığı varsayıldı; ikisini de İSG uzmanı ya da SGK güncel uygulamasıyla teyit et.]
+ */
+export const KAZA_BILDIRIM = {
+  isGunu: 3,
+  dayanak: '6331 s. Kanun md. 14/2-b; 5510 s. Kanun md. 13',
+  cumartesiIsGunu: false,
+};
+
+/**
  * Demo için hazır sahne görselleri (web/sahne/*.svg). Demoda gerçek fotoğraf yüklenmez:
  * iş yeri fotoğrafında yüz, plaka ya da ticari sır olabilir.
  */
