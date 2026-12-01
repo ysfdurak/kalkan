@@ -8,8 +8,8 @@ Yaşayan belge: kod değişince aynı commit'te güncellenir. Ortak altyapı (Gi
 | --- | --- |
 | **Ne** | Yaşayan İSG risk değerlendirmesi: ramak kala, saha turu, Fine-Kinney risk kaydı, DÖF ve doğrulama, periyodik kontroller |
 | **Kimin için** | Depo ve üretim sahası: çalışan, vardiya amiri, İSG uzmanı, depo müdürü |
-| **Canlı adres** | https://kalkan.ysfdurak.com **[doğrulanacak: henüz kurulmadı]** |
-| **Depo** | github.com/ysfdurak/kalkan **[doğrulanacak: henüz açılmadı]** |
+| **Canlı adres** | https://kalkan.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
+| **Depo** | github.com/ysfdurak/kalkan (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Durum** | 0.1.0: V1 (çekirdek + periyodik kontroller) bitti, yerelde commit'li. V2: kaza kaydı ve kök neden |
 | **Kapsam belgesi** | "Kalkan — Kapsam belgesi" (Claude Docs) |
 | **Aşama** | Portföy 2. aşama: sunucu var, ücretli API yok |
