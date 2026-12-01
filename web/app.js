@@ -547,14 +547,23 @@ function puanFormu(r) {
   const gerekce = el('textarea', { maxlength: 400, placeholder: 'Neden? Ör. Son 90 günde Rampa 3\'te 3 ramak kala; kör nokta aynası yok.' });
   const kapali = r.doflar.filter((d) => d.durum === 'kapandi');
   const dofSec = el('select', {}, el('option', { value: '' }, 'Doğrulanmış DÖF seç'), kapali.map((d) => el('option', { value: d.id }, `${d.id} · ${d.aciklama.slice(0, 60)}`)));
-  const yeniOnlem = el('input', { type: 'text', maxlength: 300, placeholder: 'ya da eklenen yeni önlemi yaz' });
-  const dususKutu = el('div', { class: 'oneri gizli' }, el('b', {}, 'Puan düşüyor: dayanağı ne?'), el('p', { class: 'kucuk' }, 'Puan yalnız doğrulanmış bir DÖF\'e ya da yeni bir önleme dayanarak düşürülebilir.'), dofSec, el('div', { class: 'ipucu' }, 'veya'), yeniOnlem);
+  // Önlem kaydı (GH-016): metin yetmez; sorumlu, uygulama tarihi ve "sonra" fotoğrafı zorunlu.
+  const onlemMetin = el('input', { type: 'text', maxlength: 300, placeholder: 'Ne yapıldı, nereye? Ör. Rampa 3\'e yaya bariyeri takıldı' });
+  const onlemSorumlu = el('select', {}, el('option', { value: '' }, 'Uygulayan amir'), D.katalog.amirler.map((a) => el('option', { value: a.kod }, a.ad)));
+  const onlemTarih = el('input', { type: 'date', value: isoGun(), max: isoGun(), min: isoGun(Date.now() - 90 * GUN) });
+  const onlemFoto = fotoSecici({ etiket: 'Önlemin "sonra" fotoğrafı (zorunlu)', enCok: 2 });
+  const onlemKutu = el('div', { class: 'izgara' }, el('label', {}, 'Uygulanan önlem', onlemMetin), el('label', {}, 'Sorumlu', onlemSorumlu), el('label', {}, 'Uygulama tarihi', onlemTarih));
+  const dususKutu = el('div', { class: 'oneri gizli' }, el('b', {}, 'Puan düşüyor: dayanağı ne?'),
+    el('p', { class: 'kucuk' }, 'Puan yalnız doğrulanmış bir DÖF\'e ya da kanıtlı bir önlem kaydına dayanarak düşürülebilir. Önlem kaydı geçmişte kalır; fotoğrafı sonradan değişmez.'),
+    dofSec, el('div', { class: 'ipucu' }, 'veya uygulanmış önlemi kanıtıyla kaydet'), onlemKutu, onlemFoto.dugum);
   const kontrol = () => dususKutu.classList.toggle('gizli', !(R_hesap(+p.so.value, +p.sf.value, +p.ss.value) < r.R));
   for (const x of [p.so, p.sf, p.ss]) x.addEventListener('change', kontrol);
   const hata = hataKutusu();
   const kaydet = el('button', { class: 'dugme', type: 'button', onclick: () => islem(kaydet, hata, async () => {
-    const s = await api(`riskler/${r.id}/puan`, { ...p.deger(), gerekce: gerekce.value, dof: dofSec.value || undefined, yeniOnlem: yeniOnlem.value || undefined });
-    toast(`${r.id}: ${sayi(s.eskiR)} → ${sayi(s.yeniR)} (${s.sinif})`); yonlendir();
+    const onlem = !dofSec.value && onlemMetin.value.trim()
+      ? { aciklama: onlemMetin.value, sorumlu: onlemSorumlu.value, uygulama: onlemTarih.value, fotolar: await onlemFoto.al() } : undefined;
+    const s = await api(`riskler/${r.id}/puan`, { ...p.deger(), gerekce: gerekce.value, dof: dofSec.value || undefined, onlem });
+    toast(`${r.id}: ${sayi(s.eskiR)} → ${sayi(s.yeniR)} (${s.sinif})${s.onlem ? ` · ${s.onlem}` : ''}`); yonlendir();
   }) }, 'Puanı değiştir');
   const gozden = el('button', { class: 'dugme ikincil', type: 'button', onclick: () => islem(gozden, hata, async () => {
     await api(`riskler/${r.id}/gozden`, { gerekce: gerekce.value }); toast(`${r.id} gözden geçirildi.`); yonlendir();

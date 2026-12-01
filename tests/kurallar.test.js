@@ -26,7 +26,16 @@ test('puan düşüşü kanıt ister; artış istemez', () => {
   assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'yeterince uzun gerekçe' }), (e) => e instanceof KuralHatasi && e.kod === 'kanitsiz_dusus');
   assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'yeterince uzun gerekçe', dof: { durum: 'dogrulama' } }), /doğrulanmış/);
   assert.equal(puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'DÖF doğrulandı, ayna takıldı', dof: { durum: 'kapandi' } }).yon, 'dusus');
-  assert.equal(puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', yeniOnlem: 'Yaya bariyeri' }).yeniR, 90);
+  // GH-016: yalnız metin önlem artık yetmez; sorumlu, tarih ve fotoğraf ister.
+  const simdi = Date.parse('2026-12-01T10:00:00+03:00');
+  const onlem = (ek = {}) => ({ aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: 'amir-1', uygulama: simdi - 2 * 86_400_000, fotoSayisi: 1, ...ek });
+  assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', yeniOnlem: 'Yaya bariyeri' }), (e) => e.kod === 'kanitsiz_dusus');
+  assert.equal(puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', onlem: onlem(), simdi }).yeniR, 90);
+  assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', onlem: onlem({ fotoSayisi: 0 }), simdi }), /fotoğraf/);
+  assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', onlem: onlem({ sorumlu: '' }), simdi }), /sorumlu/);
+  assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', onlem: onlem({ uygulama: simdi + 5 * 86_400_000 }), simdi }), /gelecekte/);
+  assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', onlem: onlem({ uygulama: simdi - 120 * 86_400_000 }), simdi }), /90 günden eski/);
+  assert.throws(() => puanDegisikligi({ eski, yeni: [1, 6, 15], gerekce: 'Yeni önlem eklendi, bariyer', onlem: onlem({ aciklama: 'bariyer' }), simdi }), /10 karakter/);
   assert.equal(puanDegisikligi({ eski, yeni: [6, 6, 15], gerekce: 'Ramak kalalar sıklaştı' }).yon, 'artis');
   assert.throws(() => puanDegisikligi({ eski, yeni: [4, 6, 15], gerekce: 'ölçek dışı değer denemesi' }), /ölçeğindeki/);
   assert.throws(() => puanDegisikligi({ eski, yeni: [6, 6, 15], gerekce: 'kısa' }), /10 karakter/);

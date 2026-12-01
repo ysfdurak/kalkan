@@ -23,7 +23,7 @@ Yaşayan belge: kod değişince aynı commit'te güncellenir. Ortak altyapı (Gi
 | Karar | Neden | Bedeli |
 | --- | --- | --- |
 | Puanı **yalnız uzman** değiştirir; Kalkan öneri üretir | Risk değerlendirmesi yasal olarak uzmanın imzasıdır; otomatik puan hem yanlış hem savunulamaz olurdu | Uzman bakmazsa öneriler birikir (pano bunu sayıyla gösterir) |
-| **Puan düşüşü kanıt ister** (doğrulanmış DÖF ya da yeni önlem) | "Kâğıt üstünde iyileşme"yi engeller; denetimin en çok sorduğu soru budur | Uzman için bir alan daha |
+| **Puan düşüşü kanıt ister** (doğrulanmış DÖF ya da kanıtlı önlem kaydı: sorumlu, uygulama tarihi, "sonra" fotoğrafı; 1 Aralık 2026'dan önce yalnız metin yetiyordu, denetim GH-016) | "Kâğıt üstünde iyileşme"yi engeller; denetimin en çok sorduğu soru budur | Uzman için bir alan daha |
 | DÖF "yapıldı" ile kapanmaz: sonra fotoğrafı + uzman onayı + 30. gün fotoğrafı | Sahada en sık görülen sorun: kapanan iş birkaç hafta sonra eskiye döner | Amire iki fotoğraf işi |
 | Kapanan DÖF'ün konusu 30 gün içinde geri gelirse **sistem yeniden açar** | Bağı insan kurmak zorunda kalmasın | Yanlış bağlanan bildirim DÖF'ü gereksiz açabilir (uzman bağlarken görür) |
 | Ramak kala **anonim** olabilir, takip koduyla geri bildirim | Ramak kala ancak bildiren cezalandırılmayacağına inanırsa gelir | Anonim bildirimde ek soru sorulamaz |
@@ -124,6 +124,7 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | Uzman: bildirimi R-01'e bağla | R-01 seçili gelir (aynı bölge), not gider | "R-01'e bağlandı" | Geçti |
 | Uzman: öneriyi okuyup O 3 → 6 | 270 → 540, tolerans gösterilemez | Aynı | Geçti |
 | Uzman: kanıtsız puan düşürme | Reddedilir | "Puan düşürmek için doğrulanmış…" | Geçti |
+| Uzman: yalnız metinle önlem yazıp puan düşürme (GH-016) | Reddedilir; fotoğrafsız, tarihi gelecekte ya da 90 günden eski önlem de reddedilir | "Yalnız metinle önlem yazmak…" | Geçti (`tests/api.test.js`, `tests/kurallar.test.js`) |
 | Uzman: FL-07 DÖF'ünü onayla | Kapandı, 30. gün beklenir | Aynı | Geçti |
 | Çalışan: takip kodu | Uzman notu ve açılan faaliyet görünür | Aynı, kişi adı yok | Geçti |
 | Çalışan: risk kaydını aç | 403, "bu rol için değil" | Aynı | Geçti |

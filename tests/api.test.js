@@ -78,6 +78,35 @@ test('demo: alan, roller, başka siteden istek', async (t) => {
   assert.equal((await s.istek('/api/fotograf', { ham: Buffer.from('x'), basliklar: { 'content-type': 'image/jpeg' } })).durum, 400, 'demoda gerçek fotoğraf yok');
 });
 
+test('puan düşüşü (GH-016): metinle reddedilir; kanıtlı önlem kaydı, fotoğrafı ve puan geçmişi birlikte yazılır', async (t) => {
+  const s = await sunucu({});
+  t.after(s.kapat);
+  assert.equal((await s.istek('/api/demo', { govde: {} })).durum, 201);
+  const r = (await s.istek('/api/riskler/R-01')).veri;
+  const ol = [[0.1, 0.2, 0.5, 1, 3, 6, 10]].flat();
+  const dusuk = ol.filter((x) => x < r.o).at(-1);
+  assert.ok(dusuk, 'R-01 olasılığı düşürülebilir olmalı');
+  const temel = { o: dusuk, f: r.f, s: r.s, gerekce: 'Bariyer takıldı, yaya yolu ayrıldı' };
+  const metin = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, yeniOnlem: 'Yaya bariyeri' } });
+  assert.equal(metin.durum, 400);
+  assert.match(metin.veri.hata, /Yalnız metinle/);
+  const amir = (await s.istek('/api/katalog')).veri?.amirler?.[0]?.kod ?? (await s.istek('/api/oturum')).veri.katalog?.amirler?.[0]?.kod;
+  const bugun = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const fotosuz = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: amir, uygulama: bugun, fotolar: [] } } });
+  assert.equal(fotosuz.durum, 400);
+  assert.match(fotosuz.veri.hata, /fotoğraf/);
+  const sahte = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: amir, uygulama: bugun, fotolar: ['yok-boyle-sahne'] } } });
+  assert.equal(sahte.durum, 400, 'tanınmayan fotoğraf sayılmaz');
+  assert.equal((await s.istek('/api/riskler/R-01')).veri.o, r.o, 'reddedilen denemeler puanı değiştirmez');
+  const ok = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: amir, uygulama: bugun, fotolar: ['rampa-yaya'] } } });
+  assert.equal(ok.durum, 200, JSON.stringify(ok.veri));
+  assert.match(ok.veri.onlem, /^ON-\d{4}$/);
+  const sonra = (await s.istek('/api/riskler/R-01')).veri;
+  assert.equal(sonra.o, dusuk);
+  const kayit = sonra.gecmis.find((g) => g.yeniOnlem && g.yeniOnlem.includes(ok.veri.onlem));
+  assert.ok(kayit, 'puan geçmişinde önlem kimliği');
+});
+
 test('demo: IP başına alan sınırı', async (t) => {
   const s = await sunucu({ DEMO_PER_IP_HOUR: '2' });
   t.after(s.kapat);

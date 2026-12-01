@@ -52,6 +52,10 @@ const SEMA = `
   CREATE TABLE IF NOT EXISTS kullanici (
     eposta TEXT PRIMARY KEY, ad TEXT NOT NULL, rol TEXT NOT NULL, kisi TEXT, parola TEXT NOT NULL, olusturma INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS oturum (ozet TEXT PRIMARY KEY, eposta TEXT NOT NULL, bitis INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS onlem (
+    id TEXT PRIMARY KEY, risk TEXT NOT NULL REFERENCES risk(id), aciklama TEXT NOT NULL, sorumlu TEXT NOT NULL,
+    uygulama INTEGER NOT NULL, dogrulayan TEXT NOT NULL, dogrulama INTEGER NOT NULL, puan_kaydi INTEGER);
+  CREATE INDEX IF NOT EXISTS onlem_risk ON onlem (risk, dogrulama);
   CREATE TABLE IF NOT EXISTS denetim (
     id INTEGER PRIMARY KEY AUTOINCREMENT, tarih INTEGER NOT NULL, kim TEXT NOT NULL, eylem TEXT NOT NULL, nesne TEXT, ayrinti TEXT);
 `;
@@ -92,7 +96,7 @@ export function openStore(dosya) {
     },
     /** Sıradaki kimlik: "B-0042", "D-007". Önek + sıfırla doldurulmuş sayı. */
     sonrakiId(tablo, onek, hane) {
-      if (!['bildirim', 'dof', 'kontrol', 'fotograf', 'risk'].includes(tablo)) throw new Error('bilinmeyen tablo');
+      if (!['bildirim', 'dof', 'kontrol', 'fotograf', 'risk', 'onlem'].includes(tablo)) throw new Error('bilinmeyen tablo');
       const r = q(`SELECT id FROM ${tablo} WHERE id LIKE ? ORDER BY length(id) DESC, id DESC LIMIT 1`).get(onek + '%');
       const n = r ? Number(r.id.slice(onek.length)) + 1 : 1;
       return onek + String(n).padStart(hane, '0');

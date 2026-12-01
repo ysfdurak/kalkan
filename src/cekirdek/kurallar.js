@@ -37,11 +37,16 @@ export function basamakYukari(liste, d) {
 /**
  * Uzmanın puan değişikliğini denetler. Kural (kapsam belgesi §Risk kaydı):
  *  - O, F, Ş ölçekteki değerlerden biri olmalı; gerekçe en az 10 karakter.
- *  - Puan DÜŞÜYORSA ya doğrulanmış (kapanmış) bir DÖF'e ya da yeni yazılan bir önleme bağlı olmalı.
+ *  - Puan DÜŞÜYORSA ya doğrulanmış (kapanmış) bir DÖF'e ya da KANITLI bir önlem kaydına bağlı olmalı.
+ *    Önlem kaydı (GH-016): açıklama (en az 10 karakter), sorumlu, uygulama tarihi (gelecekte değil, en çok 90 gün önce)
+ *    ve en az bir "sonra" fotoğrafı. Yalnız metin yazmak önlemin uygulandığını kanıtlamaz.
  *  - Değişiklik yoksa kaydedilmez (gözden geçirme ayrı kaydedilir).
+ * @param {object} o
+ * @param {{aciklama:string, sorumlu:string, uygulama:number, fotoSayisi:number}|null} [o.onlem]  servis katmanının doğruladığı önlem kaydı
+ * @param {number} [o.simdi]
  * @returns {{ eskiR:number, yeniR:number, yon:'artis'|'dusus'|'ayni' }}
  */
-export function puanDegisikligi({ eski, yeni, gerekce, dof, yeniOnlem }) {
+export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, simdi = Date.now() }) {
   const [o, f, s] = yeni;
   if (!gecerli(OLASILIK, o) || !gecerli(FREKANS, f) || !gecerli(SIDDET, s)) {
     throw new KuralHatasi('Olasılık, frekans ve şiddet Fine-Kinney ölçeğindeki değerlerden biri olmalı.');
@@ -51,12 +56,24 @@ export function puanDegisikligi({ eski, yeni, gerekce, dof, yeniOnlem }) {
   if (eski[0] === o && eski[1] === f && eski[2] === s) throw new KuralHatasi('Puan değişmiyor. Değişiklik gerekmiyorsa "gözden geçirdim" olarak kaydedin.');
   if (yeniR < eskiR) {
     const dofTamam = dof && dof.durum === 'kapandi';
-    const onlemVar = String(yeniOnlem || '').trim().length >= 5;
-    if (!dofTamam && !onlemVar) {
-      throw new KuralHatasi('Puan düşürmek için doğrulanmış (kapanmış) bir DÖF seçin ya da eklenen yeni önlemi yazın.', { kod: 'kanitsiz_dusus' });
+    if (!dofTamam && !onlem) {
+      throw new KuralHatasi('Puan düşürmek için doğrulanmış (kapanmış) bir DÖF seçin ya da uygulanan önlemi kanıtıyla (sorumlu, tarih, fotoğraf) kaydedin.', { kod: 'kanitsiz_dusus' });
     }
+    if (!dofTamam) onlemDogrula(onlem, simdi);
   }
   return { eskiR, yeniR, yon: yeniR > eskiR ? 'artis' : yeniR < eskiR ? 'dusus' : 'ayni' };
+}
+
+/** Puan düşüşüne dayanak olacak önlem kaydının alanları (kanıt şartı). */
+export function onlemDogrula(onlem, simdi = Date.now()) {
+  if (String(onlem?.aciklama || '').trim().length < 10) throw new KuralHatasi('Önlem açıklaması en az 10 karakter olmalı: ne yapıldı, nereye?', { kod: 'kanitsiz_dusus' });
+  if (String(onlem?.sorumlu || '').trim().length < 2) throw new KuralHatasi('Önlemi uygulayan sorumlu seçilmeli.', { kod: 'kanitsiz_dusus' });
+  const t = Number(onlem?.uygulama);
+  if (!Number.isFinite(t)) throw new KuralHatasi('Önlemin uygulandığı tarih girilmeli.', { kod: 'kanitsiz_dusus' });
+  if (t > simdi + GUN) throw new KuralHatasi('Henüz uygulanmamış önleme dayanarak puan düşürülemez (tarih gelecekte).', { kod: 'kanitsiz_dusus' });
+  if (t < simdi - 90 * GUN) throw new KuralHatasi('Önlem 90 günden eski: önce sahada hâlâ yerinde olduğunu doğrulayın (yeni fotoğraf).', { kod: 'kanitsiz_dusus' });
+  if (!(onlem.fotoSayisi >= 1)) throw new KuralHatasi('Önlemin uygulandığını gösteren en az bir "sonra" fotoğrafı ekleyin.', { kod: 'kanitsiz_dusus' });
+  return true;
 }
 
 /**

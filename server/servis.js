@@ -5,7 +5,7 @@ import {
   bolgeBul, kisiBul, kontrolTuruBul, varlikBul,
 } from '../src/cekirdek/katalog.js';
 import {
-  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, dofGecisi, kontrolDurumu, oneriler, puan, puanDegisikligi, sinif, takipKoduGecerli,
+  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, dofGecisi, kontrolDurumu, oneriler, onlemDogrula, puan, puanDegisikligi, sinif, takipKoduGecerli,
 } from '../src/cekirdek/kurallar.js';
 import { gunBasi } from '../src/cekirdek/uretici.js';
 import { randomInt } from 'node:crypto';
@@ -278,23 +278,52 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       return islemIcinde ? yaz() : store.islem(yaz);
     },
 
-    /** Puan değişikliği: yalnız uzman; düşüş doğrulanmış DÖF'e ya da yeni önleme bağlı olmalı (kurallar.puanDegisikligi). */
+    /**
+     * Puan değişikliği: yalnız uzman; düşüş doğrulanmış DÖF'e ya da kanıtlı önlem kaydına bağlı olmalı (kurallar.puanDegisikligi).
+     * Önlem kaydı (g.onlem): { aciklama, sorumlu (amir), uygulama: 'YYYY-AA-GG', fotolar: [sahne kodu ya da yüklenmiş F-xxxxx] }.
+     * Önlem, fotoğrafları ve puan kaydı tek işlemde yazılır; kural tutmazsa hiçbiri kalmaz. Kayıt yalnız eklenir (geçmiş karar korunur).
+     */
     puanGuncelle(oturum, id, g) {
       yetki(oturum, 'puanla');
       const an = simdi();
       const r = riskSatiri(id);
       const dof = g.dof ? store.get('SELECT * FROM dof WHERE id = ? AND risk = ?', String(g.dof), id) : null;
       if (g.dof && !dof) throw new KuralHatasi('Seçilen DÖF bu riske ait değil.');
+      if (g.yeniOnlem && !g.onlem) throw new KuralHatasi('Yalnız metinle önlem yazmak puan düşüşü için yeterli değil: önlemi sorumlu, uygulama tarihi ve fotoğrafla kaydedin.', { kod: 'kanitsiz_dusus' });
       const yeni = [Number(g.o), Number(g.f), Number(g.s)];
-      const sonuc = puanDegisikligi({ eski: [r.o, r.f, r.s], yeni, gerekce: g.gerekce, dof, yeniOnlem: g.yeniOnlem });
-      const yeniOnlem = String(g.yeniOnlem || '').trim().slice(0, 300) || null;
+      const og = g.onlem && typeof g.onlem === 'object' ? g.onlem : null;
+      const onlemGirdi = og ? {
+        aciklama: String(og.aciklama || '').trim().slice(0, 300),
+        sorumlu: amirler().find((k) => k.kod === og.sorumlu)?.kod || '',
+        uygulama: /^\d{4}-\d{2}-\d{2}$/.test(String(og.uygulama)) ? Date.parse(`${og.uygulama}T12:00:00+03:00`) : NaN,
+        fotoSayisi: Array.isArray(og.fotolar) ? og.fotolar.length : 0, // ön denetim; asıl sayı bağlanan fotoğraflardan
+      } : null;
+      if (og && og.sorumlu && !onlemGirdi.sorumlu) throw new KuralHatasi('Önlem sorumlusu bir vardiya amiri olmalı.', { kod: 'kanitsiz_dusus' });
+      // Ön denetim (yazmadan önce): ölçek, gerekçe, kanıt alanları.
+      const sonuc = puanDegisikligi({ eski: [r.o, r.f, r.s], yeni, gerekce: g.gerekce, dof, onlem: onlemGirdi, simdi: an });
+      const dofTamam = dof && dof.durum === 'kapandi';
+      const onlemKullan = !!onlemGirdi;
       const kanitlar = riskOnerileri(r, an).flatMap((o) => o.kanitlar);
       return store.islem(() => {
+        let onlemId = null;
+        let yeniOnlem = null;
+        if (onlemKullan) {
+          onlemId = store.sonrakiId('onlem', 'ON-', 4);
+          store.run('INSERT INTO onlem (id, risk, aciklama, sorumlu, uygulama, dogrulayan, dogrulama) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            onlemId, id, onlemGirdi.aciklama, onlemGirdi.sorumlu, onlemGirdi.uygulama, oturum.kisi, an);
+          const bagli = fotoEkle(og.fotolar, 'onlem', onlemId, 'sonra', oturum.kisi, an);
+          // Asıl denetim: gerçekten bağlanabilen fotoğraf sayısıyla (başkasının ya da var olmayan fotoğraf sayılmaz).
+          if (sonuc.yon === 'dusus' && !dofTamam) onlemDogrula({ ...onlemGirdi, fotoSayisi: bagli.length }, an);
+          yeniOnlem = `${onlemGirdi.aciklama} [${onlemId}]`;
+          kanitlar.push(onlemId);
+        }
         store.run('UPDATE risk SET o = ?, f = ?, s = ?, onlem = ? WHERE id = ?', ...yeni, yeniOnlem ? `${r.onlem}; ${yeniOnlem}` : r.onlem, id);
         store.run(`INSERT INTO puan_gecmisi (risk, tarih, tur, eski_o, eski_f, eski_s, yeni_o, yeni_f, yeni_s, gerekce, dof, yeni_onlem, kanitlar, onaylayan)
           VALUES (?, ?, 'degisiklik', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, an, r.o, r.f, r.s, ...yeni, String(g.gerekce).trim().slice(0, 400), dof?.id ?? null, yeniOnlem, JSON.stringify(kanitlar), oturum.kisi);
-        store.denetim(oturum.kisi, 'puan_degisti', id, { eski: sonuc.eskiR, yeni: sonuc.yeniR, dof: dof?.id ?? null }, an);
-        return { id, ...sonuc, sinif: sinif(sonuc.yeniR).ad };
+        const kayit = store.get('SELECT max(id) AS id FROM puan_gecmisi WHERE risk = ?', id).id;
+        if (onlemId) store.run('UPDATE onlem SET puan_kaydi = ? WHERE id = ?', kayit, onlemId);
+        store.denetim(oturum.kisi, 'puan_degisti', id, { eski: sonuc.eskiR, yeni: sonuc.yeniR, dof: dof?.id ?? null, onlem: onlemId }, an);
+        return { id, ...sonuc, sinif: sinif(sonuc.yeniR).ad, onlem: onlemId };
       });
     },
 
