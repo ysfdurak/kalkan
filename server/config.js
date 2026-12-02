@@ -1,5 +1,6 @@
 // Ayarlar: hepsi ortam değişkeninden okunur (.env.example). Hatalar toplu döner; sunucu eksik ayarla başlamaz.
 import { dirname, join, resolve } from 'node:path';
+import { kancaAyari } from './kanca.js';
 import { fileURLToPath } from 'node:url';
 import { oidcAyari } from './oidc.js';
 import { ROLLER } from '../src/cekirdek/katalog.js';
@@ -44,6 +45,9 @@ export function loadConfig(env = process.env) {
   }
 
   const dataDir = resolve(env.DATA_DIR || join(kok, 'tmp', 'data'));
+  // Web kancası: olaylar kurumun kendi sistemine (Teams/Power Automate, ERP ara katmanı) imzalı JSON olarak gider. Boşsa kapalı.
+  const kanca = kancaAyari(env);
+  errors.push(...kanca.hatalar);
   return {
     errors,
     appUrl,
@@ -67,6 +71,7 @@ export function loadConfig(env = process.env) {
     mcpAnahtarlari,
     // Geçici yük testi anahtarı: X-Yuk-Testi başlığıyla gelen istekler hız ve alan sınırlarına girmez. Test bitince silinmeli.
     yukTestiAnahtari,
+    kanca: { url: kanca.url, sir: kanca.sir },
     oidc,
   };
 }

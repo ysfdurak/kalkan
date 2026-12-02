@@ -14,6 +14,7 @@ import { createMcpHandler } from './mcp.js';
 import { alanYoneticisi } from './alanlar.js';
 import { csv, csvGonder } from './csv.js';
 import { OidcHatasi, oidcOlustur, rolBul } from './oidc.js';
+import { kancaOlustur } from './kanca.js';
 import { openStore } from './store.js';
 import { FOTO_SINIRI, fotoTemizle } from './foto.js';
 import { KISILER, ROLLER } from '../src/cekirdek/katalog.js';
@@ -28,6 +29,8 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 
 export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = globalThis.fetch }) {
   const BASLANGIC = simdi();
+  // Web kancası (KANCA_URL): bildirim ve DÖF olayları kurumun sistemine. Kişisel veri: bildiren gönderilmez.
+  const kanca = kancaOlustur({ ...config.kanca, proje: 'kalkan', surum: SURUM, fetchFn, gunluk: log });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
   const appOrigin = new URL(config.appUrl).origin;
@@ -269,7 +272,9 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       if (!oturum?.rol || oturum.rol === 'calisan') {
         if (!sinirla(`bildirim:${kim}`, config.saatlikBildirim, 3_600_000, req)) return json(res, 429, { hata: 'Bu saat içinde çok sayıda bildirim gönderildi. Acil bir durumsa amirinize haber verin.' });
       }
-      return json(res, 201, servis.bildirimEkle(oturum, g));
+      const r = servis.bildirimEkle(oturum, g);
+      if (!r.tekrar) kanca.gonder('bildirim_alindi', { id: r.id, takip: r.takip, tur: r.tur, kategori: g.kategori, bolge: g.bolge });
+      return json(res, 201, r);
     }
     if (path === '/api/fotograf' && yontem === 'POST') {
       if (config.demo) throw new KuralHatasi('Demoda gerçek fotoğraf yüklenmez; hazır sahne görsellerinden seçin.');
@@ -319,7 +324,11 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if (path === '/api/riskler') return json(res, 201, servis.riskEkle(oturum, g));
     if ((m = /^\/api\/riskler\/(R-\d{2,3})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
     if ((m = /^\/api\/riskler\/(R-\d{2,3})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
-    if (path === '/api/dof') return json(res, 201, servis.dofAc(oturum, g));
+    if (path === '/api/dof') {
+      const r = servis.dofAc(oturum, g);
+      kanca.gonder('dof_acildi', { id: r.id, risk: String(g.risk), onlemTuru: g.onlemTuru ?? null, sorumlu: g.sorumlu ?? null, termin: g.termin ?? null });
+      return json(res, 201, r);
+    }
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/durum$/.exec(path))) return json(res, 200, servis.dofDurum(oturum, m[1], g));
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/kalicilik$/.exec(path))) return json(res, 200, servis.kalicilik(oturum, m[1], g));
     if (path === '/api/kontroller') return json(res, 201, servis.kontrolEkle(oturum, g));

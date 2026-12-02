@@ -278,3 +278,41 @@ test('sağlık denetimi: sürüm ve çalışma süresi (izleme aracı için)', a
   assert.match(r.veri.surum, /^\d+\.\d+\.\d+$/);
   assert.ok(Number.isInteger(r.veri.calismaSn) && r.veri.calismaSn >= 0);
 });
+
+/** Web kancası alıcısı: imzayı doğrular, olayları toplar (kurumun sistemi yerine). */
+async function kancaAlicisi(sir) {
+  const { createServer: sunucuKur } = await import("node:http");
+  const { createHmac } = await import("node:crypto");
+  const olaylar = [];
+  const srv = sunucuKur(async (req, res) => {
+    let govde = "";
+    for await (const p of req) govde += p;
+    const beklenen = "sha256=" + createHmac("sha256", sir).update(govde).digest("hex");
+    olaylar.push({ imzaDogru: req.headers["x-imza"] === beklenen, tur: req.headers["x-olay"], kimlik: req.headers["x-olay-kimligi"], ...JSON.parse(govde) });
+    res.writeHead(204); res.end();
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const bekle = async (n) => { for (let i = 0; i < 100 && olaylar.length < n; i++) await new Promise((r) => setTimeout(r, 20)); return olaylar; };
+  return { url: `http://127.0.0.1:${srv.address().port}/kanca`, olaylar, bekle, kapat: () => srv.close() };
+}
+
+test('web kancası: bildirim ve DÖF olayı imzalı gider; bildiren adı gönderilmez', async (t) => {
+  const SIR = 'k'.repeat(40);
+  const alici = await kancaAlicisi(SIR);
+  t.after(alici.kapat);
+  const s = await sunucu({ KANCA_URL: alici.url, KANCA_SIRRI: SIR });
+  t.after(s.kapat);
+  await s.istek('/api/demo', { govde: {} });
+  await s.istek('/api/rol', { govde: { rol: 'uzman' } });
+  const b = await s.istek('/api/bildirim', { govde: { tur: 'ramak_kala', kategori: 'carpma', bolge: 'TP', aciklama: 'Forklift yayaya çok yaklaştı', adimiYaz: true } });
+  assert.equal(b.durum, 201);
+  const d = await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', onlemTuru: 'muhendislik', sorumlu: 'K-AKOC', termin: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } });
+  assert.equal(d.durum, 201);
+  const olaylar = await alici.bekle(2);
+  assert.deepEqual(olaylar.map((o) => o.tur), ['bildirim_alindi', 'dof_acildi']);
+  assert.equal(olaylar[1].veri.id, d.veri.id);
+  assert.ok(olaylar.every((o) => o.imzaDogru && o.proje === 'kalkan' && o.kimlik === o.id));
+  assert.equal(olaylar[0].veri.takip, b.veri.takip);
+  assert.ok(!JSON.stringify(olaylar[0]).includes('bildiren'), 'kişi verisi yok');
+  assert.ok(loadConfig({ DATA_DIR: tmpdir(), KANCA_URL: 'http://firma.test/x', KANCA_SIRRI: SIR }).errors.some((e) => e.includes('https')));
+});
