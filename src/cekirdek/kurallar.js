@@ -2,12 +2,13 @@
 //
 //   puan / sinif          Fine-Kinney: R = O × F × Ş ve sınıfı
 //   puanDegisikligi       uzmanın puan değişikliği geçerli mi? (düşüş kanıta bağlı olmalı)
+//   hiyerarsiUyarilari    puan düşüşü önlemin türüyle uyumlu mu? (kontrol hiyerarşisi, 6331 md. 5, ISO 45001 8.1.2)
 //   dofGecisi             DÖF durum makinesi: kim, hangi durumdan hangisine
 //   kontrolDurumu         periyodik kontrol zamanında mı, yaklaşıyor mu, geçti mi, uygunsuz mu
 //   oneriler              kanıttan "bu riski gözden geçir" önerileri (puanı KENDİ değiştirmez)
 //   kazaBildirimSonGunu   iş kazası SGK bildiriminin son günü (3 iş günü, tatiller düşülür)
 //   kazaBildirimDurumu    kalan iş günü, gecikme
-import { AYARLAR, FREKANS, KAZA_BILDIRIM, OLASILIK, SIDDET, SINIFLAR } from './katalog.js';
+import { AYARLAR, FREKANS, KAZA_BILDIRIM, OLASILIK, ONLEM_TURLERI, SIDDET, SINIFLAR } from './katalog.js';
 
 export const GUN = 86_400_000;
 
@@ -23,7 +24,7 @@ export class KuralHatasi extends Error {
 export const puan = (o, f, s) => Math.round(o * f * s * 10) / 10;
 
 export function sinif(r) {
-  return SINIFLAR.find((s) => r >= s.alt) || SINIFLAR.at(-1);
+  return SINIFLAR.find((s) => (s.ustu ? r > s.alt : r >= s.alt)) || SINIFLAR.at(-1);
 }
 
 const gecerli = (liste, d) => liste.some(([x]) => x === d);
@@ -62,6 +63,37 @@ export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, simdi 
     if (!dofTamam) onlemDogrula(onlem, simdi);
   }
   return { eskiR, yeniR, yon: yeniR > eskiR ? 'artis' : yeniR < eskiR ? 'dusus' : 'ayni' };
+}
+
+/** Önlem türü geçerli mi? Geçerliyse kodu, değilse KuralHatasi. */
+export function onlemTuru(kod) {
+  const t = ONLEM_TURLERI.find((x) => x.kod === kod);
+  if (!t) throw new KuralHatasi(`Önlem türü seçilmeli: ${ONLEM_TURLERI.map((x) => x.ad.toLocaleLowerCase('tr')).join(', ')}.`);
+  return t.kod;
+}
+
+/**
+ * Puan düşüşünü önlemin türüyle karşılaştırır; engellemez, uyarı döner (uzman gerekçesini yazar).
+ *  - Esaslı ya da tolerans gösterilemez bir risk yalnız idari önlem ya da KKD ile düşürülüyorsa: üst basamaklar önce gelir
+ *    (6331 md. 5: toplu korunma kişisel korunmadan önce; ISO 45001 8.1.2). Gerçek denetimde ilk sorulan budur.
+ *  - İdari önlemle şiddet (Ş) düşürülüyorsa: talimat, eğitim ve işaret kazanın olma ihtimalini ve maruziyeti azaltır,
+ *    olursa ne kadar ağır olacağını değiştirmez. Şiddeti mühendislik önlemi ya da KKD düşürür.
+ * @param {{ eski:number[], yeni:number[], tur:string|null }} o  tur: dayanak DÖF'ün ya da önlemin türü (eski kayıtta null)
+ * @returns {string[]}
+ */
+export function hiyerarsiUyarilari({ eski, yeni, tur }) {
+  const t = ONLEM_TURLERI.find((x) => x.kod === tur);
+  if (!t) return [];
+  const eskiR = puan(...eski), yeniR = puan(...yeni);
+  if (yeniR >= eskiR) return [];
+  const u = [];
+  if (eskiR >= 200 && t.sira >= 4) {
+    u.push(`${sinif(eskiR).ad} bir risk yalnız ${t.ad.toLocaleLowerCase('tr')} ile düşürülüyor. Önce ortadan kaldırma, ikame ve mühendislik önlemi gelir (6331 sayılı Kanun md. 5; ISO 45001 madde 8.1.2). Üst basamak uygulanamıyorsa nedenini gerekçeye yazın.`);
+  }
+  if (t.kod === 'idari' && yeni[2] < eski[2]) {
+    u.push('İdari önlem (talimat, eğitim, işaret) olasılığı ve maruziyeti azaltır, kazanın şiddetini değiştirmez. Şiddet düşüşünü bir mühendislik önlemi ya da KKD açıklamalı.');
+  }
+  return u;
 }
 
 /** Puan düşüşüne dayanak olacak önlem kaydının alanları (kanıt şartı). */
@@ -181,7 +213,8 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
     if (d.yenidenAcilma > 0 && d.yenidenAcilmaTarihi) {
       liste.push({
         tur: 'dof_geri', kanitTarih: d.yenidenAcilmaTarihi, dof: d.id,
-        mesaj: `${d.id} kapandıktan sonra konusu yeniden bildirildi ve DÖF yeniden açıldı. Puan düşüşü geri alınmalı mı?`,
+        mesaj: `${d.id} kapandıktan sonra konusu yeniden bildirildi ve DÖF yeniden açıldı. Puan düşüşü geri alınmalı mı?`
+          + (['idari', 'kkd'].includes(d.onlemTuru) ? ` Önlem ${d.onlemTuru === 'idari' ? 'idari (talimat, temizlik, işaret)' : 'KKD'} idi ve tutmadı: hiyerarşide bir üst basamak (mühendislik önlemi, ikame) düşünülmeli.` : ''),
         kanitlar: [],
       });
     }

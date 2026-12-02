@@ -41,13 +41,32 @@ export const SIDDET = [
   [1, 'Ucuz atlatma'], [3, 'Önemsiz, ilk yardım'], [7, 'Önemli, iş günü kaybı'],
   [15, 'Ciddi, uzuv kaybı veya kalıcı hasar'], [40, 'Çok ciddi, öldürücü kaza'], [100, 'Felaket, birden çok ölüm'],
 ];
-/** Puan sınıfları (alt sınır dahil). Sıra: yüksekten düşüğe. */
+/**
+ * Puan sınıfları. Sıra: yüksekten düşüğe. alt sınır dahildir; "ustu: true" olan sınıfta sınır dahil değildir (R > alt).
+ * Kaynak (kıyas, Aralık 2026; docs/KIYAS.md): "R > 400 çok büyük / tolerans gösterilemez, 200 ≤ R ≤ 400 esaslı,
+ * 70 ≤ R < 200 önemli, 20 ≤ R < 70 olası, R < 20 önemsiz" (Uluslararası Ar-Ge Dergisi 9/1, 2017, Tablo 4; Ankara Üni.
+ * açık ders notu da "400 < R"). R = 400 tam değeri gerçekte çıkar (O 10 × F 1 × Ş 40, ya da O 1 × F 10 × Ş 40): önceden
+ * "tolerans gösterilemez → iş durdurulur" sayılıyordu, kaynaklarda "esaslı → kısa sürede önlem"dir.
+ */
 export const SINIFLAR = [
-  { kod: 'tolerans_yok', ad: 'Tolerans gösterilemez', alt: 400, eylem: 'İş durdurulur, hemen önlem' },
+  { kod: 'tolerans_yok', ad: 'Tolerans gösterilemez', alt: 400, ustu: true, eylem: 'İş durdurulur, hemen önlem' },
   { kod: 'esasli', ad: 'Esaslı', alt: 200, eylem: 'Kısa sürede önlem' },
   { kod: 'onemli', ad: 'Önemli', alt: 70, eylem: 'Plan dahilinde önlem' },
   { kod: 'olasi', ad: 'Olası', alt: 20, eylem: 'Gözetim altında' },
   { kod: 'onemsiz', ad: 'Önemsiz', alt: 0, eylem: 'Önlem şart değil' },
+];
+
+/**
+ * Önlem türü: kontrol hiyerarşisi (yukarıdan aşağı etkili). 6331 sayılı Kanun md. 5(1) "risklerden korunma ilkeleri"
+ * (riskten kaçınma, kaynağında mücadele, tehlikeliyi tehlikesizle değiştirme, toplu korunmaya kişisel korunmadan önce
+ * öncelik) ve ISO 45001:2018 madde 8.1.2 aynı sırayı ister. Her DÖF ve önlem kaydı bir tür taşır (kıyas, Aralık 2026).
+ */
+export const ONLEM_TURLERI = [
+  { kod: 'eleme', ad: 'Ortadan kaldırma', ornek: 'İşi ya da tehlikeli ekipmanı kaldırmak, yüksekte çalışmayı yere indirmek', sira: 1 },
+  { kod: 'ikame', ad: 'İkame', ornek: 'Daha az tehlikeli malzeme, ekipman ya da yöntem', sira: 2 },
+  { kod: 'muhendislik', ad: 'Mühendislik önlemi', ornek: 'Koruyucu, bariyer, emniyet anahtarı, onarım ve değişim', sira: 3 },
+  { kod: 'idari', ad: 'İdari önlem', ornek: 'Talimat, eğitim, işaret ve levha, zemin taraması, temizlik planı', sira: 4 },
+  { kod: 'kkd', ad: 'Kişisel koruyucu donanım', ornek: 'Baret, eldiven, emniyet ayakkabısı, kemer', sira: 5 },
 ];
 
 /**

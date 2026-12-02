@@ -1,6 +1,6 @@
 {
   "name": "kalkan",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Kalkan: yaşayan İSG risk değerlendirmesi. Ramak kala, saha turu, Fine-Kinney risk kaydı, DÖF ve doğrulama, periyodik kontroller (web + MCP).",

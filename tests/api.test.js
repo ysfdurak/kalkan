@@ -92,19 +92,23 @@ test('puan düşüşü (GH-016): metinle reddedilir; kanıtlı önlem kaydı, fo
   assert.match(metin.veri.hata, /Yalnız metinle/);
   const amir = (await s.istek('/api/katalog')).veri?.amirler?.[0]?.kod ?? (await s.istek('/api/oturum')).veri.katalog?.amirler?.[0]?.kod;
   const bugun = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-  const fotosuz = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: amir, uygulama: bugun, fotolar: [] } } });
+  const fotosuz = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', tur: 'muhendislik', sorumlu: amir, uygulama: bugun, fotolar: [] } } });
   assert.equal(fotosuz.durum, 400);
   assert.match(fotosuz.veri.hata, /fotoğraf/);
-  const sahte = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: amir, uygulama: bugun, fotolar: ['yok-boyle-sahne'] } } });
+  const sahte = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', tur: 'muhendislik', sorumlu: amir, uygulama: bugun, fotolar: ['yok-boyle-sahne'] } } });
   assert.equal(sahte.durum, 400, 'tanınmayan fotoğraf sayılmaz');
   assert.equal((await s.istek('/api/riskler/R-01')).veri.o, r.o, 'reddedilen denemeler puanı değiştirmez');
-  const ok = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: amir, uygulama: bugun, fotolar: ['rampa-yaya'] } } });
+  const ok = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', tur: 'muhendislik', sorumlu: amir, uygulama: bugun, fotolar: ['rampa-yaya'] } } });
   assert.equal(ok.durum, 200, JSON.stringify(ok.veri));
   assert.match(ok.veri.onlem, /^ON-\d{4}$/);
   const sonra = (await s.istek('/api/riskler/R-01')).veri;
   assert.equal(sonra.o, dusuk);
   const kayit = sonra.gecmis.find((g) => g.yeniOnlem && g.yeniOnlem.includes(ok.veri.onlem));
   assert.ok(kayit, 'puan geçmişinde önlem kimliği');
+  assert.deepEqual(ok.veri.uyarilar, [], 'mühendislik önlemiyle olasılık düşüşü uyarı vermez');
+  const tursuz = await s.istek('/api/riskler/R-01/puan', { govde: { ...temel, o: r.o, onlem: { aciklama: 'Rampa 3 yaya bariyeri takıldı', sorumlu: amir, uygulama: bugun, fotolar: ['rampa-yaya'] } } });
+  assert.equal(tursuz.durum, 400, 'önlem türü seçilmeden önlem kaydı yazılmaz');
+  assert.match(tursuz.veri.hata, /Önlem türü/);
 });
 
 test('demo: IP başına alan sınırı', async (t) => {
@@ -135,9 +139,10 @@ test('kurum: bildirim kodu, giriş, roller, fotoğrafın üst verisi silinir', a
   assert.equal(r.durum, 201);
   assert.equal(r.veri.id, 'R-01');
   assert.equal((await s.istek(`/api/bildirimler/${b.veri.id}/isle`, { govde: { islem: 'bagla', risk: 'R-01', not: 'Riske bağlandı.' } })).durum, 200);
-  const d = await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', sorumlu: 'ayse@firma.test', termin: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } });
+  const d = await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', onlemTuru: 'muhendislik', sorumlu: 'ayse@firma.test', termin: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } });
   assert.equal(d.durum, 201);
-  assert.equal((await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Sorumlu amir değil.', sorumlu: 'elif@firma.test', termin: '2099-01-01' } })).durum, 400);
+  assert.equal((await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Sorumlu amir değil.', onlemTuru: 'idari', sorumlu: 'elif@firma.test', termin: '2099-01-01' } })).durum, 400);
+  assert.equal((await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Türü seçilmemiş faaliyet.', sorumlu: 'ayse@firma.test', termin: '2099-01-01' } })).durum, 400, 'önlem türü zorunlu');
 
   // JPEG: SOI + APP1 (Exif, konum taşır) + APP0 + SOS + veri + EOI. Diske yazılan dosyada Exif olmamalı.
   const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, 0x00, 0x12]), Buffer.from('Exif\0\0GPS-KONUM!')]);

@@ -35,6 +35,24 @@ with sync_playwright() as p:
                 assert sayfa.evaluate("[...document.querySelectorAll('main li')].some(li => li.innerText.includes('Doğrulama bekliyor') && li.querySelector('.foto-sira img'))"), f"{ad}: onay bekleyen DÖF'te kanıt fotoğrafı yok"
             sayfa.screenshot(path=str(cikti / f"{rol}-{ad}.png"), full_page=False)
         sayfa.evaluate("() => fetch('api/rol', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({rol: 'uzman'})})")
+        # Kıyas (Aralık 2026): DÖF açarken önlem türü (kontrol hiyerarşisi) zorunlu, listede rozet olarak görünür
+        if ad == "masaustu":
+            sayfa.goto(adres + "#/risk/R-01")
+            sayfa.reload()
+            sayfa.wait_for_selector("text=Düzeltici / önleyici faaliyet aç")
+            sayfa.click("text=Düzeltici / önleyici faaliyet aç")
+            form = sayfa.locator("details.kart[open]")
+            form.locator("textarea").fill("Rampa 3 dönüşüne kör nokta aynası takılacak.")
+            assert form.locator("select[required]").count() == 1   # türsüz gönderim API'de 400 (tests/api.test.js)
+            form.locator("select").first.select_option("muhendislik")
+            form.get_by_role("button", name="Faaliyet aç").click()
+            sayfa.wait_for_url("**#/dof/D-*")
+            sayfa.goto(adres + "#/dof")
+            sayfa.reload()
+            sayfa.wait_for_selector("main li")
+            assert sayfa.locator("main li .rozet:has-text('Mühendislik önlemi')").count() >= 1
+            assert sayfa.locator("main li .rozet:has-text('İdari önlem')").count() >= 1, "sentetik veride idari DÖF'ler rozetli"
+            sayfa.screenshot(path=str(cikti / "dof-onlem-turu.png"), full_page=False)
         sayfa.goto(adres + "#/harita")
         sayfa.reload()
         sayfa.wait_for_selector("svg.plan rect.bolge")
