@@ -5,12 +5,12 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.2.0 |
-| **Son doğrulama** | 2026-12-02 · kıyas: Fine-Kinney 216 birleşim yayımlanmış tabloyla (R = 400 düzeltildi); kontrol hiyerarşisi; axe 0 ihlal; 34 test + duman testi (docs/KIYAS.md) |
+| **Sürüm** | 0.3.0 (canlıda 0.2.0; pilot bitince yayınlanır) |
+| **Son doğrulama** | 2026-12-02 · kurum paketi: OIDC (sahte sağlayıcı + tarayıcıda uçtan uca), Excel'e aktarma, web kancası, yedek ve 0.2.0 → 0.3.0 geçiş testi; yük testi 500 kullanıcı p95 6 ms, 171/384 MB, hata 0 (100 eşzamanlı alanda bulunan 500 hatası düzeltildi); bağlantısız bildirim; 44 test + duman testi |
 | **Test** | `npm test` (kurallar, önlem zorunluluğu, depolama) |
 | **Demo** | https://kalkan.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil); elle `docker compose up -d` |
 | **Bilinen sınır** | Eşikler ve kontrol periyotları varsayılandır; İSG uzmanıyla teyit edilmeli. |
-| **Sonraki adım** | Pilot bitiş ölçütleri (docs/PROJE_REHBERI.md §9): 14 gün kararlılık, İSG uzmanı onayı, Android'de bildirim (kullanıcı). |
+| **Sonraki adım** | 0.3.0'ı pilot bitince (16 Aralık kararlılık kontrolünden sonra) yayına al; kurum girişi için BT'den OIDC kaydı (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket). Pilot ölçütleri (docs/PROJE_REHBERI.md §9) sürüyor. |
 
 Commit bilgisi bilerek bu tabloda yok: belge kendi commit'ini yazamaz; doğrulanan commit, CI çalıştırmasının özetinde görünür.

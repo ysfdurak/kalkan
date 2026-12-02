@@ -70,3 +70,77 @@ Parola en az 12 karakterdir, ekrana yazılmaz; veritabanına yalnız scrypt öze
 **Yedek:** `kalkan.db` ve `foto/` klasörü. ysfdurak.com ortak yedek betiğinde birim adı `kalkan_kalkan-data`.
 
 **KVKK:** Fotoğrafta yüz ve plaka olabilir; bildirim anonim olabilir ama amir ve uzman adları kayıtlıdır. Aydınlatma metni ve saklama süresi kurumun KVKK sorumlusuyla belirlenmelidir.
+
+## Kuruma hazır paket (Aralık 2026)
+
+Ortak parçalar `ysfdurak.com/sablonlar/kurum-paketi`'den kopyalandı; nasıl çalıştıkları ve neden böyle yapıldıkları oradaki
+README'de (öğretici). Burada yalnız Kalkan'a özgü olanlar.
+
+### Kurum hesabıyla giriş (OIDC)
+
+Kişi kurum hesabıyla ilk girişte açılır ve rolü her girişte gruptan güncellenir (BT gruptan çıkarınca yetki de gider).
+`OIDC_ROLLER` boşsa yalnız `tools/kullanici.js` ile eklenmiş kişi girer, rolü Kalkan'daki kayıttır. Çalışan rolü girişe
+eşlenemez: çalışanlar QR ile girişsiz bildirir. E-posta + parola girişi de açık kalır (BT kesintisinde yedek yol).
+
+```bash
+# .env (Entra ID örneği; dönüş adresi kimlik sağlayıcıya yazılır: <APP_URL>api/giris/oidc/donus)
+OIDC_ISSUER=https://login.microsoftonline.com/<kiraci-kimligi>/v2.0
+OIDC_ISTEMCI=<uygulama (istemci) kimliği>
+OIDC_SIRRI=<istemci sırrı>
+OIDC_ROLLER=ISG-Uzmanlari=uzman,Depo-Mudurleri=mudur,Vardiya-Amirleri=amir    # en yetkili önce; Entra grup nesne kimliğini gönderir
+```
+
+Ayar hatası (http issuer, kısa sır, olmayan rol) sunucuyu başlatmaz ve nedenini yazar. Girişler denetim kaydına `yontem: oidc` ile düşer.
+
+### Excel'e aktarma
+
+Risk kaydı (**Risk kaydı → Excel'e aktar**, `/api/disa/riskler.csv`) ve DÖF listesi (`/api/disa/dof.csv`). Okuma yetkisi olan rol (amir, uzman, müdür) indirir; çalışan 403 alır. Dosya Türkçe Excel'de çift tıkla doğru açılır (UTF-8 BOM, noktalı virgül, ondalık virgül); `=`, `+`, `-`, `@` ile başlayan metin formül olarak çalışmaz.
+
+### Web kancası
+
+`.env`: `KANCA_URL=https://…` ve `KANCA_SIRRI=$(openssl rand -hex 32)`. Olaylar: `bildirim_alindi` (`id, takip, tur, kategori, bolge`; bildiren adı **gönderilmez**) ve `dof_acildi` (`id, risk, onlemTuru, sorumlu, termin`). Biçim, imza doğrulama örneği ve teslim kuralları: kurum paketi README → "Web kancası".
+
+### Yedek ve geri yükleme
+
+```bash
+docker exec kalkan node tools/yedek.mjs al /data/yedek          # çalışırken alınır; en yeni 14 yedek kalır
+docker exec kalkan node tools/yedek.mjs dogrula /data/yedek/<dosya>
+cd deploy && docker compose -f docker-compose.ortak.yml stop kalkan
+docker compose -f docker-compose.ortak.yml run --rm kalkan node tools/yedek.mjs geri-yukle /data/yedek/<dosya>
+docker compose -f docker-compose.ortak.yml start kalkan
+```
+
+Geri yükleme mevcut veriyi silmez, `/data/kalkan.db.eski-<zaman>` olarak saklar. Her gece için sunucunun cron'una:
+`15 3 * * * docker exec kalkan node tools/yedek.mjs al /data/yedek`. Yedek klasörünü sunucu dışına da kopyalayın.
+
+### Sürüm yükseltme
+
+`tests/surum-gecisi.test.js` canlıdaki sürümün kendi koduyla ürettiği veritabanını (`tests/veri/surum-0.2.0.db`) her commit'te
+açar; göçlerin satır kaybettirmediğini ve yedek → geri yükleme döngüsünü denetler. Yükseltmeden önce yine de yedek alın.
+
+### İzleme
+
+`/healthz` → `{"ok":true,"surum":"0.3.0","calismaSn":…}`. Uptime Kuma'da "HTTP(s) - Anahtar kelime" izleyicisi, anahtar `"ok":true`.
+
+### Kapasite (yük testi, Aralık 2026)
+
+| Sanal kullanıcı | İstek | p50 | p95 | p99 | Hata | En çok bellek / konteyner sınırı |
+|---|---|---|---|---|---|---|
+| 500 | 86.562 | 1 ms | 6 ms | 16 ms | 0 | 171 / 384 MB |
+| 500 × 2 tur, 2× hız (stres) | 173.124 | 2 ms | 20 ms | 42 ms | 0 | 180 / 384 MB |
+
+Gerçek tarayıcı katmanı (15 kullanıcı, rol senaryosu: `tests/yuk/senaryo.py`) ve onun kaydının 60 saniyeye yayılarak 500 kullanıcıyla
+oynatılması. Kurum modunda tek veritabanı olduğu için bellek bundan düşüktür (deneme alanı açılmaz).
+
+Yük testi 100 eşzamanlı ziyaretçide %4 HTTP 500 (`database is not open`) buldu: deneme alanı sınırı (40) aşılınca en eski alan kapatılıyor, o alanı kullanan istek kapanmış veritabanına yazıyordu. Sayaçla düzeltildi (`server/alanlar.js`, `tests/alanlar.test.js`); açık alan sınırı 100.
+
+**Yük testi** (canlıda değil, yerelde aynı bellek sınırıyla; ayrıntı ve tuzaklar: [kurum paketi README](https://github.com/ysfdurak/ysfdurak.com/tree/main/sablonlar/kurum-paketi#6-y%C3%BCk-testi-iki-katman)):
+
+```bash
+export ANAHTAR=$(openssl rand -hex 32)
+YUK_TESTI_ANAHTARI=$ANAHTAR DEMO_MAX=1000 PORT=8095 APP_URL=http://127.0.0.1:8095/ node --max-old-space-size=192 server/index.js &
+python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --adres http://127.0.0.1:8095/ --senaryo tests/yuk/senaryo.py \
+  --kullanici 15 --sure 120 --anahtar $ANAHTAR --har 'tmp/yuk-{rol}.har'
+node ../ysfdurak.com/sablonlar/kurum-paketi/yuk/oynat.mjs --har tmp/yuk-calisan.har:8,tmp/yuk-amir.har:3,tmp/yuk-uzman.har:1,tmp/yuk-mudur.har:1 --adres http://127.0.0.1:8095/ \
+  --kullanici 500 --yayilma 60 --anahtar $ANAHTAR --yeni-kimlik istemciId --pid $(pgrep -f "server/index.js" | head -1)
+```
