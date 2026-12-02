@@ -11,19 +11,24 @@ import { alaniDoldur, gunBasi, URETICI_SURUMU } from '../src/cekirdek/uretici.js
 import { KuralHatasi } from '../src/cekirdek/kurallar.js';
 
 const KIMLIK = /^[A-Za-z0-9_-]{22}$/;
-const ACIK_EN_COK = 40; // bellekte açık tutulan alan sayısı (fazlası kapatılır, dosya kalır)
+export const ACIK_EN_COK = 100; // bellekte açık tutulan alan sayısı (fazlası kapatılır, dosya kalır). Yük testi: 40 → p95 73 ms, 100 → 18 ms; bellek 171 → 215 MB (384 MB sınır)
+// Kullanımdaki alan kapatılmaz (yük testi, Aralık 2026): alanı almış bir istek gövdesini okurken (await) alan kapanırsa
+// "database is not open" ile 500 alıyordu. İlk düzeltme kapatmayı 5 sn ertelemekti; 500 eşzamanlı alanda her istek bir
+// alan açıp birini kapattığı için bekleyen bağlantılar binlere çıktı, bellek 384 MB konteyner sınırını aştı. Doğrusu sayaç:
+// ac(id, sahip) alanı sahibin (HTTP yanıtı) 'close' olayına kadar kullanımda sayar; fazlası yalnız boştakilerden kapanır.
+// Bellekte açık alan sayısı böylece en çok ACIK_EN_COK + o an süren istek sayısıdır.
 
 export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
   const demoDir = join(config.dataDir, 'demo');
   mkdirSync(demoDir, { recursive: true });
-  const acik = new Map(); // kimlik → { store, son }
+  const acik = new Map(); // kimlik → { store, son, kullanan }
   const ipSayac = new Map(); // ip özeti → [zamanlar]
 
   const dosya = (id) => join(demoDir, `${id}.db`);
   function kapatFazla() {
     if (acik.size <= ACIK_EN_COK) return;
-    const eski = [...acik.entries()].sort((a, b) => a[1].son - b[1].son).slice(0, acik.size - ACIK_EN_COK);
-    for (const [id, a] of eski) { a.store.close(); acik.delete(id); }
+    const bos = [...acik.entries()].filter(([, a]) => !a.kullanan).sort((a, b) => a[1].son - b[1].son).slice(0, acik.size - ACIK_EN_COK);
+    for (const [id, a] of bos) { a.store.close(); acik.delete(id); }
   }
   const sayi = () => readdirSync(demoDir).filter((f) => f.endsWith('.db')).length;
 
@@ -37,22 +42,27 @@ export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
       const id = randomBytes(16).toString('base64url').slice(0, 22);
       const store = openStore(dosya(id));
       alaniDoldur(store, an);
-      acik.set(id, { store, son: an });
+      acik.set(id, { store, son: an, kullanan: 0 });
       ipSayac.set(ipAnahtari, [...liste, an]);
       kapatFazla();
       return id;
     },
-    /** Var olan demo alanını açar; yoksa ya da kimlik bozuksa null. */
-    ac(id) {
+    /** Var olan demo alanını açar; yoksa ya da kimlik bozuksa null. sahip (HTTP yanıtı) verilirse alan, sahip
+     *  'close' olayını yayana kadar kullanımda sayılır ve kapatılmaz. */
+    ac(id, sahip) {
       if (typeof id !== 'string' || !KIMLIK.test(id)) return null;
       const an = simdi();
       let a = acik.get(id);
       if (!a) {
         if (!existsSync(dosya(id))) return null;
-        a = { store: openStore(dosya(id)), son: 0 };
+        a = { store: openStore(dosya(id)), son: 0, kullanan: 0 };
         acik.set(id, a);
-        kapatFazla();
       }
+      if (sahip) {
+        a.kullanan++;
+        sahip.once('close', () => { a.kullanan--; kapatFazla(); });
+      }
+      kapatFazla();
       if (an - a.son > 60_000) { try { utimesSync(dosya(id), new Date(an), new Date(an)); } catch { /* dosya silinmiş olabilir */ } }
       a.son = an;
       return a.store;
@@ -69,6 +79,7 @@ export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
           if (an - statSync(join(demoDir, `${id}.db`)).mtimeMs < sinir) continue;
         } catch { /* ana dosya yoksa yan dosyalar da gider */ }
         const a = acik.get(id);
+        if (a?.kullanan) continue; // süren isteği olan alan bir sonraki temizlikte silinir
         if (a) { a.store.close(); acik.delete(id); }
         rmSync(tam, { force: true });
         if (f.endsWith('.db')) silinen++;
@@ -87,9 +98,11 @@ export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
       for (const ek of ['', '-wal', '-shm']) rmSync(yol + ek, { force: true });
       const store = openStore(yol);
       alaniDoldur(store, simdi());
-      acik.set('vitrin', { store, son: Number.MAX_SAFE_INTEGER });
+      acik.set('vitrin', { store, son: Number.MAX_SAFE_INTEGER, kullanan: 0 });
       return store;
     },
+    /** Bellekte açık alan sayısı (test ve izleme için). */
+    acikSayisi: () => acik.size,
     kapat() { for (const a of acik.values()) a.store.close(); acik.clear(); },
   };
 }

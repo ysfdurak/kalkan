@@ -142,9 +142,20 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
     },
 
     // --- Bildirim --------------------------------------------------------------------
-    /** Ramak kala (herkes, giriş gerekmez) ya da saha turu bulgusu (amir, uzman). */
+    /**
+     * Ramak kala (herkes, giriş gerekmez) ya da saha turu bulgusu (amir, uzman).
+     * Bağlantısız bildirim: telefon bağlantı yokken saklar, sonra gönderir. istemciId aynı bildirimi bir kez yazdırır;
+     * tarihMs bildirimin telefonda yazıldığı an (en çok 24 saat geriye; daha eskisi gönderildiği ana yazılır).
+     */
     bildirimEkle(oturum, g) {
-      const an = simdi();
+      const simdiki = simdi();
+      const istemciId = g.istemciId == null ? null : String(g.istemciId);
+      if (istemciId != null && !/^[A-Za-z0-9-]{8,64}$/.test(istemciId)) throw new KuralHatasi('İstemci kimliği geçersiz.');
+      if (istemciId) {
+        const onceki = store.get('SELECT id, takip, tur FROM bildirim WHERE istemci_id = ?', istemciId);
+        if (onceki) return { ...onceki, tekrar: true };
+      }
+      const an = istemciId && sayiMi(g.tarihMs) && g.tarihMs <= simdiki && g.tarihMs >= simdiki - 24 * 3_600_000 ? Math.round(g.tarihMs) : simdiki;
       const tur = g.tur === 'bulgu' ? 'bulgu' : 'ramak_kala';
       if (tur === 'bulgu') yetki(oturum, 'bulgu');
       const etiket = tur === 'bulgu'
@@ -162,15 +173,23 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       const aciklama = metin(g.aciklama, 'Açıklama', { min: 10, max: 600 });
       // Ramak kala anonim olabilir: çalışan adını yazmayı seçmedikçe kimlik tutulmaz.
       const bildiren = oturum?.kisi && (tur === 'bulgu' || g.adimiYaz === true) ? oturum.kisi : null;
-      return store.islem(() => {
+      const yaz = () => store.islem(() => {
         const id = store.sonrakiId('bildirim', 'B-', 4);
         const takip = yeniTakip();
-        store.run(`INSERT INTO bildirim (id, takip, tur, etiket, kategori, bolge, x, y, aciklama, bildiren, tarih, durum)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yeni')`, id, takip, tur, etiket, g.kategori, bolge.kod, x, y, aciklama, bildiren, an);
+        store.run(`INSERT INTO bildirim (id, takip, tur, etiket, kategori, bolge, x, y, aciklama, bildiren, tarih, durum, istemci_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yeni', ?)`, id, takip, tur, etiket, g.kategori, bolge.kod, x, y, aciklama, bildiren, an, istemciId);
         const foto = fotoEkle(g.fotolar, 'bildirim', id, 'kanit', bildiren, an);
-        store.denetim(oturum?.kisi || 'anonim', 'bildirim_eklendi', id, { tur, etiket, foto: foto.length }, an);
-        return { id, takip, tur };
+        store.denetim(oturum?.kisi || 'anonim', 'bildirim_eklendi', id, { tur, etiket, foto: foto.length, gecikmeli: an !== simdiki || undefined }, simdiki);
+        return { id, takip, tur, tekrar: false };
       });
+      try {
+        return yaz();
+      } catch (err) {
+        // Aynı bildirim iki sekmeden aynı anda geldi: ikincisi ilkinin kaydını döner.
+        const onceki = istemciId && /UNIQUE/.test(err.message) ? store.get('SELECT id, takip, tur FROM bildirim WHERE istemci_id = ?', istemciId) : null;
+        if (!onceki) throw err;
+        return { ...onceki, tekrar: true };
+      }
     },
 
     /** Takip kodu ile sorgu: bildiren kişi ad vermeden ne olduğunu görür. Başka kişi adı dönmez. */

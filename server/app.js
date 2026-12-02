@@ -134,10 +134,10 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
   const SAHTE_OZET = parolaOzeti(randomBytes(12).toString('hex')); // olmayan kullanıcıda da bir scrypt harcanır
 
   /** İsteğin bağlamı: hangi alan (store) ve kim (oturum). */
-  function baglam(req) {
+  function baglam(req, res) {
     const c = cerezler(req);
     if (config.demo) {
-      const store = alanlar.ac(c.kalkan_alan);
+      const store = alanlar.ac(c.kalkan_alan, res); // yanıt bitene kadar alan kapanmaz
       if (!store) return { store: null, oturum: null };
       const rol = ROLLER[c.kalkan_rol] ? c.kalkan_rol : 'uzman';
       const kisi = KISILER.find((k) => k.kod === DEMO_KISI[rol]);
@@ -160,7 +160,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
       if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { hata: 'İstek kaynağı reddedildi.' });
     }
     const kim = ziyaretci(req);
-    const { store, oturum } = baglam(req);
+    const { store, oturum } = baglam(req, res);
     const q = Object.fromEntries(sorgu);
 
     // --- Alan ve oturum gerektirmeyenler ---------------------------------------

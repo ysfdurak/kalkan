@@ -111,6 +111,24 @@ test('puan düşüşü (GH-016): metinle reddedilir; kanıtlı önlem kaydı, fo
   assert.match(tursuz.veri.hata, /Önlem türü/);
 });
 
+test('bağlantısız bildirim: aynı istemciId bir kez yazılır; tarih telefonda yazıldığı an, 24 saatten eskisi şimdiye', async (t) => {
+  const s = await sunucu({});
+  t.after(s.kapat);
+  assert.equal((await s.istek('/api/demo', { govde: {} })).durum, 201);
+  const once = Date.now() - 3 * 3_600_000;
+  const govde = { tur: 'ramak_kala', kategori: 'kayma', bolge: 'TP', aciklama: 'Raf arasında yağ lekesi, bağlantı yoktu.', fotolar: ['zemin-atik'], istemciId: 'b1c2d3e4-0001', tarihMs: once };
+  const ilk = await s.istek('/api/bildirim', { govde });
+  assert.equal(ilk.durum, 201);
+  assert.equal(ilk.veri.tekrar, false);
+  const ikinci = await s.istek('/api/bildirim', { govde });
+  assert.equal(ikinci.veri.tekrar, true);
+  assert.equal(ikinci.veri.takip, ilk.veri.takip);
+  assert.equal((await s.istek(`/api/takip/${ilk.veri.takip}`)).veri.tarih, once);
+  const eski = await s.istek('/api/bildirim', { govde: { ...govde, istemciId: 'b1c2d3e4-0002', tarihMs: Date.now() - 30 * 3_600_000 } });
+  assert.ok((await s.istek(`/api/takip/${eski.veri.takip}`)).veri.tarih > Date.now() - 60_000, '24 saatten eski saat kabul edilmez');
+  assert.equal((await s.istek('/api/bildirim', { govde: { ...govde, istemciId: 'x' } })).durum, 400);
+});
+
 test('demo: IP başına alan sınırı', async (t) => {
   const s = await sunucu({ DEMO_PER_IP_HOUR: '2' });
   t.after(s.kapat);

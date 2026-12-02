@@ -88,6 +88,62 @@ async function api(yol, govde, secenek = {}) {
   return veri;
 }
 
+/**
+ * Bağlantısız bildirim kuyruğu (IndexedDB). Raf arasında ya da şarj odasında bağlantı yoksa ramak kala ve saha turu
+ * bulgusu telefonda saklanır; fotoğraf dosyası da (Blob olarak) birlikte. Bağlantı gelince, sayfa açılınca ve dakikada bir
+ * gönderilir. Her bildirimin istemciId'si vardır: sunucu aynı bildirimi iki kez yazmaz. Kural hatası alan kayıt düşer.
+ */
+const istemciKimligi = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+const agHatasi = (e) => e instanceof TypeError;
+function kuyrukIslem(mod, fn) {
+  return new Promise((ok, red) => {
+    const ac = indexedDB.open('kalkan-kuyruk', 1);
+    ac.onupgradeneeded = () => ac.result.createObjectStore('bildirim', { keyPath: 'istemciId' });
+    ac.onerror = () => red(ac.error);
+    ac.onsuccess = () => {
+      const t = ac.result.transaction('bildirim', mod);
+      const r = fn(t.objectStore('bildirim'));
+      t.oncomplete = () => { ac.result.close(); ok(r?.result); };
+      t.onerror = () => red(t.error);
+    };
+  });
+}
+const kuyruk = {
+  ekle: (k) => kuyrukIslem('readwrite', (s) => s.put(k)),
+  liste: () => kuyrukIslem('readonly', (s) => s.getAll()).catch(() => []),
+  sil: (id) => kuyrukIslem('readwrite', (s) => s.delete(id)),
+};
+/** Takip kodları telefonda saklanır (son 10): ad vermeden bildiren kişi kodunu kaybetmesin. */
+const takiplerim = {
+  oku: () => { try { return JSON.parse(localStorage.getItem('kalkan_takiplerim') || '[]'); } catch { return []; } },
+  ekle(kod) { try { localStorage.setItem('kalkan_takiplerim', JSON.stringify([{ kod, tarih: Date.now() }, ...this.oku().filter((x) => x.kod !== kod)].slice(0, 10))); } catch { /* özel pencere */ } },
+};
+async function bekleyenSerit() {
+  const n = (await kuyruk.liste()).length, s = $('bekleyen-serit');
+  s.classList.toggle('gizli', !n);
+  s.textContent = n ? `${n} bildirim telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.` : '';
+}
+async function kuyruguGonder() {
+  if (kuyruguGonder.calisiyor || !window.indexedDB) return;
+  kuyruguGonder.calisiyor = true;
+  try {
+    for (const k of await kuyruk.liste()) {
+      try {
+        const fotolar = [...(k.sahneler || [])];
+        for (const f of k.dosyalar || []) fotolar.push((await api(`fotograf${k.govde.kod ? `?kod=${encodeURIComponent(k.govde.kod)}` : ''}`, f)).id);
+        const r = await api('bildirim', { ...k.govde, fotolar });
+        await kuyruk.sil(k.istemciId);
+        takiplerim.ekle(r.takip);
+        toast(`Bekleyen bildirim gönderildi. Takip kodu: ${r.takip}`);
+      } catch (e) {
+        if (agHatasi(e) || e.durum >= 500 || e.durum === 429) break;   // ağ yok ya da sunucu meşgul: sonra
+        await kuyruk.sil(k.istemciId);
+        toast(`Bekleyen bir bildirim gönderilemedi: ${e.message}`);
+      }
+    }
+  } finally { kuyruguGonder.calisiyor = false; bekleyenSerit(); }
+}
+
 let toastZaman;
 let hiyerarsiUyarisi = null;   // puan değişikliğinden dönen kontrol hiyerarşisi uyarısı; risk sayfası yenilenince gösterilir
 function toast(m) {
@@ -158,6 +214,7 @@ function fotoSecici({ etiket = 'Fotoğraf (isteğe bağlı)', enCok = 3, kod = n
     return {
       dugum: el('div', {}, el('label', {}, etiket), el('p', { class: 'ipucu' }, 'Demoda gerçek fotoğraf yüklenmez: iş yeri fotoğrafında yüz, plaka ya da ticari bilgi olabilir. Sahneye en yakın görseli seç.'), izgara),
       al: async () => [...secili],
+      dosyalar: () => [],
     };
   }
   const girdi = el('input', { type: 'file', accept: 'image/jpeg,image/png', capture: 'environment', multiple: true });
@@ -172,6 +229,7 @@ function fotoSecici({ etiket = 'Fotoğraf (isteğe bağlı)', enCok = 3, kod = n
       }
       return idler;
     },
+    dosyalar: () => [...girdi.files].slice(0, enCok),
   };
 }
 
@@ -317,7 +375,23 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
   const adim = el('input', { type: 'checkbox' });
   const dugme = el('button', { class: 'dugme', type: 'submit' }, 'Gönder');
   const form = el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); islem(dugme, hata, async () => {
-    const r = await api('bildirim', { tur: s.tur, etiket: [...s.etiket], kategori: s.kategori, bolge: s.bolge, x: s.x, y: s.y, aciklama: aciklama.value, fotolar: await foto.al(), adimiYaz: adim.checked, kod: q.get('kod') || undefined });
+    const govde = { tur: s.tur, etiket: [...s.etiket], kategori: s.kategori, bolge: s.bolge, x: s.x, y: s.y, aciklama: aciklama.value, adimiYaz: adim.checked, kod: q.get('kod') || undefined, istemciId: istemciKimligi(), tarihMs: Date.now() };
+    let r;
+    try {
+      r = await api('bildirim', { ...govde, fotolar: await foto.al() });
+    } catch (err) {
+      if (!agHatasi(err) || !window.indexedDB) throw err;
+      if (String(govde.aciklama).trim().length < 10 || !govde.kategori || !govde.bolge) throw new Error('Bağlantı yok. Saklamadan önce ne olduğunu, nerede olduğunu ve en az bir cümle açıklamayı doldur.');
+      await kuyruk.ekle({ istemciId: govde.istemciId, govde, dosyalar: foto.dosyalar(), sahneler: D.demo ? await foto.al() : [], olusturma: Date.now() });
+      bekleyenSerit();
+      main.replaceChildren(bolum('Bağlantı yok: bildirimin telefonda saklandı', null,
+        el('p', {}, 'Bağlantı gelince kendiliğinden gönderilecek; saati yazdığın an olarak kaydedilir. Takip kodu gönderilince bu telefonda "Bildirimlerim"de görünür.'),
+        el('p', { class: 'ipucu' }, 'Tehlike sürüyorsa beklemeden amirine sözlü haber ver.'),
+        el('div', { class: 'dugmeler' }, el('button', { class: 'dugme ikincil', type: 'button', onclick: () => yonlendir() }, 'Yeni bildirim'))));
+      $('icerik').focus();
+      return;
+    }
+    takiplerim.ekle(r.takip);
     main.replaceChildren(bolum('Teşekkürler, bildirimin alındı.', null,
       el('p', {}, r.tur === 'ramak_kala' ? 'Bu kodu sakla; ad vermeden bildiriminin ne olduğunu görebilirsin:' : 'Bulgu uzmanın gelen kutusuna düştü. Kod:'),
       el('p', {}, el('span', { class: 'takip-kod' }, r.takip)),
@@ -346,8 +420,11 @@ SAYFALAR.takip = async (main, _p, q) => {
       r.not ? el('p', {}, el('b', {}, 'İSG uzmanının notu: '), r.not) : el('p', { class: 'soluk' }, 'Henüz incelenmedi. Uzman genelde birkaç gün içinde bakar.'),
       r.faaliyet ? el('p', {}, el('b', {}, 'Bu konuda yapılan iş: '), r.faaliyet.aciklama, ' ', el('span', { class: 'rozet ana' }, r.faaliyet.durum)) : null));
   });
+  const benim = takiplerim.oku();
   main.append(sayfaBasi('Bildirimim ne oldu?', 'Takip koduyla, adını vermeden bildiriminin durumunu gör.'),
-    el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); sorgula(); } }, el('label', {}, 'Takip kodu', kod), el('div', { class: 'dugmeler' }, dugme), hata), sonuc);
+    el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); sorgula(); } }, el('label', {}, 'Takip kodu', kod), el('div', { class: 'dugmeler' }, dugme), hata),
+    benim.length ? bolum('Bu telefondan gönderdiklerin', 'Kodlar yalnız bu telefonda saklanır.', el('ul', { class: 'liste' }, benim.map((b) => el('li', {}, el('a', { href: `#/takip?kod=${b.kod}` }, el('span', { class: 'takip-kod' }, b.kod)), ' ', el('span', { class: 'soluk kucuk' }, tarih(b.tarih)))))) : null,
+    sonuc);
   if (kod.value) sorgula();
 };
 
@@ -803,8 +880,12 @@ async function yonlendir() {
 }
 
 window.addEventListener('hashchange', yonlendir);
+window.addEventListener('online', kuyruguGonder);
+setInterval(() => { kuyruk.liste().then((l) => l.length && kuyruguGonder()); }, 60_000);
 (async () => {
   try { await oturumYenile(); } catch (e) { $('icerik').replaceChildren(el('p', { class: 'form-hata' }, `Sunucuya ulaşılamadı: ${e.message}`)); return; }
   if (!location.hash && D.oturum && (D.alan || !D.demo)) location.hash = '#/';
   yonlendir();
+  bekleyenSerit();
+  kuyruguGonder();
 })();
