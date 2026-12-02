@@ -172,7 +172,7 @@ Ders: Ekran metni bir işlem istiyorsa ("fotoğrafa bak"), o işlemin malzemesi 
 | 3 | Kurallar İSG uzmanınca onaylı | Fine-Kinney tablosu, kontrol periyotları, öneri eşikleri ve "puan düşüşü kanıt ister" kuralı | Kullanıcıda |
 | 4 | Telefonda bildirim | Android'de QR'dan açıp plana dokunarak bir ramak kala gönder | Kullanıcıda |
 
-## 8a. Kıyas: Fine-Kinney tablosu ve kontrol hiyerarşisi (2 Aralık 2026)
+## 9a. Kıyas: Fine-Kinney tablosu ve kontrol hiyerarşisi (2 Aralık 2026)
 
 Ayrıntı: [KIYAS.md](KIYAS.md).
 
@@ -194,7 +194,7 @@ Ayrıntı: [KIYAS.md](KIYAS.md).
 Yasak koyan bir yazılım uzmanı gerekçeyi yazmak yerine türü "mühendislik" seçmeye iter; uyarı ve denetim kaydı ise
 kararı uzmanda bırakıp izini saklar.
 
-## 9a. Bilinen sınırlar ve sonraki adımlar
+## 9b. Bilinen sınırlar ve sonraki adımlar
 
 - **V2:** Kaza kaydı, 5 Neden, ramak kala–kaza ilişkisi. Yasal bildirim süresinin kuralı hazır (30 Kasım 2026): `kazaBildirimSonGunu` ve `kazaBildirimDurumu` (`src/cekirdek/kurallar.js`, testi `tests/kurallar.test.js`). 6331 md. 14/2-b ve 5510 md. 13'e göre işveren kazayı **kazadan sonraki üç iş günü içinde** SGK'ya bildirir; geri sayım takvim günü değil iş günüdür, hafta sonu ve tatiller düşülür. **[doğrulanacak: sayımın kazanın ertesi günü başladığı ve cumartesinin iş günü sayılmadığı varsayıldı (`KAZA_BILDIRIM.cumartesiIsGunu`); İSG uzmanı ya da SGK'nın güncel uygulamasıyla teyit et.]**
 - **Kaza sonrası işe dönüş:** 2 Nisan 2026 eğitim yönetmeliği iş kazası sonrası işe dönüşte ilave eğitim istiyor. Kaza kaydı kapanınca Zimmet'in yetki kapısına "işe dönüş eğitimi gerekli" işareti gidecek (Zimmet'te kural hazır; iki uygulamayı bağlayan MCP çağrısı V2'de).
