@@ -8,7 +8,7 @@
   --ana: #1f4e5f;
   --ana-acik: #e3eef1;
   --vurgu: #b45309;
-  --iyi: #2f7a4f;
+  --iyi: #2a7049; /* denetim 2026-12-02: #2f7a4f açık zeminde 4,48 */
   --iyi-acik: #e2f1e8;
   --uyari: #8a5a00;
   --uyari-acik: #fdf1d6;
@@ -18,7 +18,7 @@
   --c-esasli: #c0392b;
   --c-onemli: #d9731f;
   --c-olasi: #c9a227;
-  --c-onemsiz: #3f8f5f;
+  --c-onemsiz: #2a7049; /* beyaz yazıyla 3,96 → 5,98 */
   --golge: 0 1px 2px rgba(20, 20, 20, 0.06);
   --r: 10px;
   color-scheme: light dark;
@@ -205,8 +205,8 @@ details > summary { cursor: pointer; color: var(--ana); font-weight: 600; }
   .ust-ic { gap: 6px 10px; }
   .rol-kutu { margin-left: auto; }
   .rol-kutu > span:first-child { display: none; }
-  .menu { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 12px 4px; }
-  .menu::-webkit-scrollbar { display: none; }
+  /* Denetim 2026-12-02: kayan menü telefonda bir kalemi görünmez bırakıyordu; satır kırar */
+  .menu { order: 3; flex: 1 0 100%; flex-wrap: wrap; margin: 0 -16px; padding: 0 12px 4px; }
   .menu a { white-space: nowrap; }
   .demo-serit { font-size: .8rem; padding: 5px 12px; }
 }

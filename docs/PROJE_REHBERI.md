@@ -151,7 +151,28 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 
 **Ders:** Bildirim sonrası boş ekran hatasını 19 test bulmadı; görevle (bir bildirim gönder) bulundu.
 
-## 9. Bilinen sınırlar ve sonraki adımlar
+**2 Aralık 2026 denetimi (pilot çıkışı öncesi).** "3 dakikalık deneme"nin beş görevi temiz tarayıcıyla, telefonda ve masaüstünde baştan sona yapıldı (bildirim → riske bağlama → puanı 270'ten 540'a gerekçeyle yükseltme → DÖF'ü geri çevirme → takip kodu → pano); beşi de yardımsız tamamlandı. Bulunanlar:
+
+| Bulgu | Düzeltme | Test |
+| --- | --- | --- |
+| Masam "Sonra fotoğrafına bak; sahada da gördüysen onayla" diyordu ama onay bekleyen DÖF'te hiç fotoğraf yoktu; uzman kanıtı görmeden karar veriyordu | Doğrulama bekleyen DÖF listede önce/sonra fotoğraflarıyla gelir ve satırda gösterilir | `tests/denetim.test.js` DEN-K1, tarayıcı duman testi |
+| Fren onarımı, kablo değişimi, sorter emniyet anahtarı ve ışık bariyeri DÖF'lerinin "sonra" kanıtı "düzenlenmiş alan" görseliydi (alan gözü: teknik onarım servis/test kaydıyla doğrulanır) | "Onarım ve test kaydı" ve "Yenilenmiş şarj kablosu" sahneleri; üretici bunları kullanır | DEN-K2 |
+| Yeşil rozet (4,48) ve "önemsiz" risk rozeti (beyaz yazıyla 3,96) AA altında | Renkler koyulaştırıldı (5,12 ve 5,98) | `tests/erisilebilirlik.test.js` |
+| Telefonda amir ve uzmanın menüsünden bir kalem ekran dışında, kaydırma çubuğu gizli | Menü telefonda satır kırar | Tarayıcı duman testi |
+| Bildirim formunda "Nerede?" seçim kutusunun erişilebilir adı yoktu | Etiket kutuya bağlandı | axe (38 görünüm, 0 ihlal) |
+
+Ders: Ekran metni bir işlem istiyorsa ("fotoğrafa bak"), o işlemin malzemesi de aynı ekranda olmalı; test yalnız onay düğmesinin çalıştığını doğruluyordu.
+
+## 9. Pilot bitiş ölçütleri
+
+| # | Ölçüt | Nasıl bakılır | Durum (2 Aralık 2026) |
+| --- | --- | --- | --- |
+| 1 | Canlıda 14 gün kararlı | VPS'te `docker inspect kalkan --format '{{.RestartCount}} {{.State.StartedAt}}'` ve `docker stats kalkan --no-stream` | Kullanıcıda (yeniden başlama 0, bellek < 300 MB) |
+| 2 | İlk kez gelen biri yardımsız kullanır | "3 dakikalık deneme"nin 5 görevi temiz tarayıcıyla | Tamam (5/5, bulgular düzeltildi) |
+| 3 | Kurallar İSG uzmanınca onaylı | Fine-Kinney tablosu, kontrol periyotları, öneri eşikleri ve "puan düşüşü kanıt ister" kuralı | Kullanıcıda |
+| 4 | Telefonda bildirim | Android'de QR'dan açıp plana dokunarak bir ramak kala gönder | Kullanıcıda |
+
+## 9a. Bilinen sınırlar ve sonraki adımlar
 
 - **V2:** Kaza kaydı, 5 Neden, ramak kala–kaza ilişkisi. Yasal bildirim süresinin kuralı hazır (30 Kasım 2026): `kazaBildirimSonGunu` ve `kazaBildirimDurumu` (`src/cekirdek/kurallar.js`, testi `tests/kurallar.test.js`). 6331 md. 14/2-b ve 5510 md. 13'e göre işveren kazayı **kazadan sonraki üç iş günü içinde** SGK'ya bildirir; geri sayım takvim günü değil iş günüdür, hafta sonu ve tatiller düşülür. **[doğrulanacak: sayımın kazanın ertesi günü başladığı ve cumartesinin iş günü sayılmadığı varsayıldı (`KAZA_BILDIRIM.cumartesiIsGunu`); İSG uzmanı ya da SGK'nın güncel uygulamasıyla teyit et.]**
 - **Kaza sonrası işe dönüş:** 2 Nisan 2026 eğitim yönetmeliği iş kazası sonrası işe dönüşte ilave eğitim istiyor. Kaza kaydı kapanınca Zimmet'in yetki kapısına "işe dönüş eğitimi gerekli" işareti gidecek (Zimmet'te kural hazır; iki uygulamayı bağlayan MCP çağrısı V2'de).
@@ -208,5 +229,6 @@ C: Anonim bildirim. Anonimlik ramak kala sayısını artırır ama uzman soru so
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-02 | 0.1.2 | Pilot çıkışı denetimi (§8): onay bekleyen DÖF'te kanıt fotoğrafları; teknik onarımlar için konuya uygun kanıt görselleri; rozet kontrastı AA; telefonda menü; bölge seçimi etiketi; pilot bitiş ölçütleri (§9) |
 | 2026-11-30 | 0.1.1 | Güncellik Radarı: iş kazası bildirim süresi kuralı (3 iş günü, tatiller düşülür) ve testi; Node 26 (Docker, CI). |
 | 2026-11-27 | 0.1.0 | V1: çekirdek (ramak kala, saha turu, risk kaydı, DÖF ve doğrulama) + periyodik kontroller, harita, pano, denetim kaydı, demo alanları, kurum girişi, EXIF temizliği, MCP (8 araç). 19 test + duman testi. Kullanıcı gözüyle ilk tur (§8). |
