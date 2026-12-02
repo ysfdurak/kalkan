@@ -373,6 +373,22 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       return { doflar: satirlar.map((d) => dofOzet(d, an)) };
     },
 
+    /** Dışa aktarma (Excel'de açılan CSV): risk kaydı ve DÖF listesi. Okuma yetkisi gerekir; kişisel veri yalnız sorumlu adı. */
+    disaRiskler(oturum) {
+      const gun = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
+      return {
+        basliklar: ['Risk no', 'Bölge', 'Tehlike', 'Risk', 'Mevcut önlem', 'Olasılık (O)', 'Frekans (F)', 'Şiddet (Ş)', 'Risk puanı (R = O×F×Ş)', 'Sınıf', 'Açık DÖF', 'Son 90 gün bildirim', 'Dışa aktarma günü'],
+        satirlar: this.riskler(oturum).riskler.map((r) => [r.id, r.bolgeAd, r.tehlike, r.risk, r.onlem, r.o, r.f, r.s, r.R, r.sinifAd, r.acikDof, r.bildirim90, gun(simdi())]),
+      };
+    },
+    disaDoflar(oturum) {
+      const gun = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
+      return {
+        basliklar: ['DÖF no', 'Risk no', 'Faaliyet', 'Önlem türü', 'Sorumlu', 'Termin', 'Durum', 'Gecikti', 'Açılış', 'Kapanış', 'Son not'],
+        satirlar: this.doflar(oturum).doflar.map((d) => [d.id, d.risk, d.aciklama, d.onlemTuruAd, d.sorumluAd, gun(d.termin), d.durumAd, d.gecikti, gun(d.olusturma), gun(d.kapanis), d.sonNot]),
+      };
+    },
+
     dofDetay(oturum, id) {
       yetki(oturum, 'oku');
       const d = store.get('SELECT * FROM dof WHERE id = ?', id);

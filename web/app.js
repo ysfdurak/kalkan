@@ -192,6 +192,11 @@ function fotoSira(fotolar) {
 function bolum(baslik, aciklama, ...icerik) {
   return el('section', { class: 'kart' }, el('h2', {}, baslik), aciklama ? el('p', { class: 'soluk kucuk' }, aciklama) : null, icerik);
 }
+/** Excel'e aktarma bağlantısı (CSV; Türkçe Excel'de doğrudan açılır). */
+function disaAktar(yol) {
+  return el('a', { class: 'dugme ikincil', href: yol, download: '' }, 'Excel\'e aktar');
+}
+
 function sayfaBasi(baslik, aciklama, ...sag) {
   return el('div', { class: 'sayfa-bas' }, el('div', {}, el('h1', {}, baslik), aciklama ? el('p', {}, aciklama) : null), sag.length ? el('div', { class: 'dugmeler' }, sag) : null);
 }
@@ -594,7 +599,7 @@ SAYFALAR.riskler = async (main) => {
     el('td', { class: 'sayi-h' }, r.bildirim90))));
   filtre.addEventListener('change', ciz);
   ciz();
-  main.append(sayfaBasi('Risk kaydı', `${riskler.length} risk, puana göre. R = olasılık × frekans × şiddet (Fine-Kinney).`, filtre),
+  main.append(sayfaBasi('Risk kaydı', `${riskler.length} risk, puana göre. R = olasılık × frekans × şiddet (Fine-Kinney).`, filtre, disaAktar('api/disa/riskler.csv')),
     el('div', { class: 'kart tablo-sar' }, el('table', {}, el('thead', {}, el('tr', {}, ['Kod', 'Bölge', 'Tehlike / risk', 'O × F × Ş', 'Puan', 'Durum', 'Bildirim (90 gün)'].map((b) => el('th', {}, b)))), govde)));
 };
 
@@ -684,7 +689,7 @@ SAYFALAR.dof = async (main, [id]) => {
   const { doflar } = await api(`dof${q.get('durum') ? `?durum=${q.get('durum')}` : ''}`);
   const gruplar = [['Termini geçmiş', doflar.filter((d) => d.gecikti)], ['Onay bekliyor', doflar.filter((d) => d.durum === 'dogrulama')],
     ['Sürüyor', doflar.filter((d) => !d.gecikti && (d.durum === 'acik' || d.durum === 'yapiliyor'))], ['Kapandı', doflar.filter((d) => d.durum === 'kapandi')]];
-  main.append(sayfaBasi('Düzeltici ve önleyici faaliyetler', `${doflar.length} faaliyet. Kapanan bir işin konusu ${D.katalog.ayarlar.dofGeriGun} gün içinde yeniden bildirilirse faaliyet kendiliğinden yeniden açılır.`));
+  main.append(sayfaBasi('Düzeltici ve önleyici faaliyetler', `${doflar.length} faaliyet. Kapanan bir işin konusu ${D.katalog.ayarlar.dofGeriGun} gün içinde yeniden bildirilirse faaliyet kendiliğinden yeniden açılır.`, disaAktar('api/disa/dof.csv')));
   for (const [baslik, liste] of gruplar) if (liste.length) main.append(bolum(`${baslik} (${liste.length})`, null, el('ul', { class: 'liste' }, liste.map((d) => dofSatiri(d, D.oturum.rol === 'uzman' || D.oturum.rol === 'amir')))));
 };
 

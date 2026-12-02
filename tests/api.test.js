@@ -246,3 +246,24 @@ test('yük testi anahtarı: yalnız doğru anahtar sınırları atlar, anahtar t
 test('yük testi anahtarı: kısa ya da geçersiz anahtar kabul edilmez', () => {
   assert.ok(loadConfig({ DATA_DIR: tmpdir(), YUK_TESTI_ANAHTARI: 'kisa' }).errors.some((e) => e.startsWith('YUK_TESTI_ANAHTARI')));
 });
+
+test('dışa aktarma: risk kaydı ve DÖF Excel CSV olarak iner; çalışan rolü alamaz', async (t) => {
+  const s = await sunucu({});
+  t.after(s.kapat);
+  await s.istek('/api/demo', { govde: {} });
+  await s.istek('/api/rol', { govde: { rol: 'calisan' } });
+  assert.equal((await s.istek('/api/disa/riskler.csv')).durum, 403, 'çalışan risk kaydını görmez');
+  await s.istek('/api/rol', { govde: { rol: 'mudur' } });
+  for (const [yol, baslik, ad] of [['/api/disa/riskler.csv', 'Risk no;Bölge;Tehlike', /kalkan-risk-kaydi-\d{4}-\d{2}-\d{2}\.csv/], ['/api/disa/dof.csv', 'DÖF no;Risk no;Faaliyet', /kalkan-dof-\d{4}-\d{2}-\d{2}\.csv/]]) {
+    const r = await s.istek(yol);
+    assert.equal(r.durum, 200, yol);
+    assert.match(r.basliklar.get('content-type'), /^text\/csv; charset=utf-8/);
+    assert.match(r.basliklar.get('content-disposition'), ad);
+    const metin = typeof r.veri === 'string' ? r.veri : JSON.stringify(r.veri);
+    assert.ok(metin.replace(/^\ufeff/, '').startsWith(baslik), `${yol}: başlık (BOM'u fetch siler; BOM tests/csv.test.js'te)`);
+    assert.ok(metin.split('\r\n').length > 5, `${yol}: satırlar`);
+  }
+  const riskler = (await s.istek('/api/disa/riskler.csv')).veri;
+  assert.match(riskler, /\r\nR-01;/, 'risk satırı');
+  assert.doesNotMatch(riskler, /\r\n[=+@]/, 'formül ile başlayan hücre yok');
+});

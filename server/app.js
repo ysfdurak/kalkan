@@ -12,6 +12,7 @@ import { gercekIp } from './gercek-ip.js';
 import { KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { alanYoneticisi } from './alanlar.js';
+import { csv, csvGonder } from './csv.js';
 import { openStore } from './store.js';
 import { FOTO_SINIRI, fotoTemizle } from './foto.js';
 import { KISILER, ROLLER } from '../src/cekirdek/katalog.js';
@@ -249,6 +250,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
       if (path === '/api/bildirimler') return json(res, 200, servis.bildirimler(oturum, q));
       if (path === '/api/riskler') return json(res, 200, servis.riskler(oturum));
       if (path === '/api/dof') return json(res, 200, servis.doflar(oturum, q));
+      // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
+      if (path === '/api/disa/riskler.csv' || path === '/api/disa/dof.csv') {
+        const { basliklar, satirlar } = path.endsWith('riskler.csv') ? servis.disaRiskler(oturum) : servis.disaDoflar(oturum);
+        const gun = new Date(simdi() + 3 * 3600e3).toISOString().slice(0, 10);
+        return csvGonder(res, `kalkan-${path.endsWith('riskler.csv') ? 'risk-kaydi' : 'dof'}-${gun}.csv`, csv(basliklar, satirlar));
+      }
       if (path === '/api/kontroller') return json(res, 200, servis.kontroller(oturum));
       if (path === '/api/denetim') return json(res, 200, servis.denetimKaydi(oturum, q));
       let m;
