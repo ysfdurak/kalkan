@@ -212,7 +212,15 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if (path === '/api/giris/oidc' && yontem === 'GET') {
       if (!oidc) return json(res, 404, { hata: 'Bulunamadı.' });
       if (!sinirla(`giris:${kim}`, 30, 15 * 60_000, req)) return json(res, 429, { hata: 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.' });
-      res.writeHead(302, { location: await oidc.baslat(), 'cache-control': 'no-store' });
+      let hedef;
+      try {
+        hedef = await oidc.baslat();
+      } catch (err) {
+        if (!(err instanceof OidcHatasi) && err?.name !== 'TimeoutError' && !(err instanceof TypeError)) throw err;
+        log(`OIDC: kimlik sağlayıcıya ulaşılamadı: ${err.message}`);
+        hedef = `${config.appUrl}#/giris?oidc=hata`;
+      }
+      res.writeHead(302, { location: hedef, 'cache-control': 'no-store' });
       return res.end();
     }
     if (path === '/api/giris/oidc/donus' && yontem === 'GET') {
