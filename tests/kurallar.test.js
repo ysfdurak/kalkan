@@ -8,7 +8,8 @@ test('Fine-Kinney puanı ve sınıf sınırları', () => {
   assert.equal(puan(3, 6, 15), 270);
   assert.equal(puan(0.5, 6, 40), 120);
   assert.equal(puan(0.2, 0.5, 1), 0.1);
-  assert.equal(sinif(400).kod, 'tolerans_yok');
+  assert.equal(sinif(400.5).kod, 'tolerans_yok');
+  assert.equal(sinif(400).kod, 'esasli');            // kaynaklarda "R > 400" (docs/KIYAS.md)
   assert.equal(sinif(399.9).kod, 'esasli');
   assert.equal(sinif(200).kod, 'esasli');
   assert.equal(sinif(70).kod, 'onemli');

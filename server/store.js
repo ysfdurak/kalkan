@@ -5,7 +5,7 @@
 //   puan_gecmisi   her puan değişikliği ve gözden geçirme: eski/yeni değerler, gerekçe, kanıt, onaylayan. Yalnız eklenir.
 //   bildirim       ramak kala ve saha turu bulguları (İSG / 5S etiketli), takip koduyla
 //   fotograf       kanıt fotoğrafları: demoda hazır sahne kodu, kurumda diskteki dosyanın adı
-//   dof            düzeltici/önleyici faaliyet; dof_olay her durum değişikliği
+//   dof            düzeltici/önleyici faaliyet (önlem türüyle: eleme … KKD); dof_olay her durum değişikliği
 //   kontrol        periyodik kontrol kayıtları
 //   kullanici, oturum   yalnız kurum kurulumunda (demoda rol seçilir)
 //   denetim        kim, ne zaman, neyi değiştirdi (yalnız eklenir)
@@ -64,6 +64,10 @@ const SEMA = `
 export function openStore(dosya) {
   const db = new DatabaseSync(dosya);
   db.exec(SEMA);
+  // Önlem türü (kontrol hiyerarşisi, Aralık 2026): eski dosyalara sütun eklenir; eski kayıtlarda boş kalır.
+  for (const tablo of ['dof', 'onlem']) {
+    if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some((c) => c.name === 'onlem_turu')) db.exec(`ALTER TABLE ${tablo} ADD COLUMN onlem_turu TEXT`);
+  }
   const hazir = new Map();
   /** Hazırlanmış sorgular önbelleklenir (aynı SQL tekrar derlenmez). */
   const q = (sql) => {

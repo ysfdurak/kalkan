@@ -1,11 +1,11 @@
 // Servis katmanı: web ve MCP kapılarının çağırdığı tek yer. Rol denetimi burada yapılır (arayüzdeki gizleme güvenlik sayılmaz).
 // Kurallar src/cekirdek/kurallar.js'de; burası veriyi okur, kuralı çağırır, sonucu yazar ve denetim kaydı tutar.
 import {
-  AYARLAR, BOLGELER, FREKANS, KATEGORILER, KISILER, KONTROL_TURLERI, OLASILIK, PLAN_ISARETLERI, ROLLER, SAHNELER, SIDDET, SINIFLAR, VARLIKLAR,
+  AYARLAR, BOLGELER, FREKANS, KATEGORILER, KISILER, KONTROL_TURLERI, OLASILIK, ONLEM_TURLERI, PLAN_ISARETLERI, ROLLER, SAHNELER, SIDDET, SINIFLAR, VARLIKLAR,
   bolgeBul, kisiBul, kontrolTuruBul, varlikBul,
 } from '../src/cekirdek/katalog.js';
 import {
-  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, dofGecisi, kontrolDurumu, oneriler, onlemDogrula, puan, puanDegisikligi, sinif, takipKoduGecerli,
+  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, dofGecisi, hiyerarsiUyarilari, kontrolDurumu, oneriler, onlemDogrula, onlemTuru, puan, puanDegisikligi, sinif, takipKoduGecerli,
 } from '../src/cekirdek/kurallar.js';
 import { gunBasi } from '../src/cekirdek/uretici.js';
 import { randomInt } from 'node:crypto';
@@ -58,7 +58,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
     {
       bildirimler: store.all('SELECT id, tarih, tur FROM bildirim WHERE risk = ?', r.id),
       kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
-      doflar: store.all('SELECT id, durum, yeniden_acilma AS yenidenAcilma, yeniden_acilma_tarihi AS yenidenAcilmaTarihi FROM dof WHERE risk = ?', r.id),
+      doflar: store.all('SELECT id, durum, onlem_turu AS onlemTuru, yeniden_acilma AS yenidenAcilma, yeniden_acilma_tarihi AS yenidenAcilmaTarihi FROM dof WHERE risk = ?', r.id),
       sonGozden: sonGozden(r.id),
     }, an, AYARLAR,
   );
@@ -75,7 +75,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
   const fotolar = (tur, id) => store.all('SELECT id, asama, sahne, tarih, yukleyen FROM fotograf WHERE sahip_tur = ? AND sahip_id = ? AND (sahne IS NOT NULL OR dosya IS NOT NULL) ORDER BY tarih', tur, id)
     .map((f) => ({ id: f.id, asama: f.asama, sahne: f.sahne, url: f.sahne ? `sahne/${f.sahne}.svg` : `api/fotograf/${f.id}`, tarih: f.tarih, yukleyen: kisiAdi(f.yukleyen) }));
   const dofOzet = (d, an = simdi()) => ({
-    id: d.id, risk: d.risk, aciklama: d.aciklama, sorumlu: d.sorumlu, sorumluAd: kisiAdi(d.sorumlu), termin: d.termin,
+    id: d.id, risk: d.risk, aciklama: d.aciklama, onlemTuru: d.onlem_turu, onlemTuruAd: ONLEM_TURLERI.find((t) => t.kod === d.onlem_turu)?.ad ?? null,
+    sorumlu: d.sorumlu, sorumluAd: kisiAdi(d.sorumlu), termin: d.termin,
     durum: d.durum, durumAd: DOF_DURUMLARI[d.durum], olusturma: d.olusturma, kapanis: d.kapanis,
     gecikti: d.durum !== 'kapandi' && d.durum !== 'dogrulama' && d.termin < gunBasi(an),
     // Denetim 2026-12-02: uzman doğrulamayı listeden yapar; önce/sonra kanıtı listede de gelir
@@ -133,7 +134,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
     katalog() {
       return {
         bolgeler: BOLGELER, isaretler: PLAN_ISARETLERI, kategoriler: KATEGORILER, sahneler: SAHNELER,
-        olasilik: OLASILIK, frekans: FREKANS, siddet: SIDDET, siniflar: SINIFLAR, kontrolTurleri: KONTROL_TURLERI,
+        olasilik: OLASILIK, frekans: FREKANS, siddet: SIDDET, siniflar: SINIFLAR, kontrolTurleri: KONTROL_TURLERI, onlemTurleri: ONLEM_TURLERI,
         varliklar: VARLIKLAR, roller: Object.fromEntries(Object.entries(ROLLER).map(([k, v]) => [k, v.ad])),
         amirler: amirler(),
         dofDurumlari: DOF_DURUMLARI, kontrolDurumlari: KONTROL_DURUMLARI, ayarlar: AYARLAR, demo,
@@ -299,11 +300,13 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
         sorumlu: amirler().find((k) => k.kod === og.sorumlu)?.kod || '',
         uygulama: /^\d{4}-\d{2}-\d{2}$/.test(String(og.uygulama)) ? Date.parse(`${og.uygulama}T12:00:00+03:00`) : NaN,
         fotoSayisi: Array.isArray(og.fotolar) ? og.fotolar.length : 0, // ön denetim; asıl sayı bağlanan fotoğraflardan
+        tur: onlemTuru(og.tur),
       } : null;
       if (og && og.sorumlu && !onlemGirdi.sorumlu) throw new KuralHatasi('Önlem sorumlusu bir vardiya amiri olmalı.', { kod: 'kanitsiz_dusus' });
       // Ön denetim (yazmadan önce): ölçek, gerekçe, kanıt alanları.
       const sonuc = puanDegisikligi({ eski: [r.o, r.f, r.s], yeni, gerekce: g.gerekce, dof, onlem: onlemGirdi, simdi: an });
       const dofTamam = dof && dof.durum === 'kapandi';
+      const uyarilar = hiyerarsiUyarilari({ eski: [r.o, r.f, r.s], yeni, tur: dofTamam ? dof.onlem_turu : onlemGirdi?.tur ?? dof?.onlem_turu ?? null });
       const onlemKullan = !!onlemGirdi;
       const kanitlar = riskOnerileri(r, an).flatMap((o) => o.kanitlar);
       return store.islem(() => {
@@ -311,8 +314,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
         let yeniOnlem = null;
         if (onlemKullan) {
           onlemId = store.sonrakiId('onlem', 'ON-', 4);
-          store.run('INSERT INTO onlem (id, risk, aciklama, sorumlu, uygulama, dogrulayan, dogrulama) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            onlemId, id, onlemGirdi.aciklama, onlemGirdi.sorumlu, onlemGirdi.uygulama, oturum.kisi, an);
+          store.run('INSERT INTO onlem (id, risk, aciklama, onlem_turu, sorumlu, uygulama, dogrulayan, dogrulama) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            onlemId, id, onlemGirdi.aciklama, onlemGirdi.tur, onlemGirdi.sorumlu, onlemGirdi.uygulama, oturum.kisi, an);
           const bagli = fotoEkle(og.fotolar, 'onlem', onlemId, 'sonra', oturum.kisi, an);
           // Asıl denetim: gerçekten bağlanabilen fotoğraf sayısıyla (başkasının ya da var olmayan fotoğraf sayılmaz).
           if (sonuc.yon === 'dusus' && !dofTamam) onlemDogrula({ ...onlemGirdi, fotoSayisi: bagli.length }, an);
@@ -324,8 +327,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
           VALUES (?, ?, 'degisiklik', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, an, r.o, r.f, r.s, ...yeni, String(g.gerekce).trim().slice(0, 400), dof?.id ?? null, yeniOnlem, JSON.stringify(kanitlar), oturum.kisi);
         const kayit = store.get('SELECT max(id) AS id FROM puan_gecmisi WHERE risk = ?', id).id;
         if (onlemId) store.run('UPDATE onlem SET puan_kaydi = ? WHERE id = ?', kayit, onlemId);
-        store.denetim(oturum.kisi, 'puan_degisti', id, { eski: sonuc.eskiR, yeni: sonuc.yeniR, dof: dof?.id ?? null, onlem: onlemId }, an);
-        return { id, ...sonuc, sinif: sinif(sonuc.yeniR).ad, onlem: onlemId };
+        store.denetim(oturum.kisi, 'puan_degisti', id, { eski: sonuc.eskiR, yeni: sonuc.yeniR, dof: dof?.id ?? null, onlem: onlemId, uyarilar: uyarilar.length ? uyarilar : undefined }, an);
+        return { id, ...sonuc, sinif: sinif(sonuc.yeniR).ad, onlem: onlemId, uyarilar };
       });
     },
 
@@ -371,6 +374,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       const an = simdi();
       const r = riskSatiri(String(g.risk));
       const aciklama = metin(g.aciklama, 'Faaliyet', { min: 10, max: 400 });
+      const tur = onlemTuru(g.onlemTuru);
       const sorumlu = amirler().find((k) => k.kod === g.sorumlu);
       if (!sorumlu) throw new KuralHatasi('Sorumlu bir vardiya amiri olmalı.');
       const termin = Date.parse(`${g.termin}T00:00:00+03:00`);
@@ -380,9 +384,9 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       const bildirim = g.bildirim ? store.get('SELECT id FROM bildirim WHERE id = ? AND risk = ?', String(g.bildirim), r.id)?.id ?? null : null;
       return store.islem(() => {
         const id = store.sonrakiId('dof', 'D-', 3);
-        store.run(`INSERT INTO dof (id, risk, aciklama, sorumlu, termin, durum, olusturma, bildirim) VALUES (?, ?, ?, ?, ?, 'acik', ?, ?)`, id, r.id, aciklama, sorumlu.kod, termin, an, bildirim);
+        store.run(`INSERT INTO dof (id, risk, aciklama, onlem_turu, sorumlu, termin, durum, olusturma, bildirim) VALUES (?, ?, ?, ?, ?, ?, 'acik', ?, ?)`, id, r.id, aciklama, tur, sorumlu.kod, termin, an, bildirim);
         store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, NULL, ?, ?)', id, an, oturum.kisi, 'acik', 'DÖF açıldı.');
-        store.denetim(oturum.kisi, 'dof_acildi', id, { risk: r.id, sorumlu: sorumlu.kod }, an);
+        store.denetim(oturum.kisi, 'dof_acildi', id, { risk: r.id, sorumlu: sorumlu.kod, onlemTuru: tur }, an);
         return { id };
       });
     },

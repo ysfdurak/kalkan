@@ -89,6 +89,7 @@ async function api(yol, govde, secenek = {}) {
 }
 
 let toastZaman;
+let hiyerarsiUyarisi = null;   // puan değişikliğinden dönen kontrol hiyerarşisi uyarısı; risk sayfası yenilenince gösterilir
 function toast(m) {
   const t = $('toast');
   t.textContent = m;
@@ -113,7 +114,7 @@ function rozetR(R, sinifKod, sinifAd) {
   return el('span', { class: `rozet r ${sinifKod}`, title: `Fine-Kinney R = ${sayi(R)}` }, `${sayi(R)} · ${sinifAd}`);
 }
 const SINIF_AD = () => Object.fromEntries(D.katalog.siniflar.map((s) => [s.kod, s.ad]));
-function sinifBul(R) { return D.katalog.siniflar.find((s) => R >= s.alt) || D.katalog.siniflar.at(-1); }
+function sinifBul(R) { return D.katalog.siniflar.find((s) => (s.ustu ? R > s.alt : R >= s.alt)) || D.katalog.siniflar.at(-1); }
 const R_hesap = (o, f, s) => Math.round(o * f * s * 10) / 10;
 function dofRozet(d) {
   const sinif = d.gecikti ? 'kotu' : d.durum === 'dogrulama' ? 'uyari' : d.durum === 'kapandi' ? 'iyi' : 'ana';
@@ -461,6 +462,7 @@ function yeniRiskFormu(b, hata) {
 function dofSatiri(d, eylem) {
   const li = el('li', {},
     el('div', { class: 'satir-bas' }, el('a', { href: `#/dof/${d.id}` }, el('b', {}, d.id)), dofRozet(d), el('span', { class: 'soluk kucuk' }, `${d.risk} · ${d.sorumluAd} · termin ${tarih(d.termin)}`),
+      d.onlemTuruAd ? el('span', { class: `rozet ${['idari', 'kkd'].includes(d.onlemTuru) ? 'uyari' : 'ana'}`, title: 'Kontrol hiyerarşisindeki yeri' }, d.onlemTuruAd) : null,
       d.yenidenAcilma ? el('span', { class: 'rozet kotu' }, `${d.yenidenAcilma} kez yeniden açıldı`) : null),
     el('p', {}, d.aciklama), d.durum === 'dogrulama' ? fotoSira(d.fotolar) : null);
   if (eylem) li.append(dofEylemleri(d));
@@ -524,6 +526,10 @@ SAYFALAR.risk = async (main, [id]) => {
   const uzman = D.oturum.rol === 'uzman';
   main.append(sayfaBasi(`${r.id} · ${r.tehlike}`, `${r.bolgeAd} · ${r.risk}`, el('a', { class: 'dugme ikincil', href: '#/riskler' }, 'Risk kaydı')));
   const sol = el('div'), sag = el('div');
+  if (hiyerarsiUyarisi?.risk === r.id) {
+    sol.append(el('div', { class: 'oneri', role: 'alert' }, el('b', {}, 'Puan kaydedildi; kontrol hiyerarşisi uyarısı'), ...hiyerarsiUyarisi.metin.map((m) => el('p', { class: 'kucuk' }, m))));
+    hiyerarsiUyarisi = null;
+  }
   sol.append(bolum('Güncel puan', null, el('div', { class: 'puan-kutu' }, el('span', { class: 'buyuk' }, sayi(r.R)), el('span', { class: `rozet r ${r.sinif}` }, r.sinifAd),
     el('span', { class: 'formul' }, `O ${sayi(r.o)} × F ${sayi(r.f)} × Ş ${sayi(r.s)}`)), el('p', { class: 'kucuk' }, el('b', {}, 'Mevcut önlemler: '), r.onlem)));
   if (r.oneriler.length) sol.append(bolum('Kanıt ne diyor?', 'Bu öneriler puanı değiştirmez; uzmanın karar vermesini ister.', r.oneriler.map((o) => el('div', { class: 'oneri' }, o.mesaj))));
@@ -546,13 +552,14 @@ function puanFormu(r) {
   const p = puanSecicileri(r.o, r.f, r.s);
   const gerekce = el('textarea', { maxlength: 400, placeholder: 'Neden? Ör. Son 90 günde Rampa 3\'te 3 ramak kala; kör nokta aynası yok.' });
   const kapali = r.doflar.filter((d) => d.durum === 'kapandi');
-  const dofSec = el('select', {}, el('option', { value: '' }, 'Doğrulanmış DÖF seç'), kapali.map((d) => el('option', { value: d.id }, `${d.id} · ${d.aciklama.slice(0, 60)}`)));
+  const dofSec = el('select', {}, el('option', { value: '' }, 'Doğrulanmış DÖF seç'), kapali.map((d) => el('option', { value: d.id }, `${d.id} · ${d.onlemTuruAd ? `${d.onlemTuruAd} · ` : ''}${d.aciklama.slice(0, 60)}`)));
   // Önlem kaydı (GH-016): metin yetmez; sorumlu, uygulama tarihi ve "sonra" fotoğrafı zorunlu.
   const onlemMetin = el('input', { type: 'text', maxlength: 300, placeholder: 'Ne yapıldı, nereye? Ör. Rampa 3\'e yaya bariyeri takıldı' });
+  const onlemTur = onlemTuruSecici();
   const onlemSorumlu = el('select', {}, el('option', { value: '' }, 'Uygulayan amir'), D.katalog.amirler.map((a) => el('option', { value: a.kod }, a.ad)));
   const onlemTarih = el('input', { type: 'date', value: isoGun(), max: isoGun(), min: isoGun(Date.now() - 90 * GUN) });
   const onlemFoto = fotoSecici({ etiket: 'Önlemin "sonra" fotoğrafı (zorunlu)', enCok: 2 });
-  const onlemKutu = el('div', { class: 'izgara' }, el('label', {}, 'Uygulanan önlem', onlemMetin), el('label', {}, 'Sorumlu', onlemSorumlu), el('label', {}, 'Uygulama tarihi', onlemTarih));
+  const onlemKutu = el('div', { class: 'izgara' }, el('label', {}, 'Uygulanan önlem', onlemMetin), el('label', {}, 'Önlem türü', onlemTur), el('label', {}, 'Sorumlu', onlemSorumlu), el('label', {}, 'Uygulama tarihi', onlemTarih));
   const dususKutu = el('div', { class: 'oneri gizli' }, el('b', {}, 'Puan düşüyor: dayanağı ne?'),
     el('p', { class: 'kucuk' }, 'Puan yalnız doğrulanmış bir DÖF\'e ya da kanıtlı bir önlem kaydına dayanarak düşürülebilir. Önlem kaydı geçmişte kalır; fotoğrafı sonradan değişmez.'),
     dofSec, el('div', { class: 'ipucu' }, 'veya uygulanmış önlemi kanıtıyla kaydet'), onlemKutu, onlemFoto.dugum);
@@ -561,9 +568,10 @@ function puanFormu(r) {
   const hata = hataKutusu();
   const kaydet = el('button', { class: 'dugme', type: 'button', onclick: () => islem(kaydet, hata, async () => {
     const onlem = !dofSec.value && onlemMetin.value.trim()
-      ? { aciklama: onlemMetin.value, sorumlu: onlemSorumlu.value, uygulama: onlemTarih.value, fotolar: await onlemFoto.al() } : undefined;
+      ? { aciklama: onlemMetin.value, tur: onlemTur.value, sorumlu: onlemSorumlu.value, uygulama: onlemTarih.value, fotolar: await onlemFoto.al() } : undefined;
     const s = await api(`riskler/${r.id}/puan`, { ...p.deger(), gerekce: gerekce.value, dof: dofSec.value || undefined, onlem });
-    toast(`${r.id}: ${sayi(s.eskiR)} → ${sayi(s.yeniR)} (${s.sinif})${s.onlem ? ` · ${s.onlem}` : ''}`); yonlendir();
+    toast(`${r.id}: ${sayi(s.eskiR)} → ${sayi(s.yeniR)} (${s.sinif})${s.onlem ? ` · ${s.onlem}` : ''}`);
+    hiyerarsiUyarisi = s.uyarilar?.length ? { risk: r.id, metin: s.uyarilar } : null; yonlendir();
   }) }, 'Puanı değiştir');
   const gozden = el('button', { class: 'dugme ikincil', type: 'button', onclick: () => islem(gozden, hata, async () => {
     await api(`riskler/${r.id}/gozden`, { gerekce: gerekce.value }); toast(`${r.id} gözden geçirildi.`); yonlendir();
@@ -571,16 +579,26 @@ function puanFormu(r) {
   return bolum('Puanı güncelle', 'Gerekçe iki düğme için de zorunlu: denetimde "neden?" sorusunun cevabı.', p.dugum, dususKutu, el('label', {}, 'Gerekçe', gerekce), el('div', { class: 'dugmeler' }, kaydet, gozden), hata);
 }
 
+/** Önlem türü seçimi (kontrol hiyerarşisi). Seçenek metni örnekle: amir "levha" için idari, "koruyucu" için mühendislik der. */
+function onlemTuruSecici() {
+  return el('select', { required: true }, el('option', { value: '' }, 'Seçin: hiyerarşide nerede?'),
+    D.katalog.onlemTurleri.map((t) => el('option', { value: t.kod }, `${t.sira}. ${t.ad} (${t.ornek.toLocaleLowerCase('tr')})`)));
+}
+
 function dofAcFormu(r) {
   const aciklama = el('textarea', { maxlength: 400, placeholder: 'Ne yapılacak? Ör. Rampa 3\'e kör nokta aynası ve yaya bariyeri.' });
+  const tur = onlemTuruSecici();
   const sorumlu = el('select', {}, D.katalog.amirler.map((a) => el('option', { value: a.kod }, a.ad)));
   const termin = el('input', { type: 'date', value: isoGun(Date.now() + 14 * GUN), min: isoGun() });
   const hata = hataKutusu();
   const d = el('button', { class: 'dugme', type: 'button', onclick: () => islem(d, hata, async () => {
-    const s = await api('dof', { risk: r.id, aciklama: aciklama.value, sorumlu: sorumlu.value, termin: termin.value }); toast(`${s.id} açıldı.`); location.hash = `#/dof/${s.id}`;
+    const s = await api('dof', { risk: r.id, aciklama: aciklama.value, onlemTuru: tur.value, sorumlu: sorumlu.value, termin: termin.value }); toast(`${s.id} açıldı.`); location.hash = `#/dof/${s.id}`;
   }) }, 'Faaliyet aç');
   return el('details', { class: 'kart' }, el('summary', {}, 'Düzeltici / önleyici faaliyet aç'),
-    el('label', {}, 'Faaliyet', aciklama), el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (vardiya amiri)', sorumlu), el('label', {}, 'Termin', termin)), el('div', { class: 'dugmeler' }, d), hata);
+    el('label', {}, 'Faaliyet', aciklama),
+    el('label', {}, 'Önlem türü', tur),
+    el('p', { class: 'ipucu' }, 'Sıra 6331 sayılı Kanun md. 5 ve ISO 45001\'e göredir: üstteki önlem alttakinden etkilidir. Yüksek bir risk yalnız talimat ya da KKD ile düşürülürse Kalkan uyarır.'),
+    el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (vardiya amiri)', sorumlu), el('label', {}, 'Termin', termin)), el('div', { class: 'dugmeler' }, d), hata);
 }
 
 SAYFALAR.dof = async (main, [id]) => {

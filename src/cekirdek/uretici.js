@@ -106,8 +106,8 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
   };
 
   // --- DÖF yardımcısı -------------------------------------------------------------
-  function dof({ risk, aciklama, sorumlu, acilisGun, terminGun, olaylar, bildirimRef }) {
-    const d = { risk, aciklama, sorumlu, olusturma: t(acilisGun, 11), termin: gunBasi(t(acilisGun, 11)) + terminGun * GUN, durum: 'acik', olaylar: [], bildirim: bildirimRef ?? null, yenidenAcilma: 0 };
+  function dof({ risk, aciklama, tur, sorumlu, acilisGun, terminGun, olaylar, bildirimRef }) {
+    const d = { risk, aciklama, tur, sorumlu, olusturma: t(acilisGun, 11), termin: gunBasi(t(acilisGun, 11)) + terminGun * GUN, durum: 'acik', olaylar: [], bildirim: bildirimRef ?? null, yenidenAcilma: 0 };
     for (const o of olaylar) {
       if (o.kalicilik) {
         // 30. gün kalıcılık fotoğrafı: durum değişmez, yalnız kanıt eklenir.
@@ -128,7 +128,7 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
 
   // --- C. Acil çıkış: başarılı DÖF ----------------------------------------------
   const c1 = bildirim({ d: 200, tur: 'bulgu', risk: 'R-13', kategori: 'yangin', aciklama: 'Ofis yanındaki acil çıkışın önüne iade kolileri yığılmış, kapı yarıya kadar açılıyor.', sahne: 'cikis-kapali', bildiren: 'K-AKOC', islemGun: 0 });
-  dof({ risk: 'R-13', aciklama: 'Acil çıkış önüne 1,5 m sarı-siyah tarama ve "Önünü boş tut" levhası; iade kolileri için ayrı alan.', sorumlu: 'K-AKOC', acilisGun: 199, terminGun: 14, bildirimRef: c1,
+  dof({ risk: 'R-13', aciklama: 'Acil çıkış önüne 1,5 m sarı-siyah tarama ve "Önünü boş tut" levhası; iade kolileri için ayrı alan.', tur: 'idari', sorumlu: 'K-AKOC', acilisGun: 199, terminGun: 14, bildirimRef: c1,
     olaylar: [{ gun: 196, kim: 'K-AKOC', yeni: 'yapiliyor' }, { gun: 186, kim: 'K-AKOC', yeni: 'dogrulama', foto: [['sonra', 'cikis-acik']] },
       { gun: 184, kim: UZMAN, yeni: 'kapandi', not: 'Sahada baktım, tarama ve levha yerinde.' }, { gun: 154, kim: 'K-AKOC', kalicilik: 'cikis-acik' }] });
   puanDegistir('R-13', 184, [1, 2, 15], 'Zemin taraması ve iade alanı ile önü kapatılma olasılığı düştü; 30 gün izlenecek.', { dofRef: 'C' });
@@ -136,7 +136,7 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
   // --- B. Kayma: kapanan DÖF geri geldi ------------------------------------------
   bildirim({ d: 140, tur: 'ramak_kala', risk: 'R-05', kategori: 'kayma', aciklama: 'Toplama koridorunda streç atığına basıp kaydım, tutunarak düşmedim.', sahne: 'zemin-atik' });
   const bB = bildirim({ d: 122, tur: 'ramak_kala', risk: 'R-05', kategori: 'kayma', aciklama: 'Koridor 2\'de yerde streç parçaları, arkadaşım kaydı.', sahne: 'zemin-atik' });
-  const dofB = dof({ risk: 'R-05', aciklama: 'Toplama hattı başına streç atık kutusu ve vardiya ortasında 10 dakikalık zemin temizliği.', sorumlu: 'K-TOZTURK', acilisGun: 120, terminGun: 21, bildirimRef: bB,
+  const dofB = dof({ risk: 'R-05', aciklama: 'Toplama hattı başına streç atık kutusu ve vardiya ortasında 10 dakikalık zemin temizliği.', tur: 'idari', sorumlu: 'K-TOZTURK', acilisGun: 120, terminGun: 21, bildirimRef: bB,
     olaylar: [{ gun: 112, kim: 'K-TOZTURK', yeni: 'yapiliyor' }, { gun: 80, kim: 'K-TOZTURK', yeni: 'dogrulama', foto: [['sonra', 'duzenli-alan']] },
       { gun: 75, kim: UZMAN, yeni: 'kapandi', not: 'Kutular yerinde, temizlik çizelgesi imzalı.' },
       { gun: 50, kim: 'sistem', yeni: 'yapiliyor', not: 'Kapanıştan 25 gün sonra aynı konu yeniden bildirildi; DÖF yeniden açıldı.' }] });
@@ -162,29 +162,29 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
   // --- D. FL-07 uygunsuz kontrol → DÖF doğrulamada -------------------------------
   kontroller.push({ varlik: 'FL-07', tur: 'kaldirma', tarih: t(380, 10), sonuc: 'uygun', not: null, yapan: 'Ekol Muayene (yetkili)' });
   kontroller.push({ varlik: 'FL-07', tur: 'kaldirma', tarih: t(14, 10), sonuc: 'uygunsuz', not: 'Fren balataları sınırda, korna sesi yetersiz. Onarım sonrası yeniden muayene.', yapan: 'Ekol Muayene (yetkili)' });
-  dof({ risk: 'R-14', aciklama: 'FL-07 fren balatası ve korna onarımı; onarım bitene kadar "kullanım dışı" etiketi ve anahtar amirde.', sorumlu: 'K-AKOC', acilisGun: 13, terminGun: 10,
+  dof({ risk: 'R-14', aciklama: 'FL-07 fren balatası ve korna onarımı; onarım bitene kadar "kullanım dışı" etiketi ve anahtar amirde.', tur: 'muhendislik', sorumlu: 'K-AKOC', acilisGun: 13, terminGun: 10,
     olaylar: [{ gun: 13, kim: 'K-AKOC', yeni: 'yapiliyor', foto: [['once', 'kullanim-disi']] }, { gun: 3, kim: 'K-AKOC', yeni: 'dogrulama', foto: [['sonra', 'test-kaydi']], not: 'Servis onarımı yaptı; yeniden muayene randevusu alındı.' }] });
 
   // --- E. Söndürücü önü palet: termini geçmiş DÖF --------------------------------
   const bE = bildirim({ d: 31, tur: 'bulgu', risk: 'R-12', kategori: 'yangin', aciklama: 'Koridor 4 sonundaki söndürücünün (YT-06) önüne iki palet bırakılmış.', sahne: 'sondurucu-onu', bildiren: 'K-SARSLAN', ...{ x: 540, y: 392 } });
-  dof({ risk: 'R-12', aciklama: 'YT-06 ve YT-05 önüne zemin taraması; koridor sonu geçici palet alanının taşınması.', sorumlu: 'K-SARSLAN', acilisGun: 30, terminGun: 14, bildirimRef: bE,
+  dof({ risk: 'R-12', aciklama: 'YT-06 ve YT-05 önüne zemin taraması; koridor sonu geçici palet alanının taşınması.', tur: 'idari', sorumlu: 'K-SARSLAN', acilisGun: 30, terminGun: 14, bildirimRef: bE,
     olaylar: [{ gun: 27, kim: 'K-SARSLAN', yeni: 'yapiliyor' }] });
 
   // --- F. Raf bloğu C: muayene süresi geçti, dikme değişimi sürüyor -------------
   const bF = bildirim({ d: 58, tur: 'bulgu', risk: 'R-03', kategori: 'dusen', aciklama: 'Raf bloğu C, 3. dikmede 5 cm\'lik ezik; koruyucu yerinden çıkmış.', sahne: 'raf-darbe', bildiren: 'K-TOZTURK', x: 572, y: 180 });
-  dof({ risk: 'R-03', aciklama: 'Raf C 3. dikmenin değişimi; değişene kadar o göz boşaltıldı ve kırmızı etiketlendi.', sorumlu: 'K-TOZTURK', acilisGun: 57, terminGun: 70, bildirimRef: bF,
+  dof({ risk: 'R-03', aciklama: 'Raf C 3. dikmenin değişimi; değişene kadar o göz boşaltıldı ve kırmızı etiketlendi.', tur: 'muhendislik', sorumlu: 'K-TOZTURK', acilisGun: 57, terminGun: 70, bildirimRef: bF,
     olaylar: [{ gun: 56, kim: 'K-TOZTURK', yeni: 'yapiliyor', foto: [['once', 'raf-darbe']] }] });
 
   // --- G. Şarj kablosu: 27 gün önce kapandı, 30. gün fotoğrafı bekleniyor (R-08) --
   const bG = bildirim({ d: 62, tur: 'ramak_kala', risk: 'R-08', kategori: 'elektrik', aciklama: 'Şarj istasyonu 3\'ün kablosunun kılıfı soyulmuş, bakır görünüyor.', sahne: 'kablo', x: 930, y: 60 });
-  dof({ risk: 'R-08', aciklama: 'Şarj istasyonu 3 kablosunun değişimi; tüm kabloların aylık görsel kontrol listesine eklenmesi.', sorumlu: 'K-SARSLAN', acilisGun: 61, terminGun: 21, bildirimRef: bG,
+  dof({ risk: 'R-08', aciklama: 'Şarj istasyonu 3 kablosunun değişimi; tüm kabloların aylık görsel kontrol listesine eklenmesi.', tur: 'muhendislik', sorumlu: 'K-SARSLAN', acilisGun: 61, terminGun: 21, bildirimRef: bG,
     olaylar: [{ gun: 59, kim: 'K-SARSLAN', yeni: 'yapiliyor', foto: [['once', 'kablo']] }, { gun: 33, kim: 'K-SARSLAN', yeni: 'dogrulama', foto: [['sonra', 'kablo-yeni']] },
       { gun: 27, kim: UZMAN, yeni: 'kapandi', not: 'Kablo değişmiş, kontrol listesi güncellenmiş.' }] });
   // --- Eski, başarıyla kapanmış iki DÖF (geçmişin dolu görünmesi için) -------------
-  dof({ risk: 'R-09', aciklama: 'Sorter koruyucu kapağına emniyet anahtarı: kapak açılınca bant durur.', sorumlu: 'K-TOZTURK', acilisGun: 262, terminGun: 30,
+  dof({ risk: 'R-09', aciklama: 'Sorter koruyucu kapağına emniyet anahtarı: kapak açılınca bant durur.', tur: 'muhendislik', sorumlu: 'K-TOZTURK', acilisGun: 262, terminGun: 30,
     olaylar: [{ gun: 255, kim: 'K-TOZTURK', yeni: 'yapiliyor' }, { gun: 236, kim: 'K-TOZTURK', yeni: 'dogrulama', foto: [['sonra', 'test-kaydi']] },
       { gun: 233, kim: UZMAN, yeni: 'kapandi', not: 'Denendi: kapak açılınca bant 1 saniyede duruyor.' }, { gun: 203, kim: 'K-TOZTURK', kalicilik: 'duzenli-alan' }] });
-  dof({ risk: 'R-11', aciklama: 'Streç makinesi ışık bariyerinin devre dışı bırakılamaması için anahtarlı kapak.', sorumlu: 'K-TOZTURK', acilisGun: 168, terminGun: 20,
+  dof({ risk: 'R-11', aciklama: 'Streç makinesi ışık bariyerinin devre dışı bırakılamaması için anahtarlı kapak.', tur: 'muhendislik', sorumlu: 'K-TOZTURK', acilisGun: 168, terminGun: 20,
     olaylar: [{ gun: 164, kim: 'K-TOZTURK', yeni: 'yapiliyor' }, { gun: 152, kim: 'K-TOZTURK', yeni: 'dogrulama', foto: [['sonra', 'test-kaydi']] },
       { gun: 150, kim: UZMAN, yeni: 'kapandi', not: 'Anahtar bakım şefinde.' }, { gun: 120, kim: 'K-TOZTURK', kalicilik: 'duzenli-alan' }] });
 
@@ -249,9 +249,9 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
     });
     doflar.sort((a, b) => a.olusturma - b.olusturma).forEach((d, i) => {
       d.id = `D-${String(i + 1).padStart(3, '0')}`;
-      store.run(`INSERT INTO dof (id, risk, aciklama, sorumlu, termin, durum, olusturma, kapanis, yeniden_kontrol, kalicilik_tarih, yeniden_acilma, yeniden_acilma_tarihi, bildirim, son_not)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      d.id, d.risk, d.aciklama, d.sorumlu, d.termin, d.durum, d.olusturma, d.durum === 'kapandi' ? d.kapanis : null,
+      store.run(`INSERT INTO dof (id, risk, aciklama, onlem_turu, sorumlu, termin, durum, olusturma, kapanis, yeniden_kontrol, kalicilik_tarih, yeniden_acilma, yeniden_acilma_tarihi, bildirim, son_not)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      d.id, d.risk, d.aciklama, d.tur ?? null, d.sorumlu, d.termin, d.durum, d.olusturma, d.durum === 'kapandi' ? d.kapanis : null,
       d.durum === 'kapandi' ? d.yenidenKontrol : null, d.kalicilik ?? null, d.yenidenAcilma, d.yenidenAcilmaTarihi ?? null, d.bildirim?.id ?? null, d.son_not ?? null);
       store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, ?, ?, ?)', d.id, d.olusturma, UZMAN, null, 'acik', 'DÖF açıldı.');
       for (const o of d.olaylar) store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, ?, ?, ?)', d.id, o.tarih, o.kim, o.eski, o.yeni, o.not);

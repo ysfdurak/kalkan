@@ -172,6 +172,28 @@ Ders: Ekran metni bir işlem istiyorsa ("fotoğrafa bak"), o işlemin malzemesi 
 | 3 | Kurallar İSG uzmanınca onaylı | Fine-Kinney tablosu, kontrol periyotları, öneri eşikleri ve "puan düşüşü kanıt ister" kuralı | Kullanıcıda |
 | 4 | Telefonda bildirim | Android'de QR'dan açıp plana dokunarak bir ramak kala gönder | Kullanıcıda |
 
+## 8a. Kıyas: Fine-Kinney tablosu ve kontrol hiyerarşisi (2 Aralık 2026)
+
+Ayrıntı: [KIYAS.md](KIYAS.md).
+
+- **R = 400 sınırı:** 216 birleşim yayımlanmış tabloyla tarandı; yalnız R = 400 farklıydı (Kalkan "tolerans
+  gösterilemez", kaynak "esaslı"). Düzeltildi: tolerans gösterilemez R > 400.
+- **Kontrol hiyerarşisi:** her DÖF ve önlem bir tür taşır (ortadan kaldırma → … → KKD). Yüksek risk yalnız idari önlem
+  ya da KKD ile düşürülürse, idari önlemle şiddet düşürülürse uyarı; idari DÖF geri gelirse öneri üst basamağı söyler.
+
+```
+Önlem türü (6331 md. 5, ISO 45001 8.1.2)        Neyi düşürür?
+1 Ortadan kaldırma   ─┐
+2 İkame               ├─ toplu korunma           O, F ve Ş
+3 Mühendislik önlemi ─┘
+4 İdari önlem        ── kişiye bağlı             O ve F (Ş'yi değil)
+5 KKD                ── son çare                 Ş (kaza olursa ağırlığı)
+```
+
+**Neden engellemiyor, uyarıyor?** Bazen üst basamak gerçekten uygulanamaz (kiralık bina, değiştirilemeyen makine).
+Yasak koyan bir yazılım uzmanı gerekçeyi yazmak yerine türü "mühendislik" seçmeye iter; uyarı ve denetim kaydı ise
+kararı uzmanda bırakıp izini saklar.
+
 ## 9a. Bilinen sınırlar ve sonraki adımlar
 
 - **V2:** Kaza kaydı, 5 Neden, ramak kala–kaza ilişkisi. Yasal bildirim süresinin kuralı hazır (30 Kasım 2026): `kazaBildirimSonGunu` ve `kazaBildirimDurumu` (`src/cekirdek/kurallar.js`, testi `tests/kurallar.test.js`). 6331 md. 14/2-b ve 5510 md. 13'e göre işveren kazayı **kazadan sonraki üç iş günü içinde** SGK'ya bildirir; geri sayım takvim günü değil iş günüdür, hafta sonu ve tatiller düşülür. **[doğrulanacak: sayımın kazanın ertesi günü başladığı ve cumartesinin iş günü sayılmadığı varsayıldı (`KAZA_BILDIRIM.cumartesiIsGunu`); İSG uzmanı ya da SGK'nın güncel uygulamasıyla teyit et.]**
@@ -205,6 +227,10 @@ C: Her ziyaretçiye ayrı SQLite dosyası. Alan açılınca sentetik veri ~10 ms
 **S: Bu projede en zor karar neydi?**
 C: Anonim bildirim. Anonimlik ramak kala sayısını artırır ama uzman soru soramaz. Ortası takip kodu oldu: bildiren adını vermeden uzmanın notunu ve açılan faaliyeti görebiliyor. Bu, bildirmenin bir işe yaradığını göstererek bir sonraki bildirimi teşvik ediyor.
 
+Kıyas sorusu: **Bir İSG denetçisi DÖF listene bakınca ilk neyi sorar?** "Bu önlem hiyerarşinin neresinde?" Kalkan'da
+her DÖF'ün türü var; yüksek risk yalnız talimat ya da KKD ile düşürülürse uyarı çıkar, çünkü 6331 md. 5 toplu
+korunmayı kişisel korunmadan önce ister.
+
 ## 11. Kendini test et
 
 <details><summary>1. Bir risk O=0,5, F=6, Ş=40. Puanı ve sınıfı?</summary>120, önemli (70–200).</details>
@@ -232,3 +258,4 @@ C: Anonim bildirim. Anonimlik ramak kala sayısını artırır ama uzman soru so
 | 2026-12-02 | 0.1.2 | Pilot çıkışı denetimi (§8): onay bekleyen DÖF'te kanıt fotoğrafları; teknik onarımlar için konuya uygun kanıt görselleri; rozet kontrastı AA; telefonda menü; bölge seçimi etiketi; pilot bitiş ölçütleri (§9) |
 | 2026-11-30 | 0.1.1 | Güncellik Radarı: iş kazası bildirim süresi kuralı (3 iş günü, tatiller düşülür) ve testi; Node 26 (Docker, CI). |
 | 2026-11-27 | 0.1.0 | V1: çekirdek (ramak kala, saha turu, risk kaydı, DÖF ve doğrulama) + periyodik kontroller, harita, pano, denetim kaydı, demo alanları, kurum girişi, EXIF temizliği, MCP (8 araç). 19 test + duman testi. Kullanıcı gözüyle ilk tur (§8). |
+| 02.12.2026 | 0.2.0 · Kıyas: Fine-Kinney R = 400 sınırı kaynağa göre (esaslı); 216 birleşim referans testi; DÖF ve önleme önlem türü (kontrol hiyerarşisi), uyarılar ve üst basamak önerisi; docs/KIYAS.md |
