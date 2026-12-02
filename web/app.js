@@ -306,7 +306,7 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
   const kategoriler = el('div', { class: 'cipler', role: 'group', 'aria-label': 'Ne oldu?' }, D.katalog.kategoriler.map((k) => el('button', {
     type: 'button', class: 'cip', 'aria-pressed': 'false', onclick: (e) => { s.kategori = k.kod; for (const b of kategoriler.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); },
   }, k.ad)));
-  const bolgeSec = el('select', { onchange: () => { s.bolge = bolgeSec.value || null; s.x = s.y = null; planYenile(); } },
+  const bolgeSec = el('select', { id: 'bildir-bolge', onchange: () => { s.bolge = bolgeSec.value || null; s.x = s.y = null; planYenile(); } },
     el('option', { value: '' }, 'Bölge seç ya da planda dokun'), D.katalog.bolgeler.map((b) => el('option', { value: b.kod }, b.ad)));
   const planYeri = el('div');
   const planYenile = () => planYeri.replaceChildren(plan({ secili: s.bolge, isaret: s.x != null ? { x: s.x, y: s.y } : null, baslik: 'Olduğu yeri planda işaretle', tikla: (x, y, b) => { s.x = x; s.y = y; s.bolge = b; bolgeSec.value = b; planYenile(); } }));
@@ -326,7 +326,7 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
   }); } },
   bulguYetkisi ? [el('label', {}, 'Ne bildiriyorsun?'), turCipleri, etiketKutu] : null,
   el('label', {}, 'Ne oldu?'), kategoriler,
-  el('label', {}, 'Nerede?'), bolgeSec, el('div', { class: 'ipucu' }, 'Plana dokunursan tam yeri de işaretlenir.'), planYeri,
+  el('label', { for: 'bildir-bolge' }, 'Nerede?'), bolgeSec, el('div', { class: 'ipucu' }, 'Plana dokunursan tam yeri de işaretlenir.'), planYeri,
   el('label', {}, 'Kısaca anlat', aciklama),
   foto.dugum,
   rol === 'calisan' ? el('label', { class: 'satir' }, adim, 'Adım yazılsın (isteğe bağlı). Yazılmazsa bildirim anonim kalır.') : null,
@@ -462,7 +462,7 @@ function dofSatiri(d, eylem) {
   const li = el('li', {},
     el('div', { class: 'satir-bas' }, el('a', { href: `#/dof/${d.id}` }, el('b', {}, d.id)), dofRozet(d), el('span', { class: 'soluk kucuk' }, `${d.risk} · ${d.sorumluAd} · termin ${tarih(d.termin)}`),
       d.yenidenAcilma ? el('span', { class: 'rozet kotu' }, `${d.yenidenAcilma} kez yeniden açıldı`) : null),
-    el('p', {}, d.aciklama));
+    el('p', {}, d.aciklama), d.durum === 'dogrulama' ? fotoSira(d.fotolar) : null);
   if (eylem) li.append(dofEylemleri(d));
   return li;
 }

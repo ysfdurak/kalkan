@@ -163,7 +163,7 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
   kontroller.push({ varlik: 'FL-07', tur: 'kaldirma', tarih: t(380, 10), sonuc: 'uygun', not: null, yapan: 'Ekol Muayene (yetkili)' });
   kontroller.push({ varlik: 'FL-07', tur: 'kaldirma', tarih: t(14, 10), sonuc: 'uygunsuz', not: 'Fren balataları sınırda, korna sesi yetersiz. Onarım sonrası yeniden muayene.', yapan: 'Ekol Muayene (yetkili)' });
   dof({ risk: 'R-14', aciklama: 'FL-07 fren balatası ve korna onarımı; onarım bitene kadar "kullanım dışı" etiketi ve anahtar amirde.', sorumlu: 'K-AKOC', acilisGun: 13, terminGun: 10,
-    olaylar: [{ gun: 13, kim: 'K-AKOC', yeni: 'yapiliyor', foto: [['once', 'kullanim-disi']] }, { gun: 3, kim: 'K-AKOC', yeni: 'dogrulama', foto: [['sonra', 'duzenli-alan']], not: 'Servis onarımı yaptı; yeniden muayene randevusu alındı.' }] });
+    olaylar: [{ gun: 13, kim: 'K-AKOC', yeni: 'yapiliyor', foto: [['once', 'kullanim-disi']] }, { gun: 3, kim: 'K-AKOC', yeni: 'dogrulama', foto: [['sonra', 'test-kaydi']], not: 'Servis onarımı yaptı; yeniden muayene randevusu alındı.' }] });
 
   // --- E. Söndürücü önü palet: termini geçmiş DÖF --------------------------------
   const bE = bildirim({ d: 31, tur: 'bulgu', risk: 'R-12', kategori: 'yangin', aciklama: 'Koridor 4 sonundaki söndürücünün (YT-06) önüne iki palet bırakılmış.', sahne: 'sondurucu-onu', bildiren: 'K-SARSLAN', ...{ x: 540, y: 392 } });
@@ -178,14 +178,14 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
   // --- G. Şarj kablosu: 27 gün önce kapandı, 30. gün fotoğrafı bekleniyor (R-08) --
   const bG = bildirim({ d: 62, tur: 'ramak_kala', risk: 'R-08', kategori: 'elektrik', aciklama: 'Şarj istasyonu 3\'ün kablosunun kılıfı soyulmuş, bakır görünüyor.', sahne: 'kablo', x: 930, y: 60 });
   dof({ risk: 'R-08', aciklama: 'Şarj istasyonu 3 kablosunun değişimi; tüm kabloların aylık görsel kontrol listesine eklenmesi.', sorumlu: 'K-SARSLAN', acilisGun: 61, terminGun: 21, bildirimRef: bG,
-    olaylar: [{ gun: 59, kim: 'K-SARSLAN', yeni: 'yapiliyor', foto: [['once', 'kablo']] }, { gun: 33, kim: 'K-SARSLAN', yeni: 'dogrulama', foto: [['sonra', 'duzenli-alan']] },
+    olaylar: [{ gun: 59, kim: 'K-SARSLAN', yeni: 'yapiliyor', foto: [['once', 'kablo']] }, { gun: 33, kim: 'K-SARSLAN', yeni: 'dogrulama', foto: [['sonra', 'kablo-yeni']] },
       { gun: 27, kim: UZMAN, yeni: 'kapandi', not: 'Kablo değişmiş, kontrol listesi güncellenmiş.' }] });
   // --- Eski, başarıyla kapanmış iki DÖF (geçmişin dolu görünmesi için) -------------
   dof({ risk: 'R-09', aciklama: 'Sorter koruyucu kapağına emniyet anahtarı: kapak açılınca bant durur.', sorumlu: 'K-TOZTURK', acilisGun: 262, terminGun: 30,
-    olaylar: [{ gun: 255, kim: 'K-TOZTURK', yeni: 'yapiliyor' }, { gun: 236, kim: 'K-TOZTURK', yeni: 'dogrulama', foto: [['sonra', 'duzenli-alan']] },
+    olaylar: [{ gun: 255, kim: 'K-TOZTURK', yeni: 'yapiliyor' }, { gun: 236, kim: 'K-TOZTURK', yeni: 'dogrulama', foto: [['sonra', 'test-kaydi']] },
       { gun: 233, kim: UZMAN, yeni: 'kapandi', not: 'Denendi: kapak açılınca bant 1 saniyede duruyor.' }, { gun: 203, kim: 'K-TOZTURK', kalicilik: 'duzenli-alan' }] });
   dof({ risk: 'R-11', aciklama: 'Streç makinesi ışık bariyerinin devre dışı bırakılamaması için anahtarlı kapak.', sorumlu: 'K-TOZTURK', acilisGun: 168, terminGun: 20,
-    olaylar: [{ gun: 164, kim: 'K-TOZTURK', yeni: 'yapiliyor' }, { gun: 152, kim: 'K-TOZTURK', yeni: 'dogrulama', foto: [['sonra', 'duzenli-alan']] },
+    olaylar: [{ gun: 164, kim: 'K-TOZTURK', yeni: 'yapiliyor' }, { gun: 152, kim: 'K-TOZTURK', yeni: 'dogrulama', foto: [['sonra', 'test-kaydi']] },
       { gun: 150, kim: UZMAN, yeni: 'kapandi', not: 'Anahtar bakım şefinde.' }, { gun: 120, kim: 'K-TOZTURK', kalicilik: 'duzenli-alan' }] });
 
   // --- Periyodik kontroller (hikâye dışı varlıklar düzenli) -------------------

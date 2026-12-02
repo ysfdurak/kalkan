@@ -28,6 +28,11 @@ with sync_playwright() as p:
             sayfa.wait_for_selector("main h1")
             assert baslik in sayfa.locator("main h1").first.inner_text(), f"{ad}/{rol}: başlık yok"
             assert sayfa.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, f"{ad}/{rol}: yatay taşma"
+            # Denetim 2026-12-02: menünün her kalemi ekranda; uzman masasında doğrulama bekleyen DÖF'ün kanıt fotoğrafı görünür
+            gizli = sayfa.evaluate("[...document.querySelectorAll('#menu a')].filter(a => a.getBoundingClientRect().right > innerWidth + 1).map(a => a.innerText)")
+            assert not gizli, f"{ad}/{rol}: ekran dışında kalan menü kalemi: {gizli}"
+            if yol == "#/masa":
+                assert sayfa.evaluate("[...document.querySelectorAll('main li')].some(li => li.innerText.includes('Doğrulama bekliyor') && li.querySelector('.foto-sira img'))"), f"{ad}: onay bekleyen DÖF'te kanıt fotoğrafı yok"
             sayfa.screenshot(path=str(cikti / f"{rol}-{ad}.png"), full_page=False)
         sayfa.evaluate("() => fetch('api/rol', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({rol: 'uzman'})})")
         sayfa.goto(adres + "#/harita")

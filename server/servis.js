@@ -78,6 +78,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
     id: d.id, risk: d.risk, aciklama: d.aciklama, sorumlu: d.sorumlu, sorumluAd: kisiAdi(d.sorumlu), termin: d.termin,
     durum: d.durum, durumAd: DOF_DURUMLARI[d.durum], olusturma: d.olusturma, kapanis: d.kapanis,
     gecikti: d.durum !== 'kapandi' && d.durum !== 'dogrulama' && d.termin < gunBasi(an),
+    // Denetim 2026-12-02: uzman doğrulamayı listeden yapar; önce/sonra kanıtı listede de gelir
+    ...(d.durum === 'dogrulama' ? { fotolar: fotolar('dof', d.id) } : {}),
     yenidenKontrol: d.yeniden_kontrol, kalicilik: d.kalicilik_tarih,
     kalicilikBekliyor: d.durum === 'kapandi' && !d.kalicilik_tarih && d.yeniden_kontrol != null,
     yenidenAcilma: d.yeniden_acilma, sonNot: d.son_not,

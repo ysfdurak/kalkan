@@ -160,6 +160,8 @@ export const SAHNELER = [
   { kod: 'sondurucu-onu', ad: 'Söndürücü önünde palet' },
   { kod: 'kablo', ad: 'Yıpranmış şarj kablosu' },
   { kod: 'duzenli-alan', ad: 'Düzenlenmiş alan' },
+  { kod: 'test-kaydi', ad: 'Onarım ve test kaydı' },
+  { kod: 'kablo-yeni', ad: 'Yenilenmiş şarj kablosu' },
   { kod: 'kullanim-disi', ad: 'Kullanım dışı etiketi' },
 ];
 
