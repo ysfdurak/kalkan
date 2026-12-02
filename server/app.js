@@ -12,6 +12,9 @@ import { gercekIp } from './gercek-ip.js';
 import { KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { alanYoneticisi } from './alanlar.js';
+import { csv, csvGonder } from './csv.js';
+import { OidcHatasi, oidcOlustur, rolBul } from './oidc.js';
+import { kancaOlustur } from './kanca.js';
 import { openStore } from './store.js';
 import { FOTO_SINIRI, fotoTemizle } from './foto.js';
 import { KISILER, ROLLER } from '../src/cekirdek/katalog.js';
@@ -22,7 +25,12 @@ const GOVDE_SINIRI = 16 * 1024;
 const CSP = "default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://olcum.ysfdurak.com; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const DEMO_KISI = { calisan: 'K-O01', amir: 'K-AKOC', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT' };
 
-export function createApp({ config, log = () => {}, simdi = Date.now }) {
+const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
+export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = globalThis.fetch }) {
+  const BASLANGIC = simdi();
+  // Web kancası (KANCA_URL): bildirim ve DÖF olayları kurumun sistemine. Kişisel veri: bildiren gönderilmez.
+  const kanca = kancaOlustur({ ...config.kanca, proje: 'kalkan', surum: SURUM, fetchFn, gunluk: log });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
   const appOrigin = new URL(config.appUrl).origin;
@@ -131,13 +139,27 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
     return beklenen.length === gelen.length && timingSafeEqual(beklenen, gelen);
   };
 
+  const ROL_ANASAYFA = { amir: '/bugun', uzman: '/masa', mudur: '/pano' }; // web/app.js ile aynı
+  const oidc = config.oidc?.acik
+    ? oidcOlustur({ issuer: config.oidc.issuer, istemci: config.oidc.istemci, sir: config.oidc.sir, grupAlani: config.oidc.grupAlani, donusUrl: `${config.appUrl}api/giris/oidc/donus`, fetchFn, simdi })
+    : null;
+
+  /** Kurum oturumu açar (parola ya da OIDC sonrası): çerez + denetim kaydı. */
+  function oturumAc(res, k, yontem) {
+    const token = randomBytes(32).toString('base64url');
+    kurumStore.run('DELETE FROM oturum WHERE bitis < ?', simdi());
+    kurumStore.run('INSERT INTO oturum (ozet, eposta, bitis) VALUES (?, ?, ?)', ozet(token).toString('hex'), k.eposta, simdi() + config.oturumSaat * 3_600_000);
+    kurumStore.denetim(k.kisi || k.eposta, 'giris', null, yontem === 'oidc' ? { yontem } : null, simdi());
+    cerezYaz(res, 'kalkan_oturum', token, config.oturumSaat * 3600);
+  }
+
   const SAHTE_OZET = parolaOzeti(randomBytes(12).toString('hex')); // olmayan kullanıcıda da bir scrypt harcanır
 
   /** İsteğin bağlamı: hangi alan (store) ve kim (oturum). */
-  function baglam(req) {
+  function baglam(req, res) {
     const c = cerezler(req);
     if (config.demo) {
-      const store = alanlar.ac(c.kalkan_alan);
+      const store = alanlar.ac(c.kalkan_alan, res); // yanıt bitene kadar alan kapanmaz
       if (!store) return { store: null, oturum: null };
       const rol = ROLLER[c.kalkan_rol] ? c.kalkan_rol : 'uzman';
       const kisi = KISILER.find((k) => k.kod === DEMO_KISI[rol]);
@@ -160,12 +182,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
       if (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site'])) return json(res, 403, { hata: 'İstek kaynağı reddedildi.' });
     }
     const kim = ziyaretci(req);
-    const { store, oturum } = baglam(req);
+    const { store, oturum } = baglam(req, res);
     const q = Object.fromEntries(sorgu);
 
     // --- Alan ve oturum gerektirmeyenler ---------------------------------------
     if (path === '/api/oturum' && yontem === 'GET') {
-      return json(res, 200, { demo: config.demo, alan: !!store && config.demo, oturum: oturum && { rol: oturum.rol, ad: oturum.ad, rolAd: ROLLER[oturum.rol].ad } });
+      return json(res, 200, { demo: config.demo, alan: !!store && config.demo, oidc: oidc ? { dugme: config.oidc.dugmeMetni } : null, oturum: oturum && { rol: oturum.rol, ad: oturum.ad, rolAd: ROLLER[oturum.rol].ad } });
     }
     if (path === '/api/demo' && yontem === 'POST') {
       if (!config.demo) return json(res, 404, { hata: 'Bulunamadı.' });
@@ -182,12 +204,51 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
       // Kullanıcı yoksa da aynı süreyi harca (var olan e-postaları zamanlamayla ayırt etmek zorlaşsın).
       const dogru = k ? parolaDogru(g.parola, k.parola) : (parolaDogru(String(g.parola), SAHTE_OZET), false);
       if (!dogru) return json(res, 401, { hata: 'E-posta ya da parola hatalı.' });
-      const token = randomBytes(32).toString('base64url');
-      kurumStore.run('DELETE FROM oturum WHERE bitis < ?', simdi());
-      kurumStore.run('INSERT INTO oturum (ozet, eposta, bitis) VALUES (?, ?, ?)', ozet(token).toString('hex'), k.eposta, simdi() + config.oturumSaat * 3_600_000);
-      kurumStore.denetim(k.kisi || k.eposta, 'giris', null, null, simdi());
-      cerezYaz(res, 'kalkan_oturum', token, config.oturumSaat * 3600);
+      oturumAc(res, k, 'parola');
       return json(res, 200, { tamam: true });
+    }
+    // Kurum hesabıyla giriş (OIDC). Rol: OIDC_ROLLER eşlemesi varsa gruplardan (kullanıcı ilk girişte açılır, rolü her
+    // girişte gruptan güncellenir); yoksa yalnız önceden eklenmiş kullanıcı girer ve rolü Kalkan'daki kayıttır.
+    if (path === '/api/giris/oidc' && yontem === 'GET') {
+      if (!oidc) return json(res, 404, { hata: 'Bulunamadı.' });
+      if (!sinirla(`giris:${kim}`, 30, 15 * 60_000, req)) return json(res, 429, { hata: 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.' });
+      let hedef;
+      try {
+        hedef = await oidc.baslat();
+      } catch (err) {
+        if (!(err instanceof OidcHatasi) && err?.name !== 'TimeoutError' && !(err instanceof TypeError)) throw err;
+        log(`OIDC: kimlik sağlayıcıya ulaşılamadı: ${err.message}`);
+        hedef = `${config.appUrl}#/giris?oidc=hata`;
+      }
+      res.writeHead(302, { location: hedef, 'cache-control': 'no-store' });
+      return res.end();
+    }
+    if (path === '/api/giris/oidc/donus' && yontem === 'GET') {
+      if (!oidc) return json(res, 404, { hata: 'Bulunamadı.' });
+      const geri = (kod) => { res.writeHead(302, { location: `${config.appUrl}#/giris?oidc=${kod}`, 'cache-control': 'no-store' }); res.end(); };
+      let kimlik;
+      try {
+        kimlik = await oidc.tamamla(Object.fromEntries(new URL(req.url, 'http://x').searchParams));
+      } catch (err) {
+        if (!(err instanceof OidcHatasi)) throw err;
+        log(`OIDC girişi tamamlanamadı: ${err.message}`);
+        return geri('hata');
+      }
+      const rol = rolBul(kimlik.gruplar, config.oidc.esleme);
+      let k = kurumStore.get('SELECT * FROM kullanici WHERE eposta = ?', kimlik.eposta);
+      if (rol && (!k || k.rol !== rol)) {
+        kurumStore.run(`INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, 'oidc', ?)
+          ON CONFLICT(eposta) DO UPDATE SET rol = excluded.rol`, kimlik.eposta, kimlik.ad, rol, kimlik.eposta, simdi());
+        kurumStore.denetim('oidc', k ? 'kullanici_rolu' : 'kullanici_eklendi', kimlik.eposta, { rol, kaynak: 'kurum grubu' }, simdi());
+        k = kurumStore.get('SELECT * FROM kullanici WHERE eposta = ?', kimlik.eposta);
+      }
+      if (!k || (config.oidc.esleme.length && !rol)) {
+        log(`OIDC: ${kimlik.eposta} için Kalkan'da hesap ya da rol yok.`);
+        return geri('yetki');
+      }
+      oturumAc(res, k, 'oidc');
+      res.writeHead(302, { location: `${config.appUrl}#${ROL_ANASAYFA[k.rol] ?? '/'}`, 'cache-control': 'no-store' });
+      return res.end();
     }
     if (path === '/api/cikis' && yontem === 'POST') {
       const token = cerezler(req).kalkan_oturum;
@@ -219,7 +280,9 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
       if (!oturum?.rol || oturum.rol === 'calisan') {
         if (!sinirla(`bildirim:${kim}`, config.saatlikBildirim, 3_600_000, req)) return json(res, 429, { hata: 'Bu saat içinde çok sayıda bildirim gönderildi. Acil bir durumsa amirinize haber verin.' });
       }
-      return json(res, 201, servis.bildirimEkle(oturum, g));
+      const r = servis.bildirimEkle(oturum, g);
+      if (!r.tekrar) kanca.gonder('bildirim_alindi', { id: r.id, takip: r.takip, tur: r.tur, kategori: g.kategori, bolge: g.bolge });
+      return json(res, 201, r);
     }
     if (path === '/api/fotograf' && yontem === 'POST') {
       if (config.demo) throw new KuralHatasi('Demoda gerçek fotoğraf yüklenmez; hazır sahne görsellerinden seçin.');
@@ -249,6 +312,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
       if (path === '/api/bildirimler') return json(res, 200, servis.bildirimler(oturum, q));
       if (path === '/api/riskler') return json(res, 200, servis.riskler(oturum));
       if (path === '/api/dof') return json(res, 200, servis.doflar(oturum, q));
+      // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
+      if (path === '/api/disa/riskler.csv' || path === '/api/disa/dof.csv') {
+        const { basliklar, satirlar } = path.endsWith('riskler.csv') ? servis.disaRiskler(oturum) : servis.disaDoflar(oturum);
+        const gun = new Date(simdi() + 3 * 3600e3).toISOString().slice(0, 10);
+        return csvGonder(res, `kalkan-${path.endsWith('riskler.csv') ? 'risk-kaydi' : 'dof'}-${gun}.csv`, csv(basliklar, satirlar));
+      }
       if (path === '/api/kontroller') return json(res, 200, servis.kontroller(oturum));
       if (path === '/api/denetim') return json(res, 200, servis.denetimKaydi(oturum, q));
       let m;
@@ -263,7 +332,11 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
     if (path === '/api/riskler') return json(res, 201, servis.riskEkle(oturum, g));
     if ((m = /^\/api\/riskler\/(R-\d{2,3})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
     if ((m = /^\/api\/riskler\/(R-\d{2,3})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
-    if (path === '/api/dof') return json(res, 201, servis.dofAc(oturum, g));
+    if (path === '/api/dof') {
+      const r = servis.dofAc(oturum, g);
+      kanca.gonder('dof_acildi', { id: r.id, risk: String(g.risk), onlemTuru: g.onlemTuru ?? null, sorumlu: g.sorumlu ?? null, termin: g.termin ?? null });
+      return json(res, 201, r);
+    }
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/durum$/.exec(path))) return json(res, 200, servis.dofDurum(oturum, m[1], g));
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/kalicilik$/.exec(path))) return json(res, 200, servis.kalicilik(oturum, m[1], g));
     if (path === '/api/kontroller') return json(res, 201, servis.kontrolEkle(oturum, g));
@@ -281,7 +354,8 @@ export function createApp({ config, log = () => {}, simdi = Date.now }) {
     }
     const path = url.pathname;
     try {
-      if (path === '/healthz') return json(res, 200, { ok: true });
+      // İzleme (Uptime Kuma vb.): sürüm ve çalışma süresi; süre küçülürse sunucu yeniden başlamıştır. Sürüm GitHub'da zaten açık.
+      if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
       if (yukTestiMi(req)) testIstekleri.add(req);
       if (!sinirla(`genel:${ziyaretci(req)}`, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');

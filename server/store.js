@@ -68,6 +68,9 @@ export function openStore(dosya) {
   for (const tablo of ['dof', 'onlem']) {
     if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some((c) => c.name === 'onlem_turu')) db.exec(`ALTER TABLE ${tablo} ADD COLUMN onlem_turu TEXT`);
   }
+  // Bağlantısız bildirim: telefonda bekleyen bildirim tekrar gönderilirse bir kez yazılsın (istemci kimliği).
+  if (!db.prepare('PRAGMA table_info(bildirim)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE bildirim ADD COLUMN istemci_id TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   const hazir = new Map();
   /** Hazırlanmış sorgular önbelleklenir (aynı SQL tekrar derlenmez). */
   const q = (sql) => {

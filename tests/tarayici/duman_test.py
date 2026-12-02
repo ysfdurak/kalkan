@@ -16,7 +16,7 @@ with sync_playwright() as p:
     hatalar = []
     for ad, boyut, koyu in [("masaustu", {"width": 1280, "height": 900}, False), ("koyu", {"width": 1280, "height": 900}, True), ("telefon", {"width": 390, "height": 844}, False)]:
         sayfa = tarayici.new_context(viewport=boyut, color_scheme="dark" if koyu else "light").new_page()
-        sayfa.on("console", lambda m, ad=ad: hatalar.append(f"{ad}: {m.text}") if m.type in ("error", "warning") else None)
+        sayfa.on("console", lambda m, ad=ad: hatalar.append(f"{ad}: {m.text}") if m.type in ("error", "warning") and "ERR_INTERNET_DISCONNECTED" not in m.text else None)
         sayfa.on("pageerror", lambda e, ad=ad: hatalar.append(f"{ad}: {e}"))
         sayfa.goto(adres)
         sayfa.click("text=Deneme alanını aç")
@@ -53,6 +53,26 @@ with sync_playwright() as p:
             assert sayfa.locator("main li .rozet:has-text('Mühendislik önlemi')").count() >= 1
             assert sayfa.locator("main li .rozet:has-text('İdari önlem')").count() >= 1, "sentetik veride idari DÖF'ler rozetli"
             sayfa.screenshot(path=str(cikti / "dof-onlem-turu.png"), full_page=False)
+        # Bağlantısız ramak kala (Aralık 2026): ağ yokken saklanır, ağ gelince bir kez gönderilir ve takip kodu görünür
+        if ad == "telefon":
+            sayfa.evaluate("() => fetch('api/rol', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({rol: 'calisan'})})")
+            sayfa.goto(adres + "#/bildir")
+            sayfa.reload()
+            sayfa.wait_for_selector("text=Ramak kala bildir")
+            sayfa.locator("main .cipler button").first.click()
+            sayfa.select_option("#bildir-bolge", "TP")
+            sayfa.locator("main textarea").fill("Toplama koridorunda yağ lekesi, bağlantı yoktu.")
+            sayfa.context.set_offline(True)
+            sayfa.get_by_role("button", name="Gönder").click()
+            sayfa.wait_for_selector("text=Bağlantı yok: bildirimin telefonda saklandı")
+            sayfa.wait_for_selector("#bekleyen-serit:not(.gizli)")
+            sayfa.screenshot(path=str(cikti / "bildirim-baglantisiz.png"))
+            sayfa.context.set_offline(False)
+            sayfa.evaluate("window.dispatchEvent(new Event('online'))")
+            sayfa.wait_for_selector("text=Bekleyen bildirim gönderildi")
+            sayfa.goto(adres + "#/takip")
+            sayfa.wait_for_selector("text=Bu telefondan gönderdiklerin")
+            sayfa.evaluate("() => fetch('api/rol', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({rol: 'uzman'})})")
         sayfa.goto(adres + "#/harita")
         sayfa.reload()
         sayfa.wait_for_selector("svg.plan rect.bolge")

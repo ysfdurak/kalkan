@@ -1,6 +1,9 @@
 // Ayarlar: hepsi ortam değişkeninden okunur (.env.example). Hatalar toplu döner; sunucu eksik ayarla başlamaz.
 import { dirname, join, resolve } from 'node:path';
+import { kancaAyari } from './kanca.js';
 import { fileURLToPath } from 'node:url';
+import { oidcAyari } from './oidc.js';
+import { ROLLER } from '../src/cekirdek/katalog.js';
 
 const kok = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sayi = (v, varsayilan, alt, ust) => Math.min(ust, Math.max(alt, Number.isFinite(Number(v)) && v !== '' && v != null ? Math.round(Number(v)) : varsayilan));
@@ -33,7 +36,18 @@ export function loadConfig(env = process.env) {
   const mcpAnahtarlari = anahtarlar(env.MCP_ANAHTARLARI, 'MCP_ANAHTARLARI', errors);
   if (mcpEnabled && !mcpAnahtarlari.length) errors.push('MCP_ENABLED=true için MCP_ANAHTARLARI gerekli (anahtarsız MCP kapısı açılmaz).');
 
+  // Kurum girişi (OpenID Connect: Entra ID, Google Workspace, Keycloak...). Boşsa yalnız e-posta + parola.
+  const oidc = oidcAyari(env);
+  errors.push(...oidc.hatalar);
+  if (oidc.acik && demo) errors.push('OIDC_ISSUER yalnız kurum kurulumunda kullanılır (DEMO_MODE=false).');
+  for (const [, rol] of oidc.esleme ?? []) {
+    if (!ROLLER[rol] || rol === 'calisan') errors.push(`OIDC_ROLLER: "${rol}" giriş yapabilen bir rol değil (${Object.keys(ROLLER).filter((r) => r !== 'calisan').join(', ')}).`);
+  }
+
   const dataDir = resolve(env.DATA_DIR || join(kok, 'tmp', 'data'));
+  // Web kancası: olaylar kurumun kendi sistemine (Teams/Power Automate, ERP ara katmanı) imzalı JSON olarak gider. Boşsa kapalı.
+  const kanca = kancaAyari(env);
+  errors.push(...kanca.hatalar);
   return {
     errors,
     appUrl,
@@ -57,5 +71,7 @@ export function loadConfig(env = process.env) {
     mcpAnahtarlari,
     // Geçici yük testi anahtarı: X-Yuk-Testi başlığıyla gelen istekler hız ve alan sınırlarına girmez. Test bitince silinmeli.
     yukTestiAnahtari,
+    kanca: { url: kanca.url, sir: kanca.sir },
+    oidc,
   };
 }

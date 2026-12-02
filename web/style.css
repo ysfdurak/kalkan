@@ -216,3 +216,5 @@ details > summary { cursor: pointer; color: var(--ana); font-weight: 600; }
   .kart { padding: 13px; }
   .takip-kod { font-size: 1.6rem; }
 }
+
+.bekleyen-serit { margin: 0; padding: .5rem 1rem; text-align: center; background: var(--uyari-acik); color: var(--uyari); border-bottom: 1px solid var(--uyari); font-size: .9rem; }

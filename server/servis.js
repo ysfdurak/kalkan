@@ -142,9 +142,20 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
     },
 
     // --- Bildirim --------------------------------------------------------------------
-    /** Ramak kala (herkes, giriş gerekmez) ya da saha turu bulgusu (amir, uzman). */
+    /**
+     * Ramak kala (herkes, giriş gerekmez) ya da saha turu bulgusu (amir, uzman).
+     * Bağlantısız bildirim: telefon bağlantı yokken saklar, sonra gönderir. istemciId aynı bildirimi bir kez yazdırır;
+     * tarihMs bildirimin telefonda yazıldığı an (en çok 24 saat geriye; daha eskisi gönderildiği ana yazılır).
+     */
     bildirimEkle(oturum, g) {
-      const an = simdi();
+      const simdiki = simdi();
+      const istemciId = g.istemciId == null ? null : String(g.istemciId);
+      if (istemciId != null && !/^[A-Za-z0-9-]{8,64}$/.test(istemciId)) throw new KuralHatasi('İstemci kimliği geçersiz.');
+      if (istemciId) {
+        const onceki = store.get('SELECT id, takip, tur FROM bildirim WHERE istemci_id = ?', istemciId);
+        if (onceki) return { ...onceki, tekrar: true };
+      }
+      const an = istemciId && sayiMi(g.tarihMs) && g.tarihMs <= simdiki && g.tarihMs >= simdiki - 24 * 3_600_000 ? Math.round(g.tarihMs) : simdiki;
       const tur = g.tur === 'bulgu' ? 'bulgu' : 'ramak_kala';
       if (tur === 'bulgu') yetki(oturum, 'bulgu');
       const etiket = tur === 'bulgu'
@@ -162,15 +173,23 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       const aciklama = metin(g.aciklama, 'Açıklama', { min: 10, max: 600 });
       // Ramak kala anonim olabilir: çalışan adını yazmayı seçmedikçe kimlik tutulmaz.
       const bildiren = oturum?.kisi && (tur === 'bulgu' || g.adimiYaz === true) ? oturum.kisi : null;
-      return store.islem(() => {
+      const yaz = () => store.islem(() => {
         const id = store.sonrakiId('bildirim', 'B-', 4);
         const takip = yeniTakip();
-        store.run(`INSERT INTO bildirim (id, takip, tur, etiket, kategori, bolge, x, y, aciklama, bildiren, tarih, durum)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yeni')`, id, takip, tur, etiket, g.kategori, bolge.kod, x, y, aciklama, bildiren, an);
+        store.run(`INSERT INTO bildirim (id, takip, tur, etiket, kategori, bolge, x, y, aciklama, bildiren, tarih, durum, istemci_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yeni', ?)`, id, takip, tur, etiket, g.kategori, bolge.kod, x, y, aciklama, bildiren, an, istemciId);
         const foto = fotoEkle(g.fotolar, 'bildirim', id, 'kanit', bildiren, an);
-        store.denetim(oturum?.kisi || 'anonim', 'bildirim_eklendi', id, { tur, etiket, foto: foto.length }, an);
-        return { id, takip, tur };
+        store.denetim(oturum?.kisi || 'anonim', 'bildirim_eklendi', id, { tur, etiket, foto: foto.length, gecikmeli: an !== simdiki || undefined }, simdiki);
+        return { id, takip, tur, tekrar: false };
       });
+      try {
+        return yaz();
+      } catch (err) {
+        // Aynı bildirim iki sekmeden aynı anda geldi: ikincisi ilkinin kaydını döner.
+        const onceki = istemciId && /UNIQUE/.test(err.message) ? store.get('SELECT id, takip, tur FROM bildirim WHERE istemci_id = ?', istemciId) : null;
+        if (!onceki) throw err;
+        return { ...onceki, tekrar: true };
+      }
     },
 
     /** Takip kodu ile sorgu: bildiren kişi ad vermeden ne olduğunu görür. Başka kişi adı dönmez. */
@@ -352,6 +371,22 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       const an = simdi();
       const satirlar = q.durum ? store.all('SELECT * FROM dof WHERE durum = ? ORDER BY olusturma DESC', String(q.durum)) : store.all('SELECT * FROM dof ORDER BY olusturma DESC');
       return { doflar: satirlar.map((d) => dofOzet(d, an)) };
+    },
+
+    /** Dışa aktarma (Excel'de açılan CSV): risk kaydı ve DÖF listesi. Okuma yetkisi gerekir; kişisel veri yalnız sorumlu adı. */
+    disaRiskler(oturum) {
+      const gun = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
+      return {
+        basliklar: ['Risk no', 'Bölge', 'Tehlike', 'Risk', 'Mevcut önlem', 'Olasılık (O)', 'Frekans (F)', 'Şiddet (Ş)', 'Risk puanı (R = O×F×Ş)', 'Sınıf', 'Açık DÖF', 'Son 90 gün bildirim', 'Dışa aktarma günü'],
+        satirlar: this.riskler(oturum).riskler.map((r) => [r.id, r.bolgeAd, r.tehlike, r.risk, r.onlem, r.o, r.f, r.s, r.R, r.sinifAd, r.acikDof, r.bildirim90, gun(simdi())]),
+      };
+    },
+    disaDoflar(oturum) {
+      const gun = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
+      return {
+        basliklar: ['DÖF no', 'Risk no', 'Faaliyet', 'Önlem türü', 'Sorumlu', 'Termin', 'Durum', 'Gecikti', 'Açılış', 'Kapanış', 'Son not'],
+        satirlar: this.doflar(oturum).doflar.map((d) => [d.id, d.risk, d.aciklama, d.onlemTuruAd, d.sorumluAd, gun(d.termin), d.durumAd, d.gecikti, gun(d.olusturma), gun(d.kapanis), d.sonNot]),
+      };
     },
 
     dofDetay(oturum, id) {
