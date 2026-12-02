@@ -268,3 +268,13 @@ test('dışa aktarma: risk kaydı ve DÖF Excel CSV olarak iner; çalışan rol�
   assert.match(riskler, /\r\nR-01;/, 'risk satırı');
   assert.doesNotMatch(riskler, /\r\n[=+@]/, 'formül ile başlayan hücre yok');
 });
+
+test('sağlık denetimi: sürüm ve çalışma süresi (izleme aracı için)', async (t) => {
+  const s = await sunucu({});
+  t.after(s.kapat);
+  const r = await s.istek('/healthz');
+  assert.equal(r.durum, 200);
+  assert.equal(r.veri.ok, true);
+  assert.match(r.veri.surum, /^\d+\.\d+\.\d+$/);
+  assert.ok(Number.isInteger(r.veri.calismaSn) && r.veri.calismaSn >= 0);
+});
