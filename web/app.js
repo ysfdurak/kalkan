@@ -342,12 +342,23 @@ function girisSayfasi(main) {
   const eposta = el('input', { type: 'email', autocomplete: 'username', required: true });
   const parola = el('input', { type: 'password', autocomplete: 'current-password', required: true });
   const hata = hataKutusu();
-  const dugme = el('button', { class: 'dugme', type: 'submit' }, 'Giriş yap');
+  const dugme = el('button', { class: D.oidc ? 'dugme ikincil' : 'dugme', type: 'submit' }, 'Giriş yap'); // kurum girişi açıksa asıl yol o
   const form = el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); islem(dugme, hata, async () => {
     await api('giris', { eposta: eposta.value, parola: parola.value }); await oturumYenile(); location.hash = ROL_ANASAYFA[D.oturum.rol]; yonlendir();
-  }); } }, el('h1', {}, 'Kalkan\'a giriş'), el('label', {}, 'E-posta', eposta), el('label', {}, 'Parola', parola), el('div', { class: 'dugmeler' }, dugme), hata,
+  }); } }, el('h1', {}, 'Kalkan\'a giriş'), ...kurumGirisi(), el('label', {}, 'E-posta', eposta), el('label', {}, 'Parola', parola), el('div', { class: 'dugmeler' }, dugme), hata,
   el('p', { class: 'ipucu' }, 'Ramak kala bildirmek için giriş gerekmez: sahadaki QR kodu okutun.'));
   main.append(form);
+}
+
+/** Kurum hesabıyla giriş (OIDC açıksa) ve dönüşteki hata iletisi. */
+function kurumGirisi() {
+  if (!D.oidc) return [];
+  const kod = new URLSearchParams(location.hash.split('?')[1] || '').get('oidc');
+  const ileti = { yetki: 'Kurum hesabınla giriş yapıldı ama Kalkan\'da rolün yok. İSG uzmanından seni eklemesini ya da BT\'den doğru gruba almasını iste.',
+    hata: 'Kurum girişi tamamlanamadı. Yeniden dene; sürerse BT\'ye haber ver.' }[kod];
+  return [ileti ? el('p', { class: 'form-hata', role: 'alert' }, ileti) : null,
+    el('div', { class: 'dugmeler' }, el('a', { class: 'dugme', href: 'api/giris/oidc' }, D.oidc.dugme)),
+    el('p', { class: 'ipucu' }, 'ya da e-posta ve parola ile:')];
 }
 
 /** Bildir: çalışan (ramak kala) ya da amir/uzman (saha turu bulgusu). */
@@ -826,7 +837,7 @@ async function rolSec(rol) {
 
 async function oturumYenile() {
   const o = await api('oturum', undefined, { sessiz: true });
-  D.demo = o.demo; D.alan = o.alan; D.oturum = o.oturum;
+  D.demo = o.demo; D.alan = o.alan; D.oturum = o.oturum; D.oidc = o.oidc;
   if ((D.alan || !D.demo) && !D.katalog) { try { D.katalog = await api('katalog', undefined, { sessiz: true }); } catch { /* alan yoksa sonra */ } }
   ustBar();
 }

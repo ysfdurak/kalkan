@@ -25,6 +25,7 @@ async function sunucu(env) {
       method: yontem || (govde !== undefined || ham ? 'POST' : 'GET'),
       headers: { ...(cerez ? { cookie: cerez } : {}), ...(govde !== undefined ? { 'content-type': 'application/json' } : {}), ...basliklar },
       body: ham ?? (govde !== undefined ? JSON.stringify(govde) : undefined),
+      redirect: 'manual', // OIDC yönlendirmeleri test içinde adım adım izlenir
     });
     for (const c of r.headers.getSetCookie()) {
       const [kv] = c.split(';');
