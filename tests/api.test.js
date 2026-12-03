@@ -316,3 +316,13 @@ test('web kancası: bildirim ve DÖF olayı imzalı gider; bildiren adı gönder
   assert.ok(!JSON.stringify(olaylar[0]).includes('bildiren'), 'kişi verisi yok');
   assert.ok(loadConfig({ DATA_DIR: tmpdir(), KANCA_URL: 'http://firma.test/x', KANCA_SIRRI: SIR }).errors.some((e) => e.includes('https')));
 });
+
+test('MCP varsayılan kapalı: demo ve kurum kipinde /mcp 404 (kurum kurulumu yapay zekâ bağlantısını kendisi açar)', async () => {
+  for (const env of [{}, { DEMO_MODE: 'false', BILDIRIM_KODU: 'kurum2026abc' }]) {
+    const { istek, kapat } = await sunucu(env);
+    try {
+      assert.equal((await istek('/mcp', { govde: {} })).durum, 404);
+      assert.equal((await istek('/mcp/' + MCP_ANAHTAR, { govde: {} })).durum, 404);
+    } finally { kapat(); }
+  }
+});
