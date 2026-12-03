@@ -32,6 +32,10 @@ const SEMA = `
     risk TEXT REFERENCES risk(id), uzman_notu TEXT, islem_tarihi INTEGER, isleyen TEXT);
   CREATE INDEX IF NOT EXISTS bildirim_tarih ON bildirim (tarih);
   CREATE INDEX IF NOT EXISTS bildirim_risk ON bildirim (risk, tarih);
+  CREATE INDEX IF NOT EXISTS bildirim_takip ON bildirim (takip);
+  CREATE INDEX IF NOT EXISTS bildirim_durum ON bildirim (durum);
+  CREATE INDEX IF NOT EXISTS bildirim_bolge ON bildirim (bolge, tarih);
+  CREATE INDEX IF NOT EXISTS bildirim_tur ON bildirim (tur, tarih);
   CREATE TABLE IF NOT EXISTS fotograf (
     id TEXT PRIMARY KEY, sahip_tur TEXT NOT NULL, sahip_id TEXT NOT NULL,
     asama TEXT NOT NULL CHECK (asama IN ('kanit', 'once', 'sonra', 'kalicilik', 'rapor')),
@@ -108,11 +112,21 @@ export function openStore(dosya, { gecici = false } = {}) {
       return deger;
     },
     /** Sıradaki kimlik: "B-0042", "D-007". Önek + sıfırla doldurulmuş sayı. */
+    // Sayaç meta tablosunda (yük testi, Aralık 2026): eski sorgu her eklemede tüm kimlikleri tarayıp sıralıyordu; kurum
+    // veritabanında on binlerce bildirimde işlemcinin %9'u buydu. Sayaç yoksa (eski dosya) bir kez taranır. Kimliği
+    // sayaç dışında yazan olursa (örnek veri üreteci) çakışmasın diye boş kimliğe kadar ilerlenir (birincil anahtar dizini).
     sonrakiId(tablo, onek, hane) {
       if (!['bildirim', 'dof', 'kontrol', 'fotograf', 'risk', 'onlem'].includes(tablo)) throw new Error('bilinmeyen tablo');
-      const r = q(`SELECT id FROM ${tablo} WHERE id LIKE ? ORDER BY length(id) DESC, id DESC LIMIT 1`).get(onek + '%');
-      const n = r ? Number(r.id.slice(onek.length)) + 1 : 1;
-      return onek + String(n).padStart(hane, '0');
+      const anahtar = `sira:${tablo}:${onek}`;
+      let n = Number(q('SELECT deger FROM meta WHERE anahtar = ?').get(anahtar)?.deger || 0);
+      if (!n) {
+        const r = q(`SELECT id FROM ${tablo} WHERE id LIKE ? ORDER BY length(id) DESC, id DESC LIMIT 1`).get(onek + '%');
+        n = r ? Number(r.id.slice(onek.length)) : 0;
+      }
+      let id;
+      do { n += 1; id = onek + String(n).padStart(hane, '0'); } while (q(`SELECT 1 FROM ${tablo} WHERE id = ?`).get(id));
+      q('INSERT INTO meta (anahtar, deger) VALUES (?, ?) ON CONFLICT(anahtar) DO UPDATE SET deger = excluded.deger').run(anahtar, String(n));
+      return id;
     },
     denetim(kim, eylem, nesne, ayrinti, tarih = Date.now()) {
       q('INSERT INTO denetim (tarih, kim, eylem, nesne, ayrinti) VALUES (?, ?, ?, ?, ?)').run(tarih, kim, eylem, nesne ?? null, ayrinti == null ? null : JSON.stringify(ayrinti));
