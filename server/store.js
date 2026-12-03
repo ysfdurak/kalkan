@@ -60,10 +60,16 @@ const SEMA = `
     id INTEGER PRIMARY KEY AUTOINCREMENT, tarih INTEGER NOT NULL, kim TEXT NOT NULL, eylem TEXT NOT NULL, nesne TEXT, ayrinti TEXT);
 `;
 
-/** Bir çalışma alanı dosyasını açar (yoksa oluşturur). */
-export function openStore(dosya) {
+// Demo alanları geçicidir (saatler içinde silinir): WAL yerine TRUNCATE ve synchronous=OFF. Yük testi (Aralık 2026):
+// 1000 eşzamanlı ziyaretçide alanlar sürekli açılıp kapanıyor; WAL'da her açılış -wal/-shm dosyası kurup her kapanış
+// checkpoint ve fsync yapıyordu (işlemcinin üçte biri). Geçici kipte açılış+sorgu+kapanış 1,4 ms → 0,14 ms.
+// Kurum dosyası ve vitrin WAL + tam eşitlemede kalır (veri kaybı olmasın).
+const SEMA_GECICI = SEMA.replace('PRAGMA journal_mode = WAL;', 'PRAGMA journal_mode = TRUNCATE;\n  PRAGMA synchronous = OFF;');
+
+/** Bir çalışma alanı dosyasını açar (yoksa oluşturur). gecici: demo alanı (bkz. SEMA_GECICI). */
+export function openStore(dosya, { gecici = false } = {}) {
   const db = new DatabaseSync(dosya);
-  db.exec(SEMA);
+  db.exec(gecici ? SEMA_GECICI : SEMA);
   // Önlem türü (kontrol hiyerarşisi, Aralık 2026): eski dosyalara sütun eklenir; eski kayıtlarda boş kalır.
   for (const tablo of ['dof', 'onlem']) {
     if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some((c) => c.name === 'onlem_turu')) db.exec(`ALTER TABLE ${tablo} ADD COLUMN onlem_turu TEXT`);

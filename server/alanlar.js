@@ -40,7 +40,7 @@ export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
       if (liste.length >= config.demoIpSaat) throw new KuralHatasi('Bu bağlantıdan bu saat içinde çok sayıda deneme alanı açıldı. Biraz sonra tekrar deneyin.', { durum: 429 });
       if (sayi() >= config.demoMax) throw new KuralHatasi('Şu anda çok sayıda deneme alanı açık. Birkaç saat sonra tekrar deneyin.', { durum: 503 });
       const id = randomBytes(16).toString('base64url').slice(0, 22);
-      const store = openStore(dosya(id));
+      const store = openStore(dosya(id), { gecici: true });
       alaniDoldur(store, an);
       acik.set(id, { store, son: an, kullanan: 0 });
       ipSayac.set(ipAnahtari, [...liste, an]);
@@ -55,7 +55,7 @@ export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
       let a = acik.get(id);
       if (!a) {
         if (!existsSync(dosya(id))) return null;
-        a = { store: openStore(dosya(id)), son: 0, kullanan: 0 };
+        a = { store: openStore(dosya(id), { gecici: true }), son: 0, kullanan: 0 };
         acik.set(id, a);
       }
       if (sahip) {
