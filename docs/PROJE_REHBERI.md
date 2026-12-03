@@ -169,7 +169,7 @@ Ders: Ekran metni bir işlem istiyorsa ("fotoğrafa bak"), o işlemin malzemesi 
 | --- | --- | --- | --- |
 | 1 | Canlıda 14 gün kararlı | VPS'te `docker inspect kalkan --format '{{.RestartCount}} {{.State.StartedAt}}'` ve `docker stats kalkan --no-stream` | Kullanıcıda (yeniden başlama 0, bellek < 300 MB) |
 | 2 | İlk kez gelen biri yardımsız kullanır | "3 dakikalık deneme"nin 5 görevi temiz tarayıcıyla | Tamam (5/5, bulgular düzeltildi) |
-| 3 | Kurallar İSG uzmanınca onaylı | Fine-Kinney tablosu, kontrol periyotları, öneri eşikleri ve "puan düşüşü kanıt ister" kuralı | Kullanıcıda |
+| 3 | Kurallar "örnek" olarak işaretli | Alt bilgide ve belgede "kurallar örnektir, kurumda İSG uzmanıyla doğrulayın" notu. Uzman onayı beklenmeden yayımlanmasına karar verildi (3 Aralık 2026); onay kurum kurulumunda alınır, sorulacaklar [KIYAS.md](KIYAS.md)'de | Tamam (karar) |
 | 4 | Telefonda bildirim | Android'de QR'dan açıp plana dokunarak bir ramak kala gönder | Kullanıcıda |
 
 ## 9a. Kıyas: Fine-Kinney tablosu ve kontrol hiyerarşisi (2 Aralık 2026)
