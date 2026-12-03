@@ -3,17 +3,34 @@
 Ağırlıklar (alan uzmanı gözüyle, 300 kişilik bir depo): çalışanlar telefondan ramak kala bildirir ve takip eder;
 vardiya amirleri günün bildirimlerine bakar; İSG uzmanı masasında DÖF açar; müdür panoya arada bir bakar.
 Çalıştırma: python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --senaryo tests/yuk/senaryo.py ...
+Kurum kipi (tek veritabanı, girişli): YUK_KURUM_PAROLA ve YUK_BILDIRIM_KODU verilirse çalışan QR bağlantısıyla (?kod=)
+bildirir, diğer roller yuk-<rol>@firma.test ile giriş yapar (hesaplar: tools/yuk-kurum-tohum.mjs).
 """
+import os
 import random
 
 ROLLER = {"calisan": 8, "amir": 3, "uzman": 1, "mudur": 1}
 ROL_EKRAN = {"calisan": 390, "amir": 390}
 ANA = {"uzman": "#/masa", "mudur": "#/pano", "amir": "#/bugun", "calisan": "#/bildir"}
 ADRES = {}
+KURUM_PAROLA = os.environ.get("YUK_KURUM_PAROLA")
+KOD = os.environ.get("YUK_BILDIRIM_KODU")
 
 
 def basla(sayfa, adres, rol):
     ADRES[id(sayfa)] = adres
+    if KURUM_PAROLA:
+        if rol == "calisan":
+            sayfa.goto(adres + f"#/bildir?kod={KOD}")
+            sayfa.wait_for_selector("#bildir-bolge")
+            return
+        sayfa.goto(adres)
+        sayfa.fill("input[type=email]", f"yuk-{rol}@firma.test")
+        sayfa.fill("input[type=password]", KURUM_PAROLA)
+        sayfa.get_by_role("button", name="Giriş yap").click()
+        sayfa.wait_for_url("**" + ANA[rol])
+        sayfa.wait_for_selector("main h1")
+        return
     sayfa.goto(adres)
     sayfa.click("text=Deneme alanını aç")
     sayfa.wait_for_selector("button.rol-karti")
@@ -35,7 +52,7 @@ def git(sayfa, yol, bekle="main h1"):
 
 
 def bildirim_ac(sayfa):
-    git(sayfa, "#/bildir", "#bildir-bolge")
+    git(sayfa, f"#/bildir?kod={KOD}" if KURUM_PAROLA and KOD else "#/bildir", "#bildir-bolge")
     # Amir ve uzman aynı formu "saha turu bulgusu" olarak açar (tür çipleri + bulgu türü); çalışan doğrudan ramak kala.
     sayfa.locator("main .cipler[aria-label='Ne oldu?'] button").nth(random.randrange(3)).click()
     sayfa.select_option("#bildir-bolge", random.choice(["TP", "SV", "MK"]))
