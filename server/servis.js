@@ -56,7 +56,9 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
   const riskOnerileri = (r, an = simdi()) => oneriler(
     { o: r.o, f: r.f, s: r.s },
     {
-      bildirimler: store.all('SELECT id, tarih, tur FROM bildirim WHERE risk = ?', r.id),
+      // Öneri yalnız son ramakKalaGun günün ramak kalalarına bakar: hepsini okumak kurum veritabanında (1000 kişi, aylarca
+      // bildirim) risk listesini saniyelere çıkarıyordu (yük testi, Aralık 2026). (risk, tarih) dizini kullanılır.
+      bildirimler: store.all("SELECT id, tarih, tur FROM bildirim INDEXED BY bildirim_risk WHERE risk = ? AND tarih >= ? AND tarih <= ? AND tur = 'ramak_kala'", r.id, an - AYARLAR.ramakKalaGun * GUN, an),
       kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
       doflar: store.all('SELECT id, durum, onlem_turu AS onlemTuru, yeniden_acilma AS yenidenAcilma, yeniden_acilma_tarihi AS yenidenAcilmaTarihi FROM dof WHERE risk = ?', r.id),
       sonGozden: sonGozden(r.id),
@@ -527,21 +529,22 @@ export function servisOlustur({ store, simdi = Date.now, demo = true }) {
       const doflar = store.all('SELECT * FROM dof').map((d) => dofOzet(d, an));
       const kontroller = VARLIKLAR.map((v) => varlikDurumu(v, an));
       const ayBasi = (t) => { const d = new Date(t + 3 * 3_600_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; };
+      // 12 ay ve 5S bölge sayıları tek taramada (yük testi, Aralık 2026): eskiden ay başına üç, bölge başına iki sayım
+      // sorgusu vardı (40 bin bildirimde pano ~0,3 sn). Ay anahtarı Türkiye saatiyle (UTC+3).
       const aylar = [];
+      const ilkAy = (() => { const d = new Date(ayBasi(an) + 3 * 3_600_000); d.setUTCMonth(d.getUTCMonth() - 11); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; })();
+      const aySayim = new Map(store.all(`SELECT strftime('%Y-%m', (tarih + 10800000) / 1000, 'unixepoch') AS ay,
+          sum(tur = 'ramak_kala') AS ramakKala, sum(tur = 'bulgu' AND etiket LIKE '%isg%') AS isgBulgu, sum(tur = 'bulgu' AND etiket LIKE '%5s%') AS besS
+        FROM bildirim WHERE tarih >= ? AND tarih < ? GROUP BY ay`, ilkAy, an + GUN).map((r) => [r.ay, r]));
       for (let i = 11, b = ayBasi(an); i >= 0; i--) {
         const d = new Date(b + 3 * 3_600_000); d.setUTCMonth(d.getUTCMonth() - i);
-        const bas = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000;
-        const sonD = new Date(bas + 3 * 3_600_000); sonD.setUTCMonth(sonD.getUTCMonth() + 1);
-        const son = Date.UTC(sonD.getUTCFullYear(), sonD.getUTCMonth(), 1) - 3 * 3_600_000;
-        const say = (sql) => store.get(`SELECT count(*) n FROM bildirim WHERE tarih >= ? AND tarih < ? AND ${sql}`, bas, son).n;
-        aylar.push({ ay: new Date(bas + 3 * 3_600_000).toISOString().slice(0, 7), ramakKala: say("tur = 'ramak_kala'"),
-          isgBulgu: say("tur = 'bulgu' AND etiket LIKE '%isg%'"), besS: say("tur = 'bulgu' AND etiket LIKE '%5s%'") });
+        const ay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString().slice(0, 7);
+        const r = aySayim.get(ay);
+        aylar.push({ ay, ramakKala: r?.ramakKala ?? 0, isgBulgu: r?.isgBulgu ?? 0, besS: r?.besS ?? 0 });
       }
-      const besS = BOLGELER.map((b) => {
-        const acik = store.get("SELECT count(*) n FROM bildirim WHERE bolge = ? AND etiket LIKE '%5s%' AND durum = 'yeni'", b.kod).n;
-        const son30 = store.get("SELECT count(*) n FROM bildirim WHERE bolge = ? AND etiket LIKE '%5s%' AND tarih >= ?", b.kod, an - 30 * GUN).n;
-        return { bolge: b.kod, ad: b.ad, acik, son30 };
-      });
+      const bolgeSayim = new Map(store.all(`SELECT bolge, sum(durum = 'yeni') AS acik, sum(tarih >= ?) AS son30
+        FROM bildirim WHERE etiket LIKE '%5s%' GROUP BY bolge`, an - 30 * GUN).map((r) => [r.bolge, r]));
+      const besS = BOLGELER.map((b) => ({ bolge: b.kod, ad: b.ad, acik: bolgeSayim.get(b.kod)?.acik ?? 0, son30: bolgeSayim.get(b.kod)?.son30 ?? 0 }));
       return {
         simdi: an,
         sayilar: {

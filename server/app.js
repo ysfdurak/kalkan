@@ -5,7 +5,7 @@
 //   Demo  : "kalkan_alan" çerezi ziyaretçinin kendi alanını, "kalkan_rol" çerezi seçtiği rolü taşır (rol seçimi demonun parçası).
 //   Kurum : "kalkan_oturum" çerezi; veritabanında yalnız özeti durur. Giriş yapmadan yalnız ramak kala bildirilebilir
 //           (QR'daki BILDIRIM_KODU ile) ve takip kodu sorgulanabilir.
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { gercekIp } from './gercek-ip.js';
@@ -131,11 +131,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     const tuzP = randomBytes(16);
     return `scrypt$${tuzP.toString('base64url')}$${scryptSync(parola, tuzP, 64).toString('base64url')}`;
   };
-  const parolaDogru = (parola, kayit) => {
+  // Arka iş parçacığında (yük testi, Aralık 2026: kurum kipinde 1000 girişte scryptSync olay döngüsünü kilitliyordu)
+  const parolaDogru = async (parola, kayit) => {
     const [, t, h] = String(kayit).split('$');
     if (!t || !h) return false;
     const beklenen = Buffer.from(h, 'base64url');
-    const gelen = scryptSync(String(parola), Buffer.from(t, 'base64url'), 64);
+    const gelen = await new Promise((ok, hata) => scrypt(String(parola), Buffer.from(t, 'base64url'), 64, (err, k) => (err ? hata(err) : ok(k))));
     return beklenen.length === gelen.length && timingSafeEqual(beklenen, gelen);
   };
 
@@ -202,7 +203,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       const g = await readJson(req);
       const k = kurumStore.get('SELECT * FROM kullanici WHERE eposta = ?', String(g.eposta || '').trim().toLowerCase());
       // Kullanıcı yoksa da aynı süreyi harca (var olan e-postaları zamanlamayla ayırt etmek zorlaşsın).
-      const dogru = k ? parolaDogru(g.parola, k.parola) : (parolaDogru(String(g.parola), SAHTE_OZET), false);
+      const dogru = k ? await parolaDogru(g.parola, k.parola) : (await parolaDogru(String(g.parola), SAHTE_OZET), false);
       if (!dogru) return json(res, 401, { hata: 'E-posta ya da parola hatalı.' });
       oturumAc(res, k, 'parola');
       return json(res, 200, { tamam: true });
