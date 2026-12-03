@@ -29,14 +29,14 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 
 export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = globalThis.fetch }) {
   const BASLANGIC = simdi();
-  // Web kancası (KANCA_URL): bildirim ve DÖF olayları kurumun sistemine. Kişisel veri: bildiren gönderilmez.
-  const kanca = kancaOlustur({ ...config.kanca, proje: 'kalkan', surum: SURUM, fetchFn, gunluk: log });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
   const appOrigin = new URL(config.appUrl).origin;
   const tuz = randomBytes(16).toString('hex'); // IP özeti için; yeniden başlatınca değişir (IP hiçbir yere yazılmaz)
   const alanlar = config.demo ? alanYoneticisi({ config, simdi, log }) : null;
   const kurumStore = config.demo ? null : openStore(join(config.dataDir, 'kalkan.db'));
+  // Web kancası (KANCA_URL): bildirim ve DÖF olayları kurumun sistemine. Kişisel veri: bildiren gönderilmez.
+  const kanca = kancaOlustur({ ...config.kanca, proje: 'kalkan', surum: SURUM, depo: kurumStore?.db, fetchFn, gunluk: log }); // kalıcı kuyruk: kurum veritabanında
   const fotoDir = join(config.dataDir, 'foto');
   if (!config.demo) mkdirSync(fotoDir, { recursive: true });
   const servisler = new WeakMap();
