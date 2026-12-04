@@ -269,6 +269,22 @@ test('dışa aktarma: risk kaydı ve DÖF Excel CSV olarak iner; çalışan rol�
   assert.doesNotMatch(riskler, /\r\n[=+@]/, 'formül ile başlayan hücre yok');
 });
 
+test('kurum: tek IP (NAT) — doğru giriş ve saha bildirimleri sınırlanmaz, yanlış parola IP başına 10', async (t) => {
+  const s = await sunucu({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026' });
+  t.after(s.kapat);
+  const db = s.app.kurumStore;
+  db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, ?)', 'ayse@firma.test', 'Ayşe Koç', 'amir', 'ayse@firma.test', s.app.parolaOzeti('cok-gizli-parola-2'), Date.now());
+  // Sabah 15 yönetici aynı şirket ağından girer; önceden 11. girişte 429 dönüyordu.
+  for (let i = 0; i < 15; i++) assert.equal((await s.istek('/api/giris', { govde: { eposta: 'ayse@firma.test', parola: 'cok-gizli-parola-2' } })).durum, 200, `${i + 1}. giriş`);
+  // Sahadan 30 çalışan aynı Wi-Fi'dan bildirim gönderir; önceden 11. bildirimde 429 dönüyordu.
+  for (let i = 0; i < 30; i++) {
+    const r = await s.istek('/api/bildirim', { govde: { tur: 'ramak_kala', kategori: 'carpma', bolge: 'MK', aciklama: `Rampa önünde forklift yaklaştı (${i}).`, kod: 'depoqr2026' } });
+    assert.equal(r.durum, 201, `${i + 1}. bildirim`);
+  }
+  for (let i = 0; i < 10; i++) assert.equal((await s.istek('/api/giris', { govde: { eposta: 'ayse@firma.test', parola: 'yanlis' } })).durum, 401);
+  assert.equal((await s.istek('/api/giris', { govde: { eposta: 'ayse@firma.test', parola: 'cok-gizli-parola-2' } })).durum, 429);
+});
+
 test('sağlık denetimi: sürüm ve çalışma süresi (izleme aracı için)', async (t) => {
   const s = await sunucu({});
   t.after(s.kapat);
