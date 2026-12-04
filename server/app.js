@@ -77,6 +77,22 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     return ++k.n <= sinir;
   }
 
+  /**
+   * Yalnız BAŞARISIZ girişi sayan IP sınırı. Kurumda yöneticiler aynı dış IP'den (NAT) gelebilir; başarılı girişleri
+   * de saymak sabah herkesin girdiği saatte kilitliyordu. Kaba kuvvet koruması yanlış tahmin sayısıdır.
+   * Yük testi isteği de sayılır: tek IP'den 1000 sanal kullanıcı NAT arkasındaki bir şirketi taklit eder (4 Aralık 2026).
+   */
+  const hatalar = new Map();
+  const hataDolu = (anahtar, sinir, pencere) => {
+    const k = hatalar.get(anahtar);
+    return !!k && simdi() - k.bas <= pencere && k.n >= sinir;
+  };
+  const hataSay = (anahtar, pencere) => {
+    const an = simdi(), k = hatalar.get(anahtar);
+    if (!k || an - k.bas > pencere) hatalar.set(anahtar, { bas: an, n: 1, pencere });
+    else k.n++;
+  };
+
   function basliklar(res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -199,12 +215,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     }
     if (path === '/api/giris' && yontem === 'POST') {
       if (config.demo) return json(res, 404, { hata: 'Bulunamadı.' });
-      if (!sinirla(`giris:${kim}`, 10, 15 * 60_000, req)) return json(res, 429, { hata: 'Çok fazla deneme. 15 dakika sonra tekrar deneyin.' });
+      if (hataDolu(`giris:${kim}`, 10, 15 * 60_000)) return json(res, 429, { hata: 'Çok fazla yanlış deneme. 15 dakika sonra tekrar deneyin.' });
       const g = await readJson(req);
       const k = kurumStore.get('SELECT * FROM kullanici WHERE eposta = ?', String(g.eposta || '').trim().toLowerCase());
       // Kullanıcı yoksa da aynı süreyi harca (var olan e-postaları zamanlamayla ayırt etmek zorlaşsın).
       const dogru = k ? await parolaDogru(g.parola, k.parola) : (await parolaDogru(String(g.parola), SAHTE_OZET), false);
-      if (!dogru) return json(res, 401, { hata: 'E-posta ya da parola hatalı.' });
+      if (!dogru) { hataSay(`giris:${kim}`, 15 * 60_000); return json(res, 401, { hata: 'E-posta ya da parola hatalı.' }); }
       oturumAc(res, k, 'parola');
       return json(res, 200, { tamam: true });
     }
@@ -390,6 +406,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   function bakim() {
     const an = simdi();
     for (const [k, v] of sayaclar) if (an - v.bas > v.pencere) sayaclar.delete(k);
+    for (const [k, v] of hatalar) if (an - v.bas > v.pencere) hatalar.delete(k);
     if (alanlar) { alanlar.temizle(); return; }
     kurumStore.run('DELETE FROM oturum WHERE bitis < ?', an);
     // Fotoğraf saklama (KVKK: gereğinden uzun tutma). Bağlanmamış yüklemeler 1 gün, kapanmış kayıtların fotoğrafları
