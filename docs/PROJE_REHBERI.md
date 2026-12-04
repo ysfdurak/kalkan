@@ -241,6 +241,20 @@ ile CI testi (Docker'da Keycloak) bir sonraki adım.
 - OIDC'de id_token imzasını neden doğrulamıyorsunuz? (token ucundan TLS ile geliyor, OIDC Core 3.1.3.7; bu yüzden issuer https zorunlu)
 - Yük testi neyi buldu, ilk düzeltme neden yanlıştı? (erken kapatma → 500; erteleme → bellek; sayaç doğru)
 
+### Yük altında kullanıcı gibi deneyen ajanın bulguları (4 Aralık 2026)
+
+Ortak gece yük testine eklenen ajan (`ysfdurak.com/sablonlar/kurum-paketi/yuk/ajan.py`) 1000 kullanıcı yükteyken projeyi rollerle gezdi.
+
+**Bağlantı kopunca ham "Failed to fetch" (orta).** `fetch` yalnız ağ düzeyinde düşer ve tarayıcının İngilizce iletisini taşır
+(Chrome "Failed to fetch", Safari "Load failed"); kod bunu `e.message` ile olduğu gibi gösteriyordu. *Çözüm:* `api()` ağ hatasını yakalar,
+okuma için "Sunucuya ulaşılamıyor…", kayıt için "Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi." iletisiyle düşer.
+Bağlantısız bildirim kuyruğu (IndexedDB) ağ hatasını `agHatasi` ile tanır; yeni hata `ag=true`, `durum=0` taşır ve `agHatasi` bunu da kabul eder. Bağlantı yokken ramak kala bildirimi yine telefonda saklanıyor (yerelde denendi: kuyrukta 1 kayıt, "Bağlantı yok: bildirimin telefonda saklandı").
+
+> **Öğretici not:** Bağlantısız kuyruğu olan bir uygulamada hata iletisini değiştirirken hatanın *türünü* koru. Kuyruk "bu ağ hatası mı?" diye
+> `instanceof TypeError` ya da `durum === 0` ile bakıyorsa ve yeni hata bu işareti taşımıyorsa kayıt telefonda saklanmak yerine kaybolur.
+
+Doğrulama: ajan (5 persona) yerelde 0 bulgu; `npm test` geçti.
+
 ## 10. Mülakat soruları
 
 **S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
@@ -297,3 +311,4 @@ korunmayı kişisel korunmadan önce ister.
 | 2026-11-30 | 0.1.1 | Güncellik Radarı: iş kazası bildirim süresi kuralı (3 iş günü, tatiller düşülür) ve testi; Node 26 (Docker, CI). |
 | 2026-11-27 | 0.1.0 | V1: çekirdek (ramak kala, saha turu, risk kaydı, DÖF ve doğrulama) + periyodik kontroller, harita, pano, denetim kaydı, demo alanları, kurum girişi, EXIF temizliği, MCP (8 araç). 19 test + duman testi. Kullanıcı gözüyle ilk tur (§8). |
 | 02.12.2026 | 0.2.0 · Kıyas: Fine-Kinney R = 400 sınırı kaynağa göre (esaslı); 216 birleşim referans testi; DÖF ve önleme önlem türü (kontrol hiyerarşisi), uyarılar ve üst basamak önerisi; docs/KIYAS.md |
+| 04.12.2026 | Ajan bulguları: Türkçe bağlantı iletisi (kuyruk tanımaya devam eder) |

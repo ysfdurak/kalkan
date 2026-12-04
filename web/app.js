@@ -73,13 +73,24 @@ const MENU = {
 class ApiHatasi extends Error {
   constructor(mesaj, durum, kod) { super(mesaj); this.durum = durum; this.kod = kod; }
 }
+// fetch yalnız ağ düzeyinde (bağlantı yok, DNS, sunucu kapalı) düşer ve tarayıcının ham İngilizce iletisini taşır ("Failed to
+// fetch" Chrome'da, "Load failed" Safari'de). Kullanıcı ne olduğunu ve ne yapacağını Türkçe görsün. Hata durum 0 ve ag=true ile
+// işaretlenir: bağlantısız kuyruk ve ekranlar onu ağ hatası olarak tanımaya devam eder.
+// (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
+const BAGLANTI_OKU = 'Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.';
+const BAGLANTI_YAZ = 'Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.';
+function baglantiHatasi(kayit, sebep) {
+  const m = kayit ? BAGLANTI_YAZ : BAGLANTI_OKU;
+  const h = new ApiHatasi(m, 0, 'ag'); h.ag = true; h.cause = sebep; return h;
+}
 async function api(yol, govde, secenek = {}) {
   const istek = { method: govde === undefined ? 'GET' : 'POST', headers: {}, credentials: 'same-origin' };
   if (govde !== undefined) {
     if (govde instanceof Blob) { istek.body = govde; istek.headers['Content-Type'] = govde.type || 'application/octet-stream'; }
     else { istek.body = JSON.stringify(govde); istek.headers['Content-Type'] = 'application/json'; }
   }
-  const r = await fetch(`api/${yol}`, istek);
+  let r;
+  try { r = await fetch(`api/${yol}`, istek); } catch (e) { throw baglantiHatasi(istek.method !== 'GET', e); }
   const veri = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (veri.kod === 'alan_yok' && !secenek.sessiz) { D.alan = false; location.hash = '#/'; }
@@ -94,7 +105,7 @@ async function api(yol, govde, secenek = {}) {
  * gönderilir. Her bildirimin istemciId'si vardır: sunucu aynı bildirimi iki kez yazmaz. Kural hatası alan kayıt düşer.
  */
 const istemciKimligi = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
-const agHatasi = (e) => e instanceof TypeError;
+const agHatasi = (e) => e instanceof TypeError || e?.ag === true;
 function kuyrukIslem(mod, fn) {
   return new Promise((ok, red) => {
     const ac = indexedDB.open('kalkan-kuyruk', 1);
@@ -899,7 +910,7 @@ window.addEventListener('hashchange', yonlendir);
 window.addEventListener('online', kuyruguGonder);
 setInterval(() => { kuyruk.liste().then((l) => l.length && kuyruguGonder()); }, 60_000);
 (async () => {
-  try { await oturumYenile(); } catch (e) { $('icerik').replaceChildren(el('p', { class: 'form-hata' }, `Sunucuya ulaşılamadı: ${e.message}`)); return; }
+  try { await oturumYenile(); } catch (e) { $('icerik').replaceChildren(el('p', { class: 'form-hata' }, e.ag ? e.message : `Sunucuya ulaşılamadı: ${e.message}`)); return; }
   if (!location.hash && D.oturum && (D.alan || !D.demo)) location.hash = '#/';
   yonlendir();
   bekleyenSerit();
