@@ -312,3 +312,4 @@ korunmayı kişisel korunmadan önce ister.
 | 2026-11-27 | 0.1.0 | V1: çekirdek (ramak kala, saha turu, risk kaydı, DÖF ve doğrulama) + periyodik kontroller, harita, pano, denetim kaydı, demo alanları, kurum girişi, EXIF temizliği, MCP (8 araç). 19 test + duman testi. Kullanıcı gözüyle ilk tur (§8). |
 | 02.12.2026 | 0.2.0 · Kıyas: Fine-Kinney R = 400 sınırı kaynağa göre (esaslı); 216 birleşim referans testi; DÖF ve önleme önlem türü (kontrol hiyerarşisi), uyarılar ve üst basamak önerisi; docs/KIYAS.md |
 | 04.12.2026 | Ajan bulguları: Türkçe bağlantı iletisi (kuyruk tanımaya devam eder) |
+| 04.12.2026 | Kayıt numarası sayacı için test (`tests/sira.test.js`: boş tablo, sayaçsız eski dosya, sayaç dışı kimlik, geri alma, önek bağımsızlığı); ölçüm: 50.000 bildirimde 0,08 ms (Zimmet'e aynı çözüm uygulandı) |
