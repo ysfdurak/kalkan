@@ -18,7 +18,10 @@ app.bakim();
 const server = createServer(app.handle);
 server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
-server.listen(config.port, config.host, () => {
+// Boşta bağlantı 65 sn açık kalır (Node varsayılanı 5 sn): Caddy ve tarayıcı bağlantıyı yeniden kullanır. 5 sn'de
+// kapanınca yük altında her istek yeni bağlantı açıyor, kabul kuyruğu taşıyordu (Zimmet yük testi, Aralık 2026).
+server.keepAliveTimeout = 65_000;
+server.listen({ port: config.port, host: config.host, backlog: 2048 }, () => {
   log(`Kalkan: ${config.appUrl} (dinlenen ${config.host}:${config.port}) · mod: ${config.demo ? `demo (alan ${config.demoSaat} saat, en çok ${config.demoMax})` : 'kurum'} · MCP: ${config.mcpEnabled ? 'açık' : 'kapalı'}${config.yukTestiAnahtari ? ' · UYARI: yük testi anahtarı AÇIK (test bitince .env\'den YUK_TESTI_ANAHTARI satırını sil)' : ''}`);
 });
 
