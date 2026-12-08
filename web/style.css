@@ -218,3 +218,11 @@ details > summary { cursor: pointer; color: var(--ana); font-weight: 600; }
 }
 
 .bekleyen-serit { margin: 0; padding: .5rem 1rem; text-align: center; background: var(--uyari-acik); color: var(--uyari); border-bottom: 1px solid var(--uyari); font-size: .9rem; }
+
+/* Azaltılmış hareket (Aralık 2026, ortak arayüz): işletim sisteminde animasyonu kapatan kullanıcıya kayan, dönen ve kayarak açılan öğe gösterilmez. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* hidden özniteliği bileşen display kuralına ezilmesin (hata defteri: "CSS display, hidden özniteliğini ezdi") */
+[hidden] { display: none !important; }
