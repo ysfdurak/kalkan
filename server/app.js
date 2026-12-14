@@ -379,7 +379,11 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       // İzleme (Uptime Kuma vb.): sürüm ve çalışma süresi; süre küçülürse sunucu yeniden başlamıştır. Sürüm GitHub'da zaten açık.
       if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
       if (yukTestiMi(req)) testIstekleri.add(req);
-      if (!sinirla(`genel:${ziyaretci(req)}`, config.dakikalikIstek, 60_000, req)) {
+      // Bellekten sunulan arayüz dosyaları (index.html, app.js, geri-bildirim.js…) genel sınıra girmez: ucuzdur ve her
+      // sayfa açılışında birkaç tane birden gelir; sınır API'yi korur. 15 Aralık 2026: geri-bildirim.js sayfa başına bir
+      // istek ekledi; Nabız'da aynı sınır duman testinde 429 verdi, kurumda tek NAT IP'sini paylaşan ekip için de geçerli.
+      const statikDosya = (req.method === 'GET' || req.method === 'HEAD') && dosyalar.has(path === '/' ? '/index.html' : path);
+      if (!statikDosya && !sinirla(`genel:${ziyaretci(req)}`, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: 'Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.' });
       }
