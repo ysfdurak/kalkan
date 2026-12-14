@@ -8,6 +8,14 @@ if (location.hostname === 'kalkan.ysfdurak.com') {
   s.defer = true;
   s.dataset.proje = 'kalkan';
   document.head.appendChild(s);
+} else {
+  // Resmî demo dışında (kurum kurulumu, yerel kopya) ortak ölçüm yüklenmez; yerine ağ isteği göndermeyen
+  // "Geri bildirim ver" düğmesi gelir (ysfdurak.com/sablonlar/geri-bildirim). Ayarı index.html'deki
+  // <meta name="geri-bildirim">; kurum adresi ve kapatma sunucuda KALKAN_GERI_BILDIRIM_ADRES / KALKAN_GERI_BILDIRIM=kapali.
+  const g = document.createElement('script');
+  g.src = '/geri-bildirim.js';
+  g.defer = true;
+  document.head.appendChild(g);
 }
 
 // Kalkan arayüzü: tek sayfa, adres çubuğundaki # ile gezinir (#/masa, #/risk/R-01…).

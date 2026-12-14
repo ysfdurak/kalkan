@@ -56,6 +56,8 @@ export function loadConfig(env = process.env) {
     host: env.HOST || '0.0.0.0',
     dataDir,
     webDir: join(kok, 'web'),
+    // Kurum kurulumunda "Geri bildirim ver" (ağ isteği yok): kurumun adresine yönlendirir ya da kapatır (.env.example).
+    geriBildirim: { adres: String(env.KALKAN_GERI_BILDIRIM_ADRES || '').trim().replace(/[^A-Za-z0-9.@_+-]/g, ''), kapali: env.KALKAN_GERI_BILDIRIM === 'kapali' },
     demo,
     // Demo: her ziyaretçiye ayrı, sentetik verili alan. Son kullanımdan bu kadar saat sonra silinir.
     demoSaat: sayi(env.DEMO_TTL_HOURS, 24, 1, 168),
