@@ -70,6 +70,9 @@ with sync_playwright() as p:
             sayfa.context.set_offline(False)
             sayfa.evaluate("window.dispatchEvent(new Event('online'))")
             sayfa.wait_for_selector("text=Bekleyen bildirim gönderildi")
+            # Tarama 18: "Bağlantı yok" kartı, bildirim gidince takip kodlu karta döner
+            sayfa.wait_for_selector("main .takip-kod")
+            assert "Bağlantı yok" not in sayfa.locator("main").inner_text()
             sayfa.goto(adres + "#/takip")
             sayfa.wait_for_selector("text=Bu telefondan gönderdiklerin")
             sayfa.evaluate("() => fetch('api/rol', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({rol: 'uzman'})})")

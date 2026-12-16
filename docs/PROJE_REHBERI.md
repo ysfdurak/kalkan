@@ -50,7 +50,7 @@ flowchart LR
 **Bir bildirimin yolculuğu:**
 
 ```
-Çalışan QR → #/bildir → POST /api/bildirim (kurumda BILDIRIM_KODU, saatte 10 sınırı)
+Çalışan QR → #/bildir → POST /api/bildirim (kurumda BILDIRIM_KODU; saatte telefon başına 20, ağ başına 300)
   → servis.bildirimEkle: kategori/bölge/nokta doğrulanır, metin 10-600 karakter, takip kodu üretilir
   → bildirim.durum = 'yeni' → uzmanın gelen kutusu
 Uzman → "Riske bağla" → servis.bildirimIsle
@@ -113,6 +113,8 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | --- | --- |
 | `kurallar.test.js` | Fine-Kinney sınırları, kanıtsız düşüşün reddi, DÖF makinesi (amir kapatamaz, fotoğrafsız doğrulama yok), kontrol durumu, önerilerin eşiği ve gözden geçirme sonrası susması |
 | `uretici.test.js` | Altı hikâye deseni veride; aynı tohum aynı veri; kapanmış DÖF penceresinde bağlı bildirim yok (3 farklı gün kaymasıyla); gelecekte kayıt yok |
+| `tarama18.test.js` | Aralık 2026 taraması: anonim bildirenin adı hiçbir kayıtta yok, bugün tarihli kontrol 24 saatin hepsinde sayılır, puan düşürme ve doğrulama kuralları atlanamaz, bildirim sınırı bir telefonu durdurur ötekini durdurmaz |
+| `tests/ekran/ekran.json` | Tarayıcıda ekran testleri (her PR'da): ekranlar arası sayı eşitliği, boş ve geçersiz form, rastgele kullanım, telefon düzeni |
 | `api.test.js` | Güvenlik başlıkları, dizin gezme yok, başka siteden istek reddi, roller (çalışan risk kaydını göremez, amir puan değiştiremez), demo IP sınırı, kurum girişi ve çıkışı, bildirim kodu, JPEG'den EXIF/GPS'in silinmesi, bağlanmamış fotoğrafın 1 gün sonra silinmesi, MCP anahtarı ve salt okuma |
 | `tests/tarayici/duman_test.py` | Dört rolün ana sayfası üç görünümde (masaüstü, koyu, telefon) açılır; konsol hatası, CSP ihlali, yatay taşma yok |
 
