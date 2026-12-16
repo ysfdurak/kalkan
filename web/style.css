@@ -77,7 +77,7 @@ p { margin: 0 0 .7em; }
 .rol-kutu button { background: none; border: 1px solid rgba(255, 255, 255, .35); color: #fff; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }
 .demo-serit { margin: 0; padding: 7px 16px; text-align: center; font-size: .86rem; background: var(--uyari-acik); color: var(--uyari); border-bottom: 1px solid var(--cizgi); }
 
-main { padding-top: 20px; padding-bottom: 40px; min-height: 60vh; outline: none; }
+main.sarmal { padding-top: 20px; padding-bottom: 40px; min-height: 60vh; outline: none; }
 .sayfa-bas { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .sayfa-bas p { margin: 0; color: var(--soluk); }
 
@@ -110,8 +110,9 @@ input[type=text], input[type=date], input[type=password], input[type=email], sel
 textarea { min-height: 84px; resize: vertical; }
 .ipucu { color: var(--soluk); font-size: .85rem; margin-top: 4px; }
 .form-hata { color: var(--kotu); background: var(--kotu-acik); border-radius: 8px; padding: 8px 10px; margin-top: 10px; }
+.plan + .lejant + .cipler, .kart > .cipler { margin-top: 12px; }
 .cipler { display: flex; flex-wrap: wrap; gap: 6px; }
-.cip { border: 1px solid var(--cizgi); background: var(--kart); color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .9rem; cursor: pointer; min-height: 36px; }
+.cip { border: 1px solid var(--cizgi); background: var(--kart); color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: .9rem; cursor: pointer; min-height: 44px; }
 .cip[aria-pressed="true"] { background: var(--ana); border-color: var(--ana); color: #fff; }
 @media (prefers-color-scheme: dark) { .cip[aria-pressed="true"] { color: #0f1d22; } }
 .ucluk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -155,15 +156,28 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--cizgi); vertical-align: top; }
 th { color: var(--soluk); font-weight: 600; font-size: .84rem; }
 tbody tr:hover { background: var(--ana-acik); }
-td.sayi-h { text-align: right; font-variant-numeric: tabular-nums; }
+th.sayi-h { text-align: right; }
+td.sayi-h { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 tr.tikla { cursor: pointer; }
+td a { white-space: nowrap; }
+h1:focus { outline: none; }
+/* Telefonda tablo satırı kart olur: puan, durum ve tarih yana kaydırmadan görünür */
+@media (max-width: 640px) {
+  .kartli thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .kartli, .kartli tbody { display: block; }
+  .kartli tr { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--cizgi); }
+  .kartli td, .kartli td.sayi-h { display: block; padding: 0; border: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+  .kartli td:empty { display: none; }
+  .kartli td[data-ad]::before { content: attr(data-ad) ": "; color: var(--soluk); font-size: .86rem; }
+  .kartli td > a:only-child:not(.rozet) { display: inline-block; padding: 8px 8px 8px 0; }
+}
 
 /* Plan (harita) */
 .plan { width: 100%; height: auto; display: block; border-radius: 8px; background: var(--zemin); touch-action: manipulation; }
 .plan .bolge { stroke: var(--kart); stroke-width: 4; cursor: pointer; }
 .plan .bolge.secili { stroke: var(--vurgu); stroke-width: 6; }
-.plan text { font: 700 34px system-ui, sans-serif; fill: var(--yazi); pointer-events: none; }
-.plan text.ince { font-weight: 600; font-size: 24px; fill: var(--soluk); }
+.plan text { font: 700 34px system-ui, sans-serif; fill: var(--yazi); pointer-events: none; paint-order: stroke; stroke: var(--kart); stroke-width: 5px; stroke-linejoin: round; }
+.plan text.ince { font-weight: 600; font-size: 26px; fill: var(--yazi); }
 .lejant { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .84rem; color: var(--soluk); margin-top: 8px; }
 .lejant span { display: inline-flex; align-items: center; gap: 6px; }
 .lejant i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
