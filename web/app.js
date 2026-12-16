@@ -522,11 +522,12 @@ function bildirimSatiri(b, { isle = false, riskler = [], kapat5S = false } = {})
     li.append(el('label', {}, 'Bildirene not', not), el('div', { class: 'dugmeler' }, d), hata);
   } else if (isle) {
     const ayni = riskler.filter((r) => r.bolge === b.bolge), diger = riskler.filter((r) => r.bolge !== b.bolge);
-    const sec = el('select', {}, el('optgroup', { label: `${b.bolgeAd} bölgesindeki riskler` }, ayni.map((r) => el('option', { value: r.id }, `${r.id} · ${r.tehlike} (R ${sayi(r.R)})`))),
+    const sec = el('select', {}, el('option', { value: '' }, 'Risk seç'), el('optgroup', { label: `${b.bolgeAd} bölgesindeki riskler` }, ayni.map((r) => el('option', { value: r.id }, `${r.id} · ${r.tehlike} (R ${sayi(r.R)})`))),
       el('optgroup', { label: 'Diğer bölgeler' }, diger.map((r) => el('option', { value: r.id }, `${r.id} · ${r.bolgeAd} · ${r.tehlike}`))));
     const not = el('input', { type: 'text', maxlength: 300, value: 'İncelendi, risk kaydına kanıt olarak eklendi. Teşekkürler.' });
     const hata = hataKutusu();
     const bagla = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(bagla, hata, async () => {
+      if (!sec.value) throw new Error('Bildirimin hangi riske kanıt olduğunu seç.');
       const r = await api(`bildirimler/${b.id}/isle`, { islem: 'bagla', risk: sec.value, not: not.value });
       toast(r.yenidenAcilanDof ? `${r.risk}'e bağlandı. Yakında kapanmış ${r.yenidenAcilanDof} yeniden açıldı.` : `${r.risk}'e bağlandı.`);
       yonlendir();
@@ -542,26 +543,30 @@ function bildirimSatiri(b, { isle = false, riskler = [], kapat5S = false } = {})
   return li;
 }
 
-function puanSecicileri(o = 3, f = 6, s = 15) {
-  const sec = (liste, deger, ad) => el('select', { 'aria-label': ad }, liste.map(([v, a]) => el('option', { value: v, selected: v === deger }, `${sayi(v)} · ${a}`)));
+// Değer verilmezse seçiciler boş açılır: hazır puan, kimsenin vermediği bir değerlendirmeyi kayda geçirebilir.
+function puanSecicileri(o = null, f = null, s = null) {
+  const sec = (liste, deger, ad) => el('select', { 'aria-label': ad }, deger == null ? el('option', { value: '', selected: true }, 'Seç') : null, liste.map(([v, a]) => el('option', { value: v, selected: v === deger }, `${sayi(v)} · ${a}`)));
   const so = sec(D.katalog.olasilik, o, 'Olasılık'), sf = sec(D.katalog.frekans, f, 'Frekans'), ss = sec(D.katalog.siddet, s, 'Şiddet');
   const onizleme = el('div', { class: 'puan-kutu' });
+  const tamam = () => Boolean(so.value && sf.value && ss.value);
   const yenile = () => {
+    if (!tamam()) return onizleme.replaceChildren(el('span', { class: 'soluk kucuk' }, 'Üç değeri de seçince puan hesaplanır.'));
     const R = R_hesap(+so.value, +sf.value, +ss.value), sn = sinifBul(R);
     onizleme.replaceChildren(el('span', { class: 'formul' }, `${sayi(+so.value)} × ${sayi(+sf.value)} × ${sayi(+ss.value)} =`), rozetR(R, sn.kod, sn.ad), el('span', { class: 'soluk kucuk' }, sn.eylem));
   };
   for (const x of [so, sf, ss]) x.addEventListener('change', yenile);
   yenile();
   return { dugum: el('div', {}, el('div', { class: 'ucluk' }, el('label', {}, 'Olasılık (O)', so), el('label', {}, 'Frekans (F)', sf), el('label', {}, 'Şiddet (Ş)', ss)), onizleme),
-    deger: () => ({ o: +so.value, f: +sf.value, s: +ss.value }), so, sf, ss, yenile };
+    deger: () => ({ o: +so.value, f: +sf.value, s: +ss.value }), so, sf, ss, yenile, tamam };
 }
 
 function yeniRiskFormu(b, hata) {
   const tehlike = el('input', { type: 'text', maxlength: 200, placeholder: 'Ör. Sorter çıkışında çalışan bant' });
   const risk = el('input', { type: 'text', maxlength: 200, placeholder: 'Ör. El ve kolun banda kapılması' });
   const onlem = el('input', { type: 'text', maxlength: 400, placeholder: 'Şu anki önlem (yoksa "yok")' });
-  const puanlar = puanSecicileri(3, 6, 15);
+  const puanlar = puanSecicileri();
   const d = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(d, hata, async () => {
+    if (!puanlar.tamam()) throw new Error('Olasılık, frekans ve şiddeti seç.');
     const r = await api(`bildirimler/${b.id}/isle`, { islem: 'yeni_risk', not: 'Yeni bir tehlike olarak risk kaydına eklendi. Teşekkürler.',
       yeniRisk: { bolge: b.bolge, tehlike: tehlike.value, risk: risk.value, onlem: onlem.value, ...puanlar.deger(), gerekce: `${b.id} bildiriminden yeni tehlike.` } });
     toast(`${r.risk} olarak risk kaydına eklendi.`); yonlendir();
