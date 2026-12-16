@@ -71,15 +71,22 @@ const SEMA = `
 const SEMA_GECICI = SEMA.replace('PRAGMA journal_mode = WAL;', 'PRAGMA journal_mode = TRUNCATE;\n  PRAGMA synchronous = OFF;');
 
 /**
- * Anonim bildirimin göndereni eski sürümlerde denetim satırında (ve bağlanmamış fotoğrafta) kişi koduyla duruyordu. Bir kez
- * silinir (PRAGMA user_version). Denetim yalnız eklenir; tek istisna budur ve kaç satırın değiştiği denetime yazılır.
+ * Eski sürümlerin bıraktığı izler. Kurum dosyasında her açılışta koşar (demo alanı saatler içinde silinir, orada koşmaz): eski sürüme dönülüp yeniden yükseltilince de temizler.
+ *  - Anonim bildirimin göndereni denetim satırında (ve bağlanmamış fotoğrafta) kişi koduyla duruyordu. Denetim yalnız eklenir;
+ *    tek istisna budur ve kaç satırın değiştiği denetime yazılır. Sonunda VACUUM: silinen ad dosyanın boş sayfalarında kalmasın.
+ *  - Yeniden açılan DÖF'te kapanış ve 30. gün fotoğrafı kalıyordu: yeni kapanış eski fotoğrafla kalıcı sayılıyordu.
  */
-function anonimlikGocu(db) {
-  if (db.prepare('PRAGMA user_version').get().user_version >= 1) return;
+function eskiIzler(db) {
+  const acik = db.prepare("SELECT d.id, (SELECT max(o.tarih) FROM dof_olay o WHERE o.dof = d.id AND o.eski = 'kapandi' AND o.yeni = 'yapiliyor') AS t FROM dof d WHERE d.durum != 'kapandi' AND d.kapanis IS NOT NULL").all();
+  for (const d of acik) db.prepare('UPDATE dof SET yeniden_acilma = yeniden_acilma + 1, yeniden_acilma_tarihi = coalesce(?, yeniden_acilma_tarihi), kapanis = NULL WHERE id = ?').run(d.t, d.id);
+  db.exec("UPDATE dof SET yeniden_kontrol = NULL, kalicilik_tarih = NULL WHERE durum != 'kapandi' AND (yeniden_kontrol IS NOT NULL OR kalicilik_tarih IS NOT NULL)");
+  db.exec("UPDATE dof SET kalicilik_tarih = NULL WHERE durum = 'kapandi' AND kalicilik_tarih < kapanis");
   const n = db.prepare("UPDATE denetim SET kim = 'anonim' WHERE eylem = 'bildirim_eklendi' AND kim != 'anonim' AND nesne IN (SELECT id FROM bildirim WHERE bildiren IS NULL)").run().changes;
-  db.exec("UPDATE fotograf SET yukleyen = NULL WHERE yukleyen IS NOT NULL AND ((sahip_tur = 'bekleyen' AND dosya IS NULL) OR (sahip_tur = 'bildirim' AND sahip_id IN (SELECT id FROM bildirim WHERE bildiren IS NULL)))");
+  const f = db.prepare("UPDATE fotograf SET yukleyen = NULL WHERE yukleyen IS NOT NULL AND ((sahip_tur = 'bekleyen' AND dosya IS NULL) OR (sahip_tur = 'bildirim' AND sahip_id IN (SELECT id FROM bildirim WHERE bildiren IS NULL)))").run().changes;
   if (n) db.prepare("INSERT INTO denetim (tarih, kim, eylem, ayrinti) VALUES (?, 'sistem', 'anonimlik_duzeltmesi', ?)").run(Date.now(), JSON.stringify({ adet: Number(n) }));
-  db.exec('PRAGMA user_version = 1');
+  if (!n && !f) return;
+  // Yer yoksa ya da dosya başka süreçte açıksa sunucu yine başlar; ad satırlardan silinmiştir, boş sayfalar sonra temizlenir.
+  try { db.exec('VACUUM'); db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').all(); } catch (e) { console.warn(`Kalkan: dosya sıkıştırılamadı (${e.message})`); }
 }
 
 /** Bir çalışma alanı dosyasını açar (yoksa oluşturur). gecici: demo alanı (bkz. SEMA_GECICI). */
@@ -96,7 +103,7 @@ export function openStore(dosya, { gecici = false } = {}) {
   // özeti (aynı fotoğraf bir DÖF'te ikinci kez kanıt sayılmaz). Eski kayıtlarda boş kalır.
   if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'kayit')) db.exec('ALTER TABLE kontrol ADD COLUMN kayit INTEGER');
   if (!db.prepare('PRAGMA table_info(fotograf)').all().some((c) => c.name === 'ozet')) db.exec('ALTER TABLE fotograf ADD COLUMN ozet TEXT');
-  anonimlikGocu(db);
+  if (!gecici) eskiIzler(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   const hazir = new Map();
   /** Hazırlanmış sorgular önbelleklenir (aynı SQL tekrar derlenmez). */

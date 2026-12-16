@@ -2,31 +2,13 @@
 // Zaman hep elle verilir: testler günün her saatinde aynı sonucu verir.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig } from '../server/config.js';
-import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
-import { servisOlustur } from '../server/servis.js';
 import { alaniDoldur } from '../src/cekirdek/uretici.js';
 import { GUN } from '../src/cekirdek/kurallar.js';
-
-const SAAT = 3_600_000;
-const UZMAN = { rol: 'uzman', kisi: 'K-ESAHIN' };
-const AMIR = { rol: 'amir', kisi: 'K-AKOC' };
-const CALISAN = { rol: 'calisan', kisi: 'K-O01' };
-const gun = (t) => new Date(t + 3 * SAAT).toISOString().slice(0, 10);
-
-function alan(bas = '2026-12-17T01:30:00+03:00') {
-  const saat = { an: Date.parse(bas) };
-  const store = openStore(join(mkdtempSync(join(tmpdir(), 'kalkan-t18-')), 'a.db'));
-  alaniDoldur(store, saat.an);
-  return { store, saat, servis: servisOlustur({ store, simdi: () => saat.an }) };
-}
-const ramakKala = { tur: 'ramak_kala', kategori: 'kayma', bolge: 'TP', aciklama: 'Koridorda yağ lekesi vardı, kaydım.' };
-const kod = (fn) => { try { fn(); } catch (e) { return e.kod; } return 'kabul'; };
+import { AMIR, CALISAN, SAAT, UZMAN, alan, gun, jpeg, kod, kurum, ramakKala, sunucu } from './yardimci.mjs';
 
 // --- 1. Anonimlik ---------------------------------------------------------------------
 test('T18-A1 anonim bildirimin göndereni hiçbir okuma ucunda ve tabloda yok (çalışan ve amir)', () => {
@@ -55,7 +37,6 @@ test('T18-A2 eski sürümün denetime yazdığı ad, dosya açılınca silinir; 
   const anonim = s.get('SELECT id FROM bildirim WHERE bildiren IS NULL').id, adli = s.get('SELECT id FROM bildirim WHERE bildiren IS NOT NULL').id;
   s.denetim('K-AKOC', 'bildirim_eklendi', anonim, null);
   s.denetim('K-TOZTURK', 'bildirim_eklendi', adli, null);
-  s.db.exec('PRAGMA user_version = 0');
   s.close();
   const y = openStore(yol);
   assert.equal(y.get("SELECT kim FROM denetim WHERE nesne = ? AND eylem = 'bildirim_eklendi'", anonim).kim, 'anonim');
@@ -215,25 +196,6 @@ test('T18-E1 gecikmeli işareti yalnız bağlantısız bekleyende; dışa aktarm
 });
 
 // --- 4. HTTP: sınır, fotoğraf, MCP, kanca ----------------------------------------------------
-async function sunucu(env) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'kalkan-t18-')), APP_URL: 'http://127.0.0.1/', DAKIKALIK_ISTEK: '5000', DEMO_PER_IP_HOUR: '50', ...env });
-  assert.deepEqual(config.errors, []);
-  const giden = [];
-  const app = createApp({ config, fetchFn: async (_u, o) => { giden.push(String(o.body)); return new Response(null, { status: 204 }); } });
-  const srv = createServer(app.handle);
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  /** Her tarayıcının kendi çerez kabı var; hepsi aynı IP'den gelir. */
-  const tarayici = () => {
-    const cerez = new Map();
-    return async (yol, govde, ek = {}) => {
-      const r = await fetch(`http://127.0.0.1:${srv.address().port}${yol}`, { method: govde === undefined ? 'GET' : 'POST', body: govde === undefined || govde instanceof Buffer ? govde : JSON.stringify(govde), headers: { cookie: [...cerez].map((x) => x.join('=')).join('; '), ...ek } });
-      for (const c of r.headers.getSetCookie()) cerez.set(...c.split(';')[0].split(/=(.*)/s, 2));
-      return { durum: r.status, veri: await r.json() };
-    };
-  };
-  return { app, giden, tarayici, kapat: () => { srv.close(); app.kapat(); } };
-}
-
 test('T18-S1 demo: bir ziyaretçi kendi sınırını doldurur, aynı ağdaki öteki ilk bildirimini gönderir', async (t) => {
   const s = await sunucu({ SAATLIK_BILDIRIM: '3' });
   t.after(s.kapat);
@@ -246,11 +208,13 @@ test('T18-S1 demo: bir ziyaretçi kendi sınırını doldurur, aynı ağdaki öt
 });
 
 test('T18-S2 kurum: telefon ve ağ sınırı ayrı; çerezsiz istekler ağın yarısından fazlasını dolduramaz; eksik form sayılmaz', async (t) => {
-  const s = await sunucu({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026', SAATLIK_BILDIRIM: '3', SAATLIK_BILDIRIM_AG: '10' });
+  let an = Date.now();
+  const s = await sunucu({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026', SAATLIK_BILDIRIM: '3', SAATLIK_BILDIRIM_AG: '10' }, { simdi: () => an });
   t.after(s.kapat);
   const g = { ...ramakKala, kod: 'depoqr2026' };
   const telefon = async () => { const b = s.tarayici(); await b('/api/oturum'); return b; };
-  const a = await telefon(), b = await telefon();
+  const a = await telefon(), b = await telefon(), c = await telefon();
+  an += 2 * SAAT;   // telefonlar tanınır oldu
   for (let i = 0; i < 5; i++) assert.equal((await a('/api/bildirim', { ...g, aciklama: 'kısa' })).durum, 400);
   for (const d of [201, 201, 201, 429]) assert.equal((await a('/api/bildirim', g)).durum, d);
   assert.equal((await b('/api/bildirim', g)).durum, 201, 'öteki telefon etkilenmez');
@@ -258,20 +222,9 @@ test('T18-S2 kurum: telefon ve ağ sınırı ayrı; çerezsiz istekler ağın ya
   for (let i = 0; i < 12; i++) gecen += (await s.tarayici()('/api/bildirim', g, { cookie: `kalkan_cihaz=uydurma${i}.imza` })).durum === 201;
   assert.equal(gecen, 5, 'çerezsiz ya da uydurma çerezli istekler payın yarısında durur');
   assert.equal((await b('/api/bildirim', g)).durum, 201, 'uygulamayı açmış telefon hâlâ gönderir');
-  const c = await telefon();
   const son = []; for (let i = 0; i < 2; i++) son.push((await c('/api/bildirim', g)).durum);
   assert.deepEqual(son, [429, 429], 'ağ toplamı 10: kötüye kullanım sınırı kalır');
 });
-
-const jpeg = (ek) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xda, 0x00, 0x04, 0x01, 0x02]), Buffer.from(ek.padEnd(16, '.')), Buffer.from([0xff, 0xd9])]);
-async function kurum(t, env = {}) {
-  const s = await sunucu({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026', ...env });
-  t.after(s.kapat);
-  const db = s.app.kurumStore, ozet = s.app.parolaOzeti('cok-gizli-parola-1');
-  for (const [e, ad, rol] of [['elif@firma.test', 'Elif Şahin', 'uzman'], ['ayse@firma.test', 'Ayşe Koç', 'amir']]) db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', e, ad, rol, e, ozet);
-  const giris = async (eposta) => { const b = s.tarayici(); assert.equal((await b('/api/giris', { eposta, parola: 'cok-gizli-parola-1' })).durum, 200); return b; };
-  return { ...s, db, uzman: await giris('elif@firma.test'), amir: await giris('ayse@firma.test') };
-}
 
 test('T18-A3 kurum: giriş yapmış amirin anonim bildirimi fotoğrafıyla gelir; adı kayıtta, kancada ve denetimde yok', async (t) => {
   const s = await kurum(t, { KANCA_URL: 'http://127.0.0.1:9/kanca', KANCA_SIRRI: 'k'.repeat(40) });

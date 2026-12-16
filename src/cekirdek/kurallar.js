@@ -224,7 +224,7 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
   }
   for (const k of kontroller) {
     if (k.durum.durum === 'gecti' || k.durum.durum === 'uygunsuz' || k.durum.durum === 'yok') {
-      const kanitTarih = k.durum.durum === 'uygunsuz' ? k.durum.son.kayit ?? k.durum.son.tarih : k.durum.durum === 'gecti' ? k.durum.sonraki : 0;
+      const kanitTarih = k.durum.durum === 'uygunsuz' ? k.durum.son.kayit ?? k.durum.son.tarih : k.durum.durum === 'gecti' ? gunBasi(k.durum.sonraki) + GUN : 0;   // süre son günün bitiminde geçer
       liste.push({
         tur: 'kontrol', kanitTarih, varlik: k.varlik,
         mesaj: k.durum.durum === 'uygunsuz'
