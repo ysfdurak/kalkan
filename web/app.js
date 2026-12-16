@@ -110,7 +110,8 @@ async function api(yol, govde, secenek = {}) {
 /**
  * Bağlantısız bildirim kuyruğu (IndexedDB). Raf arasında ya da şarj odasında bağlantı yoksa ramak kala ve saha turu
  * bulgusu telefonda saklanır; fotoğraf dosyası da (Blob olarak) birlikte. Bağlantı gelince, sayfa açılınca ve dakikada bir
- * gönderilir. Her bildirimin istemciId'si vardır: sunucu aynı bildirimi iki kez yazmaz. Kural hatası alan kayıt düşer.
+ * gönderilir. Her bildirimin istemciId'si vardır: sunucu aynı bildirimi iki kez yazmaz. Adlı bildirim yazanın kimliğini
+ * taşır (ortak telefonda başkası girince onun adıyla gitmesin); anonim bildirimde telefonda da kimlik tutulmaz.
  */
 const istemciKimligi = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
 const agHatasi = (e) => e instanceof TypeError || e?.ag === true;
@@ -138,31 +139,70 @@ const takiplerim = {
   ekle(kod) { try { localStorage.setItem('kalkan_takiplerim', JSON.stringify([{ kod, tarih: Date.now() }, ...this.oku().filter((x) => x.kod !== kod)].slice(0, 10))); } catch { /* özel pencere */ } },
 };
 let bekleyenKart = null;   // ekranda duran "telefonda saklandı" kartı: bildirim gidince kodla değişir
-async function bekleyenSerit() {
-  const n = (await kuyruk.liste()).length, s = $('bekleyen-serit');
-  s.classList.toggle('gizli', !n);
-  s.textContent = n ? `${n} bildirim telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.` : '';
+/** Bekleyen kaydın neyi beklediği: ağ (kendiliğinden gider), giriş (yazan kişi ya da oturum), düzeltme (sunucu içeriği reddetti). */
+function beklemeNedeni(k) {
+  if (k.hata) return 'duzelt';
+  return k.bekle === 'giris' || (k.kisi && D.oturum?.kisi !== k.kisi) ? 'giris' : 'ag';
 }
+async function bekleyenSerit() {
+  const l = await kuyruk.liste(), s = $('bekleyen-serit');
+  const grup = (n) => l.filter((k) => beklemeNedeni(k) === n);
+  const ag = grup('ag'), giris = grup('giris'), duzelt = grup('duzelt');
+  const adlar = [...new Set(giris.map((k) => k.ad).filter(Boolean))].join(', ');
+  s.classList.toggle('gizli', !l.length);
+  s.replaceChildren();
+  ekle(s, [
+    ag.length ? el('span', {}, `${ag.length} bildirim telefonda bekliyor: bağlantı gelince ya da sınır açılınca kendiliğinden gönderilecek. `) : null,
+    giris.length ? el('span', {}, `${giris.length} bildirim telefonda duruyor, kaybolmadı: ${adlar || 'bir yetkili'} giriş yapınca gönderilecek. `) : null,
+    duzelt.map((k) => el('span', {}, `Bir bildirim gönderilemedi (${k.hata}) `, el('a', { href: `#/bildir?bekleyen=${k.istemciId}` }, 'Formda aç, düzelt'), ' ')),
+  ]);
+}
+let sonKod = null;                  // sahadaki QR'ın en son okunan kodu (kod değiştiyse bekleyenler yenisiyle gider)
+const yuklenenler = new Map();      // istemciId → { kim, idler }: yeniden denemede aynı fotoğraf tekrar yüklenmesin (yalnız bellekte)
+/**
+ * Bekleyenleri gönderir. Kural: metin ancak sunucu kaydettiyse telefondan silinir.
+ *   ağ yok → dur; sunucu meşgul ya da sınır → sonra; 401/403 → giriş bekle; fotoğraf reddi → fotoğrafsız gönder; içerik reddi → düzeltmeye aç.
+ */
 async function kuyruguGonder() {
-  if (kuyruguGonder.calisiyor || !window.indexedDB) return;
+  if (!window.indexedDB) return;
+  if (kuyruguGonder.calisiyor) { kuyruguGonder.yine = true; return; }
   kuyruguGonder.calisiyor = true;
   try {
     for (const k of await kuyruk.liste()) {
+      if (k.kisi && D.oturum?.kisi !== k.kisi) continue;   // adlı bildirim yalnız yazanın oturumuyla gider
+      const kim = D.oturum?.kisi ?? '';
+      const kod = sonKod || k.govde.kod;
+      let yuklu = yuklenenler.get(k.istemciId);
+      if (yuklu?.kim !== kim) yuklenenler.set(k.istemciId, yuklu = { kim, idler: [] });
       try {
-        const fotolar = [...(k.sahneler || [])];
-        for (const f of k.dosyalar || []) fotolar.push((await api(`fotograf${k.govde.kod ? `?kod=${encodeURIComponent(k.govde.kod)}` : ''}`, f)).id);
-        const r = await api('bildirim', { ...k.govde, fotolar });
+        while (yuklu.idler.length < (k.dosyalar || []).length) {
+          const f = k.dosyalar[yuklu.idler.length];
+          try { yuklu.idler.push((await api(`fotograf${kod ? `?kod=${encodeURIComponent(kod)}` : ''}`, f, { sessiz: true })).id); } catch (e) {
+            if (e.durum !== 400 && e.durum !== 413) throw e;
+            k.dosyalar = k.dosyalar.filter((x) => x !== f);   // kabul edilmeyen fotoğraf metni tutmasın
+            k.fotoAtildi = true;
+            await kuyruk.ekle(k);
+          }
+        }
+        const r = await api('bildirim', { ...k.govde, kod, yazan: k.kisi, fotolar: [...(k.sahneler || []), ...yuklu.idler] }, { sessiz: true });
         await kuyruk.sil(k.istemciId);
+        yuklenenler.delete(k.istemciId);
         takiplerim.ekle(r.takip);
-        toast(`Bekleyen bildirim gönderildi. Takip kodu: ${r.takip}`);
+        toast(`Bekleyen bildirim gönderildi${k.fotoAtildi ? ' (fotoğraf kabul edilmedi, metin fotoğrafsız gitti)' : ''}. Takip kodu: ${r.takip}`);
         if (bekleyenKart?.id === k.istemciId && bekleyenKart.kok.isConnected) bekleyenKart.goster(r);
       } catch (e) {
-        if (agHatasi(e) || e.durum >= 500 || e.durum === 429) break;   // ağ yok ya da sunucu meşgul: sonra
-        await kuyruk.sil(k.istemciId);
-        toast(`Bekleyen bir bildirim gönderilemedi: ${e.message}`);
+        if (agHatasi(e)) break;
+        if (!e.durum) throw e;
+        const bekle = e.durum === 401 || e.durum === 403 ? 'giris' : undefined;
+        const hata = !bekle && e.durum < 500 && ![408, 429].includes(e.durum) ? e.message : undefined;
+        if (k.bekle !== bekle || k.hata !== hata) await kuyruk.ekle({ ...k, bekle, hata });
       }
     }
-  } finally { kuyruguGonder.calisiyor = false; bekleyenSerit(); }
+  } finally {
+    kuyruguGonder.calisiyor = false;
+    bekleyenSerit();
+    if (kuyruguGonder.yine) { kuyruguGonder.yine = false; kuyruguGonder(); }
+  }
 }
 
 let toastZaman;
@@ -421,6 +461,17 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
   planYenile();
   const aciklama = el('textarea', { maxlength: 600, placeholder: 'Ne oldu, ne olabilirdi? Örnek: Rampa 3\'te forklift geri çıkarken kornası duyulmadı.' });
   const foto = fotoSecici({ kod: q.get('kod') });
+  // Sunucunun içeriğini reddettiği bekleyen bildirim, yalnız kullanıcı isteyince formda açılır (anonim metin kendiliğinden görünmez).
+  const bekleyen = q.get('bekleyen') ? (await kuyruk.liste()).find((k) => k.istemciId === q.get('bekleyen') && (!k.kisi || k.kisi === D.oturum?.kisi)) : null;
+  if (bekleyen) {
+    const g = bekleyen.govde;
+    Object.assign(s, { tur: g.tur, etiket: new Set(g.etiket), kategori: g.kategori, bolge: g.bolge, x: g.x, y: g.y });
+    aciklama.value = g.aciklama;
+    bolgeSec.value = g.bolge || '';
+    [...kategoriler.children].forEach((b, i) => b.setAttribute('aria-pressed', String(D.katalog.kategoriler[i].kod === s.kategori)));
+    planYenile();
+  }
+  const istemciId = bekleyen?.istemciId ?? istemciKimligi();   // form başına bir kimlik: yeniden basmak ikinci kayıt açmaz
   const adim = el('input', { type: 'checkbox' });
   const dugme = el('button', { class: 'dugme', type: 'submit' }, 'Gönder');
   const alindi = (r) => main.replaceChildren(bolum('Teşekkürler, bildirimin alındı.', null,
@@ -428,18 +479,26 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
     el('p', {}, el('span', { class: 'takip-kod' }, r.takip)),
     el('div', { class: 'dugmeler' }, el('a', { class: 'dugme', href: `#/takip?kod=${r.takip}` }, 'Durumuna bak'), el('button', { class: 'dugme ikincil', type: 'button', onclick: () => yonlendir() }, 'Yeni bildirim'))));
   const form = el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); islem(dugme, hata, async () => {
-    const govde = { tur: s.tur, etiket: [...s.etiket], kategori: s.kategori, bolge: s.bolge, x: s.x, y: s.y, aciklama: aciklama.value, adimiYaz: adim.checked, kod: q.get('kod') || undefined, istemciId: istemciKimligi(), tarihMs: Date.now() };
+    const govde = { tur: s.tur, etiket: [...s.etiket], kategori: s.kategori, bolge: s.bolge, x: s.x, y: s.y, aciklama: aciklama.value, adimiYaz: adim.checked, kod: q.get('kod') || bekleyen?.govde.kod, istemciId, tarihMs: bekleyen?.govde.tarihMs ?? Date.now() };
+    const adli = D.oturum && (govde.tur === 'bulgu' || govde.adimiYaz) ? { kisi: D.oturum.kisi, ad: D.oturum.ad } : {};
     let r;
     try {
-      r = await api('bildirim', { ...govde, fotolar: await foto.al() });
+      r = await api('bildirim', { ...govde, yazan: adli.kisi, fotolar: await foto.al() }, { sessiz: true });
+      if (bekleyen) { await kuyruk.sil(istemciId); bekleyenSerit(); }
     } catch (err) {
-      if (!agHatasi(err) || !window.indexedDB) throw err;
-      if (String(govde.aciklama).trim().length < 10 || !govde.kategori || !govde.bolge) throw new Error('Bağlantı yok. Saklamadan önce ne olduğunu, nerede olduğunu ve en az bir cümle açıklamayı doldur.');
+      // Yazılan kaybolmasın: ağ yoksa, sınır doluysa, sunucu meşgulse ya da oturum kapandıysa bildirim telefonda bekler.
+      const oturumKapandi = !!D.oturum && (err.durum === 401 || err.durum === 403);
+      const mesgul = err.durum === 429 || err.durum >= 500;
+      if (!(agHatasi(err) || mesgul || oturumKapandi) || !window.indexedDB) throw err;
+      if (String(govde.aciklama).trim().length < 10 || !govde.kategori || !govde.bolge || (govde.tur === 'bulgu' && !govde.etiket.length)) throw new Error('Şu an gönderilemiyor. Saklamadan önce ne olduğunu, nerede olduğunu ve en az bir cümle açıklamayı doldur.');
       bekleyenKart = { id: govde.istemciId, kok: main, goster: alindi };
-      await kuyruk.ekle({ istemciId: govde.istemciId, govde, dosyalar: foto.dosyalar(), sahneler: D.demo ? await foto.al() : [], olusturma: Date.now() });
+      const dosyalar = [...foto.dosyalar(), ...(bekleyen?.dosyalar || [])].slice(0, 3);
+      await kuyruk.ekle({ istemciId, ...adli, govde, dosyalar, sahneler: D.demo ? await foto.al() : [], olusturma: Date.now(), bekle: oturumKapandi ? 'giris' : undefined });
       bekleyenSerit();
-      main.replaceChildren(bolum('Bağlantı yok: bildirimin telefonda saklandı', null,
-        el('p', {}, 'Bağlantı gelince kendiliğinden gönderilecek; saati yazdığın an olarak kaydedilir. Gönderilince takip kodu burada ve bu telefonda "Bildirimim ne oldu?" ekranında görünür.'),
+      main.replaceChildren(bolum(`${oturumKapandi ? 'Oturumun kapanmış' : mesgul ? 'Şu an gönderilemedi' : 'Bağlantı yok'}: bildirimin telefonda saklandı`, null,
+        oturumKapandi ? el('p', {}, adli.ad ? `${adli.ad} yeniden giriş yapınca gönderilecek. ` : 'Yeniden giriş yapılınca gönderilecek. ', el('a', { href: '#/', onclick: () => setTimeout(() => oturumYenile().then(yonlendir), 0) }, 'Giriş ekranına git')) : null,
+        mesgul ? el('p', { class: 'kucuk' }, err.message) : null,
+        el('p', {}, oturumKapandi ? 'Metin ve fotoğraf bu telefonda duruyor; 24 saat içinde giderse saati yazdığın an olur. Gönderilince takip kodu bu telefonda "Bildirimim ne oldu?" ekranında görünür.' : 'Kendiliğinden gönderilecek; 24 saat içinde giderse saati yazdığın an olur. Gönderilince takip kodu burada ve bu telefonda "Bildirimim ne oldu?" ekranında görünür.'),
         el('p', { class: 'ipucu' }, 'Tehlike sürüyorsa beklemeden amirine sözlü haber ver.'),
         el('div', { class: 'dugmeler' }, el('button', { class: 'dugme ikincil', type: 'button', onclick: () => yonlendir() }, 'Yeni bildirim'))));
       $('icerik').focus();
@@ -455,8 +514,12 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
   el('label', { for: 'bildir-bolge' }, 'Nerede?'), bolgeSec, el('div', { class: 'ipucu' }, 'Plana dokunursan tam yeri de işaretlenir.'), planYeri,
   el('label', {}, 'Kısaca anlat', aciklama),
   foto.dugum,
-  rol === 'calisan' ? el('label', { class: 'satir' }, adim, 'Adım yazılsın (isteğe bağlı). Yazılmazsa bildirim anonim kalır.') : null,
-  el('div', { class: 'dugmeler' }, dugme), hata);
+  rol === 'calisan' && D.oturum ? el('label', { class: 'satir' }, adim, 'Adım yazılsın (isteğe bağlı). Yazılmazsa bildirim anonim kalır.') : null,
+  bekleyen?.dosyalar?.length ? el('p', { class: 'ipucu' }, `Bekleyen bildirimin ${bekleyen.dosyalar.length} fotoğrafı formda taşınmaz; gerekiyorsa yeniden ekle.`) : null,
+  el('div', { class: 'dugmeler' }, dugme, bekleyen ? el('button', { class: 'dugme ikincil', type: 'button', onclick: async () => {
+    if (!confirm('Bu bildirim gönderilmeden telefondan silinsin mi? Geri alınamaz.')) return;
+    await kuyruk.sil(istemciId); bekleyenSerit(); location.hash = '#/bildir';
+  } }, 'Bekleyen bildirimi sil') : null), hata);
   main.append(sayfaBasi(bulguYetkisi ? 'Bulgu ya da ramak kala' : 'Ramak kala bildir', bulguYetkisi ? 'Saha turunda gördüğünü kaydet. İSG bulgusu uzmanın masasına, 5S bulgusu bölgenin açık düzen bulgularına eklenir.' : 'Kaza olmadı ama olabilirdi. Bildirmek ceza değil; aynı şey bir daha olmasın diye.'), form);
 };
 
@@ -521,7 +584,7 @@ SAYFALAR.masa = async (main) => {
     dogrulama.length ? el('ul', { class: 'liste' }, dogrulama.map((d) => dofSatiri(d, true))) : el('p', { class: 'bos' }, 'Onay bekleyen faaliyet yok.')));
 };
 
-function kisiKodu() { return D.demo ? { amir: 'K-AKOC', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT', calisan: 'K-O01' }[D.oturum.rol] : D.oturum.eposta; }
+function kisiKodu() { return D.demo ? { amir: 'K-AKOC', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT', calisan: 'K-O01' }[D.oturum.rol] : D.oturum.kisi; }
 
 /** Bir bildirimin satırı; isle: uzman işlem formu; kapat5S: amir kapatma. */
 function bildirimSatiri(b, { isle = false, riskler = [], kapat5S = false } = {}) {
@@ -757,7 +820,7 @@ SAYFALAR.dof = async (main, [id]) => {
   const { doflar } = await api(`dof${q.get('durum') ? `?durum=${q.get('durum')}` : ''}`);
   const gruplar = [['Termini geçmiş', doflar.filter((d) => d.gecikti)], ['Onay bekliyor', doflar.filter((d) => d.durum === 'dogrulama')],
     ['Sürüyor', doflar.filter((d) => !d.gecikti && (d.durum === 'acik' || d.durum === 'yapiliyor'))], ['Kapandı', doflar.filter((d) => d.durum === 'kapandi')]];
-  main.append(sayfaBasi('Düzeltici ve önleyici faaliyetler', `${doflar.length} faaliyet. Kapanan bir işin konusu ${D.katalog.ayarlar.dofGeriGun} gün içinde yeniden bildirilirse faaliyet kendiliğinden yeniden açılır.`, disaAktar('api/disa/dof.csv')));
+  main.append(sayfaBasi('Düzeltici ve önleyici faaliyetler', `${doflar.length} faaliyet. Kapanan bir işin konusu ${D.katalog.ayarlar.dofGeriGun} gün içinde yeniden bildirilirse faaliyet kendiliğinden yeniden açılır.`, disaAktar(`api/disa/dof.csv${q.get('durum') ? `?durum=${encodeURIComponent(q.get('durum'))}` : ''}`)));
   for (const [baslik, liste] of gruplar) if (liste.length) main.append(bolum(`${baslik} (${liste.length})`, null, el('ul', { class: 'liste' }, liste.map((d) => dofSatiri(d, D.oturum.rol === 'uzman' || D.oturum.rol === 'amir')))));
 };
 
@@ -922,6 +985,7 @@ async function oturumYenile() {
   D.demo = o.demo; D.alan = o.alan; D.oturum = o.oturum; D.oidc = o.oidc;
   if ((D.alan || !D.demo) && !D.katalog) { try { D.katalog = await api('katalog', undefined, { sessiz: true }); } catch { /* alan yoksa sonra */ } }
   ustBar();
+  kuyruguGonder();   // giriş yapılınca ya da rol değişince bekleyenler gider
 }
 
 function ustBar() {
@@ -958,6 +1022,7 @@ async function yonlendir() {
   const [ad, ...param] = yol.split('/');
   const q = new URLSearchParams(sorgu || '');
   const main = $('icerik');
+  if (ad === 'bildir' && q.get('kod')) sonKod = q.get('kod');
   if (D.demo && !D.alan && ad) { location.hash = '#/'; return; }
   // Kurumda giriş yapmadan yalnız bildir (QR kodlu) ve takip açılır.
   if (!D.demo && !D.oturum && !['', 'giris', 'bildir', 'takip'].includes(ad)) { location.hash = '#/'; return; }
