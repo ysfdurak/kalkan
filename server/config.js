@@ -66,9 +66,10 @@ export function loadConfig(env = process.env) {
     bildirimKodu,
     oturumSaat: sayi(env.OTURUM_SAAT, 12, 1, 72),
     dakikalikIstek: sayi(env.DAKIKALIK_ISTEK, 300, 10, 5000), // kurumda herkes aynı NAT IP'sinden gelebilir
-    // Girişsiz bildirim, IP başına saatte. Kurumda bütün sahadan gelen bildirimler tek dış IP'yi (NAT) paylaşabilir:
-    // 10 tüm fabrika için düşük kalıyordu (4 Aralık 2026). Demoda 10, kurumda 200; SAATLIK_BILDIRIM ile değişir.
-    saatlikBildirim: sayi(env.SAATLIK_BILDIRIM, demo ? 10 : 200, 1, 5000),
+    // Girişsiz bildirim, saatte: telefon (demoda alan) başına SAATLIK_BILDIRIM, ağ (dış IP) başına SAATLIK_BILDIRIM_AG.
+    // Bütün saha tek dış IP'yi (NAT) paylaşır: IP başına 10 sınırında bir kişi vardiyayı susturuyordu (17 Aralık 2026).
+    saatlikBildirim: sayi(env.SAATLIK_BILDIRIM, 20, 1, 5000),
+    saatlikBildirimAg: sayi(env.SAATLIK_BILDIRIM_AG, 300, 1, 20000),
     // Fotoğraf saklama (kurum): bu kadar günden eski ve kapanmış kayıtlara ait fotoğraflar silinir. 0 = silme.
     fotoSaklamaGun: sayi(env.FOTO_SAKLAMA_GUN, 730, 0, 3650),
     mcpEnabled,

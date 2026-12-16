@@ -69,6 +69,8 @@ Parola en az 12 karakterdir, ekrana yazılmaz; veritabanına yalnız scrypt öze
 
 **Yedek:** `kalkan.db` ve `foto/` klasörü. ysfdurak.com ortak yedek betiğinde birim adı `kalkan_kalkan-data`.
 
+**Bildirim sınırı:** `SAATLIK_BILDIRIM` telefon başına (20), `SAATLIK_BILDIRIM_AG` dış IP başına (300) saatlik sınırdır. Telefonu ayırmak için 12 saatlik rastgele bir çerez (`kalkan_cihaz`) kullanılır; değeri hiçbir kayda yazılmaz ve bildirimle eşlenmez. Giriş yapmış kişi anonim bildirirse adı denetim kaydına da yazılmaz; eski sürümün yazdığı adlar güncellemeden sonraki ilk açılışta silinir (eski yedeklerde kalır).
+
 **KVKK:** Fotoğrafta yüz ve plaka olabilir; bildirim anonim olabilir ama amir ve uzman adları kayıtlıdır. Aydınlatma metni ve saklama süresi kurumun KVKK sorumlusuyla belirlenmelidir.
 
 ## Kuruma hazır paket (Aralık 2026)

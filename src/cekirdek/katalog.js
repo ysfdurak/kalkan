@@ -23,7 +23,7 @@ export const BOLGELER = [
 /** Plan üzerindeki sabit işaretler (yalnız çizim için). */
 export const PLAN_ISARETLERI = [
   { ad: 'R1', x: 40, y: 4 }, { ad: 'R2', x: 110, y: 4 }, { ad: 'R3', x: 180, y: 4 }, { ad: 'R4', x: 250, y: 4 },
-  { ad: 'Çıkış', x: 14, y: 470 }, { ad: 'Çıkış', x: 986, y: 290 },
+  { ad: 'Çıkış', x: 14, y: 530 }, { ad: 'Çıkış', x: 986, y: 290 },
 ];
 
 /**
@@ -150,6 +150,8 @@ export const AYARLAR = {
   ramakKalaGun: 90, // ... bu kadar gün içinde gelirse "olasılığı bir basamak yükselt" önerisi
   dofGeriGun: 30, // kapanmış DÖF'ün konusu bu kadar gün içinde yeniden bildirilirse DÖF yeniden açılır
   yenidenKontrolGun: 30, // DÖF kapandıktan kaç gün sonra kalıcılık fotoğrafı istenir
+  kalicilikErkenGun: 7, // kalıcılık fotoğrafı beklenen günden en çok bu kadar gün önce eklenebilir (pano da o zaman sayar)
+  dayanakGun: 90, // puan düşüşünün dayanağı (önlem kaydı ya da kapanmış DÖF) en çok bu kadar eski olabilir
   kontrolUyariGun: 30, // periyodik kontrolün bitişine bu kadar gün kala "yaklaşıyor"
 };
 

@@ -70,6 +70,18 @@ const SEMA = `
 // Kurum dosyası ve vitrin WAL + tam eşitlemede kalır (veri kaybı olmasın).
 const SEMA_GECICI = SEMA.replace('PRAGMA journal_mode = WAL;', 'PRAGMA journal_mode = TRUNCATE;\n  PRAGMA synchronous = OFF;');
 
+/**
+ * Anonim bildirimin göndereni eski sürümlerde denetim satırında (ve bağlanmamış fotoğrafta) kişi koduyla duruyordu. Bir kez
+ * silinir (PRAGMA user_version). Denetim yalnız eklenir; tek istisna budur ve kaç satırın değiştiği denetime yazılır.
+ */
+function anonimlikGocu(db) {
+  if (db.prepare('PRAGMA user_version').get().user_version >= 1) return;
+  const n = db.prepare("UPDATE denetim SET kim = 'anonim' WHERE eylem = 'bildirim_eklendi' AND kim != 'anonim' AND nesne IN (SELECT id FROM bildirim WHERE bildiren IS NULL)").run().changes;
+  db.exec("UPDATE fotograf SET yukleyen = NULL WHERE yukleyen IS NOT NULL AND ((sahip_tur = 'bekleyen' AND dosya IS NULL) OR (sahip_tur = 'bildirim' AND sahip_id IN (SELECT id FROM bildirim WHERE bildiren IS NULL)))");
+  if (n) db.prepare("INSERT INTO denetim (tarih, kim, eylem, ayrinti) VALUES (?, 'sistem', 'anonimlik_duzeltmesi', ?)").run(Date.now(), JSON.stringify({ adet: Number(n) }));
+  db.exec('PRAGMA user_version = 1');
+}
+
 /** Bir çalışma alanı dosyasını açar (yoksa oluşturur). gecici: demo alanı (bkz. SEMA_GECICI). */
 export function openStore(dosya, { gecici = false } = {}) {
   const db = new DatabaseSync(dosya);
@@ -80,6 +92,11 @@ export function openStore(dosya, { gecici = false } = {}) {
   }
   // Bağlantısız bildirim: telefonda bekleyen bildirim tekrar gönderilirse bir kez yazılsın (istemci kimliği).
   if (!db.prepare('PRAGMA table_info(bildirim)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE bildirim ADD COLUMN istemci_id TEXT');
+  // Aralık 2026: kontrolün girildiği an (uzman, görmediği kaydı sonradan girilse de kuyrukta görür) ve yüklenen fotoğrafın
+  // özeti (aynı fotoğraf bir DÖF'te ikinci kez kanıt sayılmaz). Eski kayıtlarda boş kalır.
+  if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'kayit')) db.exec('ALTER TABLE kontrol ADD COLUMN kayit INTEGER');
+  if (!db.prepare('PRAGMA table_info(fotograf)').all().some((c) => c.name === 'ozet')) db.exec('ALTER TABLE fotograf ADD COLUMN ozet TEXT');
+  anonimlikGocu(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   const hazir = new Map();
   /** Hazırlanmış sorgular önbelleklenir (aynı SQL tekrar derlenmez). */

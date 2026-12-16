@@ -12,6 +12,11 @@ import { AYARLAR, FREKANS, KAZA_BILDIRIM, OLASILIK, ONLEM_TURLERI, SIDDET, SINIF
 
 export const GUN = 86_400_000;
 
+/** Türkiye saatiyle günün 00:00'ı (UTC+3, yaz saati yok). Gün sayan her kural bunu kullanır: 00:30'da da "bugün" bugündür. */
+export const gunBasi = (t) => Math.floor((t + 3 * 3_600_000) / GUN) * GUN - 3 * 3_600_000;
+/** b'den a'ya kaç takvim günü var (Türkiye günü). */
+const gunFarki = (a, b) => Math.round((gunBasi(a) - gunBasi(b)) / GUN);
+
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
     super(mesaj);
@@ -41,13 +46,15 @@ export function basamakYukari(liste, d) {
  *  - Puan DÜŞÜYORSA ya doğrulanmış (kapanmış) bir DÖF'e ya da KANITLI bir önlem kaydına bağlı olmalı.
  *    Önlem kaydı (GH-016): açıklama (en az 10 karakter), sorumlu, uygulama tarihi (gelecekte değil, en çok 90 gün önce)
  *    ve en az bir "sonra" fotoğrafı. Yalnız metin yazmak önlemin uygulandığını kanıtlamaz.
+ *  - Riskin dayandığı kontrol uygunsuzsa ya da süresi geçtiyse önlem doğrulanamaz, puan düşmez.
+ *  - Bir DÖF aynı kapanışıyla bir kez dayanak olur; kapanışı (ya da kalıcılık fotoğrafı) önlem kaydı gibi en çok 90 gün eskidir.
  *  - Değişiklik yoksa kaydedilmez (gözden geçirme ayrı kaydedilir).
  * @param {object} o
  * @param {{aciklama:string, sorumlu:string, uygulama:number, fotoSayisi:number}|null} [o.onlem]  servis katmanının doğruladığı önlem kaydı
  * @param {number} [o.simdi]
  * @returns {{ eskiR:number, yeniR:number, yon:'artis'|'dusus'|'ayni' }}
  */
-export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, simdi = Date.now() }) {
+export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, kontroller = [], simdi = Date.now() }) {
   const [o, f, s] = yeni;
   if (!gecerli(OLASILIK, o) || !gecerli(FREKANS, f) || !gecerli(SIDDET, s)) {
     throw new KuralHatasi('Olasılık, frekans ve şiddet Fine-Kinney ölçeğindeki değerlerden biri olmalı.');
@@ -56,13 +63,30 @@ export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, simdi 
   const eskiR = puan(...eski), yeniR = puan(o, f, s);
   if (eski[0] === o && eski[1] === f && eski[2] === s) throw new KuralHatasi('Puan değişmiyor. Değişiklik gerekmiyorsa "gözden geçirdim" olarak kaydedin.');
   if (yeniR < eskiR) {
+    const sorunlu = kontroller.filter((k) => ['uygunsuz', 'gecti'].includes(k.durum.durum));
+    if (sorunlu.length) {
+      throw new KuralHatasi(`Puan düşürülemez: ${sorunlu.map((k) => `${k.ad} (${k.durum.durum === 'uygunsuz' ? 'son kontrol uygunsuz' : 'kontrolün süresi geçti'})`).join(', ')}. Bu riskin önlemi doğrulanamıyor; önce yeni kontrol kaydını girin.`, { kod: 'kontrol_sorunlu' });
+    }
     const dofTamam = dof && dof.durum === 'kapandi';
+    if (dofTamam) dofDayanagi(dof, simdi);
     if (!dofTamam && !onlem) {
       throw new KuralHatasi('Puan düşürmek için doğrulanmış (kapanmış) bir DÖF seçin ya da uygulanan önlemi kanıtıyla (sorumlu, tarih, fotoğraf) kaydedin.', { kod: 'kanitsiz_dusus' });
     }
     if (!dofTamam) onlemDogrula(onlem, simdi);
   }
   return { eskiR, yeniR, yon: yeniR > eskiR ? 'artis' : yeniR < eskiR ? 'dusus' : 'ayni' };
+}
+
+/**
+ * Kapanmış DÖF puan düşüşüne dayanak olabilir mi? Aynı kapanış bir kez sayılır (tek önlem puanı art arda düşürmesin) ve önlem
+ * kaydındaki 90 gün sınırı burada da geçerlidir: eski DÖF'ün yerinde durduğunu yeni fotoğraflı bir önlem kaydı gösterir.
+ * @param {{id?:string, kapanis?:number|null, kalicilik_tarih?:number|null, sonDayanak?:number|null}} dof  sonDayanak: bu DÖF'le yapılan son puan düşüşü
+ */
+export function dofDayanagi(dof, simdi = Date.now()) {
+  if (dof.kapanis == null) return true;
+  if (dof.sonDayanak != null && dof.sonDayanak >= dof.kapanis) throw new KuralHatasi(`${dof.id} ile puan zaten düşürüldü. Aynı faaliyet ikinci kez dayanak olamaz; yeni önlemi kanıtıyla kaydedin.`, { kod: 'dayanak_kullanildi' });
+  if (gunFarki(simdi, Math.max(dof.kapanis, dof.kalicilik_tarih ?? 0)) > AYARLAR.dayanakGun) throw new KuralHatasi(`${dof.id} ${AYARLAR.dayanakGun} günden önce kapandı: önlemin sahada hâlâ yerinde olduğunu yeni fotoğraflı bir önlem kaydıyla gösterin.`, { kod: 'dayanak_eski' });
+  return true;
 }
 
 /** Önlem türü geçerli mi? Geçerliyse kodu, değilse KuralHatasi. */
@@ -102,8 +126,8 @@ export function onlemDogrula(onlem, simdi = Date.now()) {
   if (String(onlem?.sorumlu || '').trim().length < 2) throw new KuralHatasi('Önlemi uygulayan sorumlu seçilmeli.', { kod: 'kanitsiz_dusus' });
   const t = Number(onlem?.uygulama);
   if (!Number.isFinite(t)) throw new KuralHatasi('Önlemin uygulandığı tarih girilmeli.', { kod: 'kanitsiz_dusus' });
-  if (t > simdi + GUN) throw new KuralHatasi('Henüz uygulanmamış önleme dayanarak puan düşürülemez (tarih gelecekte).', { kod: 'kanitsiz_dusus' });
-  if (t < simdi - 90 * GUN) throw new KuralHatasi('Önlem 90 günden eski: önce sahada hâlâ yerinde olduğunu doğrulayın (yeni fotoğraf).', { kod: 'kanitsiz_dusus' });
+  if (gunFarki(t, simdi) > 0) throw new KuralHatasi('Henüz uygulanmamış önleme dayanarak puan düşürülemez (tarih gelecekte).', { kod: 'kanitsiz_dusus' });
+  if (gunFarki(simdi, t) > AYARLAR.dayanakGun) throw new KuralHatasi('Önlem 90 günden eski: önce sahada hâlâ yerinde olduğunu doğrulayın (yeni fotoğraf).', { kod: 'kanitsiz_dusus' });
   if (!(onlem.fotoSayisi >= 1)) throw new KuralHatasi('Önlemin uygulandığını gösteren en az bir "sonra" fotoğrafı ekleyin.', { kod: 'kanitsiz_dusus' });
   return true;
 }
@@ -150,15 +174,17 @@ export function dofGecisi(dof, hedef, rol, ek = {}) {
 
 /**
  * Bir varlığın periyodik kontrol durumu.
- * @param {{tarih:number, sonuc:string}[]} kayitlar  bu varlığın kontrolleri (sıra önemsiz)
+ * Gün bazında çalışır: bugünün tarihiyle girilen kayıt saat kaç olursa olsun sayılır. Aynı güne iki kayıt varsa sonra girilen geçerli.
+ * @param {{tarih:number, sonuc:string, sira?:number}[]} kayitlar  bu varlığın kontrolleri (sıra önemsiz); sira: giriş sırası
  * @param {{periyotAy:number}} tur
  */
 export function kontrolDurumu(kayitlar, tur, simdi, ayar = AYARLAR) {
-  const sirali = [...kayitlar].filter((k) => k.tarih <= simdi).sort((a, b) => b.tarih - a.tarih);
+  const sirali = [...kayitlar].filter((k) => gunFarki(k.tarih, simdi) <= 0)
+    .sort((a, b) => gunFarki(b.tarih, a.tarih) || (b.sira ?? 0) - (a.sira ?? 0) || b.tarih - a.tarih);
   const son = sirali[0];
   if (!son) return { durum: 'yok', son: null, sonraki: null, kalanGun: null };
   const sonraki = son.tarih + tur.periyotAy * 30.44 * GUN;
-  const kalanGun = Math.floor((sonraki - simdi) / GUN);
+  const kalanGun = gunFarki(sonraki, simdi);
   let durum = 'zamaninda';
   if (son.sonuc === 'uygunsuz') durum = 'uygunsuz';
   else if (kalanGun < 0) durum = 'gecti';
@@ -176,7 +202,8 @@ export const KONTROL_DURUMLARI = {
  *
  * @param {object} risk         { o, f, s, kontrol: [tur kodları] }
  * @param {object} veri
- * @param {{tarih:number, tur:string}[]} veri.bildirimler   bu riske bağlı bildirimler
+ * Kanıtın yeni olup olmadığına olayın tarihi değil, uzmanın önüne geldiği an karar verir: rapor ve bildirim çoğu zaman sonradan girilir.
+ * @param {{tarih:number, tur:string, baglanma?:number}[]} veri.bildirimler   bu riske bağlı bildirimler; baglanma: riske bağlandığı an
  * @param {{varlik:string, tur:string, durum:object}[]} veri.kontroller  bu riskin kontrol türlerindeki varlıkların durumu
  * @param {{id:string, durum:string, yenidenAcilma:number, yenidenAcilmaTarihi:number|null}[]} veri.doflar
  * @param {number} veri.sonGozden  son gözden geçirme ya da puan değişikliği zamanı (yoksa 0)
@@ -186,7 +213,7 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
   const pencere = simdi - ayar.ramakKalaGun * GUN;
   const ramak = bildirimler.filter((b) => b.tur === 'ramak_kala' && b.tarih >= pencere && b.tarih <= simdi);
   if (ramak.length >= ayar.ramakKalaEsik) {
-    const kanitTarih = Math.max(...ramak.map((b) => b.tarih));
+    const kanitTarih = Math.max(...ramak.map((b) => Math.max(b.tarih, b.baglanma ?? 0)));
     const yeniO = basamakYukari(OLASILIK, risk.o);
     liste.push({
       tur: 'olasilik', kanitTarih,
@@ -197,7 +224,7 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
   }
   for (const k of kontroller) {
     if (k.durum.durum === 'gecti' || k.durum.durum === 'uygunsuz' || k.durum.durum === 'yok') {
-      const kanitTarih = k.durum.durum === 'uygunsuz' ? k.durum.son.tarih : k.durum.durum === 'gecti' ? k.durum.sonraki : 0;
+      const kanitTarih = k.durum.durum === 'uygunsuz' ? k.durum.son.kayit ?? k.durum.son.tarih : k.durum.durum === 'gecti' ? k.durum.sonraki : 0;
       liste.push({
         tur: 'kontrol', kanitTarih, varlik: k.varlik,
         mesaj: k.durum.durum === 'uygunsuz'
@@ -213,7 +240,7 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
     if (d.yenidenAcilma > 0 && d.yenidenAcilmaTarihi) {
       liste.push({
         tur: 'dof_geri', kanitTarih: d.yenidenAcilmaTarihi, dof: d.id,
-        mesaj: `${d.id} kapandıktan sonra konusu yeniden bildirildi ve DÖF yeniden açıldı. Puan düşüşü geri alınmalı mı?`
+        mesaj: `${d.id} kapandıktan sonra konusu yeniden bildirildi ve DÖF yeniden açıldı. ${d.dusus === false ? 'Önlem tutmadı: puan hâlâ doğru mu?' : 'Puan düşüşü geri alınmalı mı?'}`
           + (['idari', 'kkd'].includes(d.onlemTuru) ? ` Önlem ${d.onlemTuru === 'idari' ? 'idari (talimat, temizlik, işaret)' : 'KKD'} idi ve tutmadı: hiyerarşide bir üst basamak (mühendislik önlemi, ikame) düşünülmeli.` : ''),
         kanitlar: [],
       });
@@ -221,6 +248,9 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
   }
   return liste.filter((o) => o.kanitTarih > sonGozden);
 }
+
+/** 30. gün kalıcılık fotoğrafının eklenebileceği ilk gün (beklenen günden en çok birkaç gün önce). */
+export const kalicilikIlkGun = (yenidenKontrol) => gunBasi(yenidenKontrol) - AYARLAR.kalicilikErkenGun * GUN;
 
 /** Takip kodu: karışabilen harfler (0/O, 1/I/L) yok, 8 karakter. */
 export const TAKIP_ALFABESI = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
