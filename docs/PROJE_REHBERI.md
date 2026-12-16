@@ -114,6 +114,7 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | `kurallar.test.js` | Fine-Kinney sınırları, kanıtsız düşüşün reddi, DÖF makinesi (amir kapatamaz, fotoğrafsız doğrulama yok), kontrol durumu, önerilerin eşiği ve gözden geçirme sonrası susması |
 | `uretici.test.js` | Altı hikâye deseni veride; aynı tohum aynı veri; kapanmış DÖF penceresinde bağlı bildirim yok (3 farklı gün kaymasıyla); gelecekte kayıt yok |
 | `tarama18.test.js` | Aralık 2026 taraması: anonim bildirenin adı hiçbir kayıtta yok, bugün tarihli kontrol 24 saatin hepsinde sayılır, puan düşürme ve doğrulama kuralları atlanamaz, bildirim sınırı bir telefonu durdurur ötekini durdurmaz |
+| `tarama18-yeniden.test.js`, `tarayici/kuyruk_test.py` | Yeniden denetim: eşzamanlı yükleme sınırı, çizim kodu kanıt sayılmaz, eski sürüm izleri, JPEG sonundaki konum verisi; bekleyen bildirimin metni kaybolmaz ve başkasının adıyla gitmez |
 | `tests/ekran/ekran.json` | Tarayıcıda ekran testleri (her PR'da): ekranlar arası sayı eşitliği, boş ve geçersiz form, rastgele kullanım, telefon düzeni |
 | `api.test.js` | Güvenlik başlıkları, dizin gezme yok, başka siteden istek reddi, roller (çalışan risk kaydını göremez, amir puan değiştiremez), demo IP sınırı, kurum girişi ve çıkışı, bildirim kodu, JPEG'den EXIF/GPS'in silinmesi, bağlanmamış fotoğrafın 1 gün sonra silinmesi, MCP anahtarı ve salt okuma |
 | `tests/tarayici/duman_test.py` | Dört rolün ana sayfası üç görünümde (masaüstü, koyu, telefon) açılır; konsol hatası, CSP ihlali, yatay taşma yok |

@@ -281,6 +281,27 @@
    ]
   },
   {
+   "ad": "DÖF durum süzgeci dışa aktarmaya taşınır",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'uzman'}); location.hash = '#/dof?durum=dogrulama'; setTimeout(() => location.reload(), 80); }"
+      },
+      {
+       "bekle": 1200
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 700)); const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; return ((await (await fetch(document.querySelector('a[download]').href)).text()).trim().split('\\n').length === 2) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
    "ad": "Ekran değişince sekme adı ve odak değişir",
    "kaynaklar": [
     {
