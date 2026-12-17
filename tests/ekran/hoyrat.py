@@ -12,15 +12,20 @@ Kırmızı sayılanlar: sayfa hatası, 5xx, çalışan HTML, donma, boş ekran, 
 reddedilip söylenmeyen istek. Anlamlı ret (4xx + ileti) doğru davranıştır.
 
 Kullanım: python3 hoyrat.py --adres http://127.0.0.1:8000/ --ayar tests/ekran/ekran.json [--yalniz dosya] [--tohum 7] [--adet 60]
-Ekran listesi ayardaki "duzen" bölümünden gelir; isteğe bağlı "hoyrat": {"haric": "seçici", "cift_olur": ["/api/yol"]}.
+Ekran listesi ayardaki "duzen" bölümünden gelir; isteğe bağlı "hoyrat": {"haric": "seçici", "cift_olur": ["/api/yol"],
+"dosya": [{"ad": "Yedek", "adimlar": [], "sec": "#dosya-sec-dugmesi", "kabul": "json", "gonder": "#yukle"}]}.
 Yalnız yerel adreste koşar: canlı siteyi doldurmasın.
 """
 import argparse
 import collections
+import contextlib
 import json
 import random
+import re
 import sys
+import tempfile
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 
 from ekran_testleri import METIN, SIZINTI, TASMA, Error, Kosu, sync_playwright
@@ -28,7 +33,7 @@ from ekran_testleri import METIN, SIZINTI, TASMA, Error, Kosu, sync_playwright
 BOLUMLER = ("yazi", "dosya", "seri", "sekme", "maymun")
 HTML = '"><img src=x onerror="window.__calisti=1"><b>kalin</b>'
 METINLER = {"20.000 harf": "Çok uzun yazı. " * 1334, "boşluksuz 600 harf": "W" * 600, "HTML": HTML, "emoji ve ters yön": "👩‍👩‍👧‍👦🏴‍☠️\u202eters\u202c\u200b" * 20,
-            "yalnız boşluk": "     ", "tırnak": "'; DROP TABLE x;-- \" \\ %00 {{7*7}} ${1}", "satırlar": "a\n" * 2000}
+            "yalnız boşluk": "     ", "tırnak": "'; DROP TABLE x;-- \" \\ %00 {{7*7}} ${1}", "satırlar": "a\n" * 300}   # daha çoğu Playwright fill() içinde saniyeler sürer, uygulama donmuş sanılır
 SAYILAR = ["1e308", "-999999999", "0.0000001", "99999999999999999999"]
 TARIHLER = ["0001-01-01", "9999-12-31"]
 JPEG = bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffdb004300" + "08" * 64 + "ffc0000b080001000101011100ffc40014000100000000000000000000000000000009ffc40014100100000000000000000000000000000000ffda0008010100003f0054dfffd9")
@@ -45,34 +50,66 @@ MAKUL = """h => { const gor = e => e.offsetParent && !(h && e.closest(h)) && !e.
     yaz(e, e.type === 'number' ? String(e.min || 1) : e.type === 'date' ? b.slice(0, 10) : e.type === 'datetime-local' ? b.slice(0, 16) : e.type === 'time' ? '08:30' : e.type === 'email' ? 'deneme@ornek.test' : 'Deneme: koridorda yağ lekesi var, temizlenmesi gerekiyor.') } }"""
 
 
-def dosyalar():
-    """(ad, dosya listesi). Dev dosya bellekte üretilir; tek seferde 50 MB, tarayıcı aracının üst sınırıdır."""
-    d = lambda ad, tur, veri: {"name": ad, "mimeType": tur, "buffer": veri}
-    return [("60 dosya birden", [d(f"foto-{i}.jpg", "image/jpeg", JPEG) for i in range(60)]),
-            ("45 MB dosya", [d("dev.jpg", "image/jpeg", JPEG[:-2] + b"\x00" * 45_000_000 + JPEG[-2:])]),
-            ("boş dosya", [d("bos.jpg", "image/jpeg", b"")]),
-            ("uzantısı yalan", [d("program.jpg", "image/jpeg", b"MZ\x90\x00" * 500)]),
-            ("HTML dosyası", [d("sayfa.html", "text/html", HTML.encode())]),
-            ("200 harfli ad", [d("ğ😀" * 50 + "<b>" + "x" * 90 + ".jpg", "image/jpeg", JPEG)])]
+def dosyalar(kabul=""):
+    """(ad, dosya listesi). Alanın kabul ettiği türe göre. Dev dosya 45 MB."""
+    d = lambda ad, veri, tur="": {"name": ad, "mimeType": tur, "buffer": veri.encode() if isinstance(veri, str) else veri}
+    kabul, liste = kabul.lower(), []
+    if not kabul or "image" in kabul or "*/*" in kabul:
+        liste += [("60 dosya birden", [d(f"foto-{i}.jpg", JPEG, "image/jpeg") for i in range(60)]),
+                  ("45 MB dosya", [d("dev.jpg", JPEG[:-2] + b"\x00" * 45_000_000 + JPEG[-2:], "image/jpeg")]),
+                  ("boş dosya", [d("bos.jpg", b"", "image/jpeg")]),
+                  ("uzantısı yalan", [d("program.jpg", b"MZ\x90\x00" * 500, "image/jpeg")]),
+                  ("HTML dosyası", [d("sayfa.html", HTML, "text/html")]),
+                  ("200 harfli ad", [d("ğ😀" * 20 + "<b>" + "x" * 80 + ".jpg", JPEG, "image/jpeg")])]
+    if "video" in kabul:
+        liste += [("video: uzantısı yalan", [d("program.mp4", b"MZ\x90\x00" * 500, "video/mp4")]), ("video: boş dosya", [d("bos.mp4", b"", "video/mp4")]),
+                  ("video: 45 MB bozuk", [d("dev.mp4", b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 45_000_000, "video/mp4")])]
+    if "csv" in kabul:
+        satir = "2026-01-{:02d};Depo {};{};1.234,56;-5;;açıklama metni\n"
+        liste += [("csv: 200.000 satır", [d("dev.csv", "tarih;depo;no;tutar;adet;boş;not\n" + "".join(satir.format(i % 28 + 1, i % 9, i) for i in range(200_000)))]),
+                  ("csv: 400 sütun", [d("genis.csv", "\n".join(",".join(f"s{i}" for i in range(400)) for _ in range(30)))]),
+                  ("csv: boş dosya", [d("bos.csv", "")]), ("csv: yalnız başlık", [d("baslik.csv", "a;b;c\n")]),
+                  ("csv: kapanmayan tırnak, eksik sütun", [d("bozuk.csv", 'a,b,c\n1,"iki\nüç\n4\n5,6,7,8,9\n')]),
+                  ("csv: absürt hücreler", [d("absurt.csv", "ad,ad,tutar\n" + "\n".join(f'"{x}",{y},{z}' for x, y, z in [(HTML.replace('"', '""'), "W" * 600, "1e308"), ("=HYPERLINK(1)", "@SUM(A1)", "-0"), ("__proto__", "constructor", "yok"), ("👩‍👩‍👧", " ", "1.2.3,4")]))]),
+                  ("csv: Türkçe Excel kaydı", [d("turkce.csv", "Müşteri;Şehir;Tutar\nAyşe Yılmaz;Iğdır;1.234,56\nŞükrü Güneş;Muğla;99,50\n".encode("cp1254"))]),
+                  ("csv: program dosyası", [d("program.csv", b"MZ\x90\x00\xff\xfe" * 5000)])]
+    if "xls" in kabul:
+        liste += [("excel: metin dosyası", [d("yalan.xlsx", "bu bir excel değil")]), ("excel: yarım zip", [d("yarim.xlsx", b"PK\x03\x04" + b"\x14\x00" * 200)]), ("excel: boş dosya", [d("bos.xlsx", b"")])]
+    if "json" in kabul:
+        liste += [(f"json: {ad}", [d("dosya.json", v, "application/json")]) for ad, v in [("boş nesne", "{}"), ("null", "null"), ("yarım", '{"a": ['), ("çok derin", "[" * 50_000 + "]" * 50_000),
+                  ("başka yapı", '{"version": 999, "records": "metin", "steps": {"a": null}, "items": [null, 1, {}], "__proto__": {"x": 1}}')]]
+    if "zip" in kabul:
+        liste += [("paket: yarım zip", [d("yarim.zip", b"PK\x03\x04" + b"\x14\x00" * 200)]), ("paket: boş dosya", [d("bos.zip", b"")]), ("paket: metin", [d("yalan.zip", "zip değil")])]
+    if any(x in kabul for x in ("sql", "txt", "text", ".md")) and "csv" not in kabul or kabul and not liste:
+        liste += [("metin: 8 MB", [d("dev.txt", "select a, b from t where c = 1 -- açıklama\n" * 190_000)]), ("metin: boş dosya", [d("bos.txt", "")]),
+                  ("metin: program dosyası", [d("program.txt", b"MZ\x90\x00\xff\xfe" * 5000)]), ("metin: Türkçe Excel kaydı", [d("turkce.txt", "select 'Ayşe Yılmaz Iğdır' as müşteri from şehir".encode("cp1254"))])]
+    if "docx" in kabul or "pdf" in kabul:
+        liste += [("belge: yalan docx", [d("yalan.docx", "docx değil")]), ("belge: yalan pdf", [d("yalan.pdf", "%PDF-1.4 yarım")])]
+    return liste
 
 
 class Hoyrat(Kosu):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        h = self.ayar.get("hoyrat", {})
+        h, self.ayrinti = self.ayar.get("hoyrat", {}), False
         self.haric, self.cift_olur, self.ozet, self.sayac, self.basilan = h.get("haric", ""), h.get("cift_olur", []), collections.OrderedDict(), collections.Counter(), set()
 
     def not_et(self, bolum, tur, ekran, ileti):
         """Aynı sorun her ekranda yeniden yazılmaz; kaç ekranda görüldüğü yazılır."""
-        oz = (bolum, tur, ileti.split(" (")[0][:90])   # ayraç içi: hangi harekette; aynı sorunu çoğaltmasın
+        oz = (bolum, tur, re.sub(r"\d+", "#", ileti.split(" (")[0])[:60] if tur == "yana taşma" else ileti.split(" (")[0][:90])   # ayraç içi: hangi harekette; aynı sorunu çoğaltmasın
         if oz not in self.ozet:
             print(f"  + [{bolum}] {tur} · {ekran}: {ileti[:200]}", flush=True)   # uzun koşu kesilirse bulgular kaybolmasın
         self.ozet.setdefault(oz, [ileti]).append(ekran)
 
     def ekran(self, k, bolum):
+        if self.ayrinti:
+            print(f"  {time.strftime('%H:%M:%S')} {bolum} {k.get('ad') or k.get('sayfa')}", flush=True)
         s = self.ac(k.get("sayfa", ""), next(iter(self.dil_ek)), (390, 844), True)
-        s.on("dialog", lambda d: d.accept())
-        s.hareket, s.istek = "açılış", []
+        s.hareket, s.istek, s.soz = "açılış", [], []
+        def sor(d):   # alert/confirm de kullanıcıya söylenmiş sözdür
+            s.soz.append(d.message)
+            d.accept()
+        s.on("dialog", sor)
         ad = k.get("ad") or k.get("sayfa") or "açılış"
         s.on("pageerror", lambda e: self.not_et(bolum, "sayfa hatası", ad, f"{str(e).splitlines()[0]} ({s.hareket})"))
         def yanit(r):
@@ -84,6 +121,7 @@ class Hoyrat(Kosu):
         s.on("response", yanit)
         self.adimlar(s, k.get("adimlar", []))
         s.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = true)")
+        s.istek.clear()   # ekrana gelirken yapılan istekler, denenen işin sonucu değildir
         return s, ad
 
     def saglam(self, s, ad, bolum):
@@ -102,7 +140,7 @@ class Hoyrat(Kosu):
             self.not_et(bolum, "yazılan HTML çalıştı", ad, f"metin kod gibi çalıştı ({s.hareket})")
         if len(v["metin"].strip()) < 15:
             self.not_et(bolum, "boş ekran", ad, f"ekranda yazı yok ({s.hareket})")
-        if m := SIZINTI.search(v["metin"].replace(HTML, "")):
+        if not s.hareket.startswith("json") and (m := SIZINTI.search(v["metin"].replace(HTML, ""))):   # JSON'daki null kullanıcının kendi verisidir
             self.not_et(bolum, "ekranda kalmış değer", ad, f"{m[0]} ({s.hareket})")
         if v["yana"] > 2:
             tasan = s.evaluate(TASMA, self.haric)
@@ -160,56 +198,89 @@ class Hoyrat(Kosu):
                 except Error:
                     continue
                 ret = [x for x in yeni if 400 <= x[2] < 500]
-                if ret and not soz:
+                if ret and not soz and not s.soz:
                     self.not_et("yazi", "reddedildi ama söylenmedi", ad, f"{ret[0][1]} {ret[0][2]} ({s.hareket})")
                 self.saglam(s, ad, "yazi")
             s.context.close()
 
     def dosya(self, k):
+        """Ayarda "dosya" listesi varsa yalnız oradaki alanlar, gerçek kullanıcı yoluyla (düğme → dosya seçici); yoksa ekranlarda bulunanlar."""
+        if "kabul" in k:
+            return self.dosya_alani(k, k["kabul"])
         s, ad = self.ekran(k, "dosya")
-        n = s.locator("input[type=file]").count()
+        kabul = s.evaluate("() => [...document.querySelectorAll('input[type=file]')].map(e => e.accept)")
         s.context.close()
-        for i in range(n):
-            for ad_d, liste in dosyalar():
-                s, ad = self.ekran(k, "dosya")
-                s.hareket = ad_d
-                a = s.locator("input[type=file]").nth(i)
-                if len(liste) > 1 and not a.evaluate("e => e.multiple"):
-                    s.context.close()
-                    continue
+        for i, t in enumerate(kabul):
+            if (t, i) not in self.basilan:   # tek sayfalı uygulamada gizli dosya alanları her ekranda yeniden görünür
+                self.basilan.add((t, i))
+                self.dosya_alani({**k, "sira": i}, t)
+
+    def dosya_alani(self, k, kabul):
+        for ad_d, liste in dosyalar(kabul):
+            with tempfile.TemporaryDirectory() as kl:   # dosya gönderilene kadar yerinde durur: kimi form "Gönder"e basınca okur
+                self.dosya_ver(k, kabul, ad_d, liste, Path(kl))
+
+    def dosya_ver(self, k, kabul, ad_d, liste, klasor):
+        s, ad = self.ekran(k, "dosya")
+        s.hareket = ad_d
+        try:
+            if "sec" in k:
+                with s.expect_file_chooser(timeout=4000) as f:
+                    s.locator(k["sec"]).first.click()
+                a, coklu = f.value.element, f.value.is_multiple()
+            else:
+                a = s.locator("input[type=file]").nth(k["sira"]).element_handle()
+                coklu = a.evaluate("e => e.multiple")
                 s.evaluate(MAKUL, self.haric)
-                once = s.evaluate(METIN)
-                try:
-                    a.set_input_files(liste, timeout=20000)
-                except Error as e:
-                    self.not_et("dosya", "dosya verilemedi", ad, f"{ad_d}: {str(e).splitlines()[0][:80]}")
-                    s.context.close()
-                    continue
-                self.sayac["verilen dosya"] += len(liste)
-                s.wait_for_timeout(1500)
-                # Kimi uygulama seçince, kimi gönderince yükler: aynı bölümdeki son düğme (Gönder, Kaydet) da basılır.
-                soz = [x for x in s.evaluate(METIN).splitlines() if x.strip() and x not in once]   # seçince çıkan uyarı, gönderince ekrandan kalkabilir
-                if not s.istek:
-                    a.evaluate("""e => { const g = (x => [...x.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled)); let k = e.parentElement;
-                      while (k && k !== document.body && !g(k).length) k = k.parentElement; const hep = g(k || document.body), son = hep.filter(x => e.compareDocumentPosition(x) & 4), b = son.length ? son : hep;
-                      (b.find(x => /gönder|kaydet|yükle|ekle|aç|send|save|upload|submit/i.test(x.innerText)) || b.at(-1))?.click() }""")
-                    s.hareket = f"{ad_d}, gönder"
-                for _ in range(40):
-                    s.wait_for_timeout(250)
-                    if s.istek or s.evaluate(METIN) != once:
-                        break
-                else:
-                    self.not_et("dosya", "dosya sessizce yutuldu", ad, ad_d)
-                s.wait_for_timeout(2500)
-                soz += [x for x in s.evaluate(METIN).splitlines() if x.strip() and x not in once]
-                giden = [x for x in s.istek if x[2] < 300 and "image" in (x[3].request.headers.get("content-type") or "")]
-                self.sayac["sunucuya giden dosya"] += len(giden)
-                if len(liste) > 1 and giden and len(giden) < len(liste) and not any(str(len(liste)) in x or str(len(liste) - len(giden)) in x or "en çok" in x.lower() for x in soz):
-                    self.not_et("dosya", "fazla dosya söylenmeden atıldı", ad, f"{len(liste)} dosyadan {len(giden)} tanesi gitti")
-                if ad_d in ("boş dosya", "uzantısı yalan", "HTML dosyası") and giden:
-                    self.not_et("dosya", "görsel olmayan dosya kabul edildi", ad, ad_d)
-                self.saglam(s, ad, "dosya")
+            if len(liste) > 1 and not coklu:
                 s.context.close()
+                return
+            once = s.evaluate(METIN)
+            yollar = []   # diskten verilir: bellekten aktarım 45 MB'ta 20 sn sürer, donma sanılır
+            for x in liste:
+                yollar.append(klasor / x["name"])
+                yollar[-1].write_bytes(x["buffer"])
+            t = time.time()
+            a.set_input_files(yollar, timeout=20000)
+            self.sayac["verilen dosya"] += len(liste)
+            s.wait_for_timeout(k.get("bekle", 1500))
+            s.evaluate("() => 1")   # ağır dosyada ekran burada donar
+            if (gecen := time.time() - t - k.get("bekle", 1500) / 1000) > k.get("donma_sn", 8):
+                self.not_et("dosya", "donma", ad, f"{ad_d}: ekran {gecen:.0f} sn yanıt vermedi")
+            soz = [x for x in s.evaluate(METIN).splitlines() if x.strip() and x not in once]   # seçince çıkan uyarı, gönderince ekrandan kalkabilir
+            if "gonder" in k:
+                s.locator(k["gonder"]).first.click()
+            elif "sec" not in k and not s.istek and (not soz or not kabul or "image" in kabul):
+                a.evaluate("""e => { const g = (x => [...x.querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled)); let k = e.parentElement;
+                  while (k && k !== document.body && !g(k).length) k = k.parentElement; const hep = g(k || document.body), son = hep.filter(x => e.compareDocumentPosition(x) & 4), b = son.length ? son : hep;
+                  (b.find(x => /gönder|kaydet|yükle|ekle|aç|send|save|upload|submit/i.test(x.innerText)) || b.at(-1))?.click() }""")
+                s.hareket = f"{ad_d}, gönder"
+            for _ in range(40):
+                s.wait_for_timeout(250)
+                if s.soz or s.istek or s.evaluate(METIN) != once:
+                    break
+            else:
+                self.not_et("dosya", "dosya sessizce yutuldu", ad, ad_d)
+            s.wait_for_timeout(2500)
+            soz += [x for x in s.evaluate(METIN).splitlines() if x.strip() and x not in once]
+        except Error as e:
+            cok = "crash" in str(e).lower() or "closed" in str(e).lower()
+            self.not_et("dosya", "sekme çöktü" if cok else "denetim tamamlanamadı", ad, f"{ad_d}: {str(e).splitlines()[0][:80]}")
+            with contextlib.suppress(Error):
+                s.context.close()
+            return
+        if self.ayrinti:
+            print(f"    {ad} · {ad_d} → {(s.soz + list(dict.fromkeys(soz)))[:3]}", flush=True)
+        if "Türkçe Excel" in ad_d and "\ufffd" in s.evaluate("() => document.body.innerText + [...document.querySelectorAll('input, textarea')].map(e => e.value).join(' ')"):
+            self.not_et("dosya", "Türkçe harfler bozuldu", ad, f"{ad_d}: Windows-1254 dosya UTF-8 sanılıyor")
+        giden = [x for x in s.istek if x[2] < 300 and "image" in (x[3].request.headers.get("content-type") or "")]
+        self.sayac["sunucuya giden dosya"] += len(giden)
+        if len(liste) > 1 and giden and len(giden) < len(liste) and not any(str(len(liste)) in x or str(len(liste) - len(giden)) in x or "en çok" in x.lower() for x in soz):
+            self.not_et("dosya", "fazla dosya söylenmeden atıldı", ad, f"{len(liste)} dosyadan {len(giden)} tanesi gitti")
+        if ad_d in ("boş dosya", "uzantısı yalan", "HTML dosyası") and giden:
+            self.not_et("dosya", "görsel olmayan dosya kabul edildi", ad, ad_d)
+        self.saglam(s, ad, "dosya")
+        s.context.close()
 
     def seri(self, k):
         s, ad = self.ekran(k, "seri")
@@ -286,6 +357,8 @@ class Hoyrat(Kosu):
                         continue
                     d = h.nth(r.randrange(n))
                     s.hareket = f"tohum {tohum}, adım {adim}: tıkla \"{' '.join(d.inner_text(timeout=800).split())[:25]}\""
+                    if self.haric and d.evaluate("(e, h) => !!e.closest(h)", self.haric):
+                        continue
                     d.click(timeout=800, no_wait_after=True)
                 elif is_ == "yaz":
                     h = s.locator(ALAN)
@@ -339,6 +412,7 @@ def main():
     p.add_argument("--ayar", required=True)
     p.add_argument("--yalniz", choices=BOLUMLER)
     p.add_argument("--ekran", help="adında bu geçen ekranlar")
+    p.add_argument("--ayrinti", action="store_true", help="her dosyaya verilen cevabı yazar: sessiz 0 bulguyu gözle doğrulamak için")
     p.add_argument("--tohum", type=int)
     p.add_argument("--adet", type=int)
     a = p.parse_args()
@@ -355,8 +429,9 @@ def main():
     with sync_playwright() as pw:
         t = pw.chromium.launch()
         h = Hoyrat(t, a.adres, ayar, a.tohum, a.adet)
+        h.ayrinti = a.ayrinti
         for bolum in [a.yalniz] if a.yalniz else BOLUMLER:
-            for k in ekranlar:
+            for k in (ayar.get("hoyrat", {}).get("dosya") or ekranlar) if bolum == "dosya" else ekranlar:
                 try:
                     getattr(h, bolum)(k)
                 except Error as e:   # denetim yarım kaldıysa temiz sayılmaz
@@ -367,7 +442,7 @@ def main():
         yer = list(dict.fromkeys(yer))
         print(f"BULGU [{bolum}] {tur} · {yer[0]}" + (f" ve {len(yer) - 1} ekran daha" if len(yer) > 1 else "") + f": {ileti}")
     print(f"ÖZET {len(ekranlar)} ekran · {len(h.ozet)} bulgu · " + " · ".join(f"{n} {x}" for x, n in h.sayac.items()))
-    if not h.sayac:
+    if not any(h.sayac.values()):
         print("HATA hiçbir hareket yapılamadı")
         return 2
     return 1 if h.ozet else 0
