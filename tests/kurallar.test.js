@@ -74,13 +74,16 @@ test('öneriler: eşik, gözden geçirme sonrası susma, kontrol ve geri gelen D
   const risk = { o: 3, f: 6, s: 15 };
   const ramak = (gun) => ({ id: `B-${gun}`, tur: 'ramak_kala', tarih: simdi - gun * GUN });
   const temel = { kontroller: [], doflar: [] };
-  assert.equal(oneriler(risk, { ...temel, bildirimler: [ramak(10), ramak(40)] }, simdi).length, 0, 'iki bildirim eşik altında');
-  const o = oneriler(risk, { ...temel, bildirimler: [ramak(10), ramak(40), ramak(80)] }, simdi);
+  // 3/90 eğilim uyarısı (tür "olasilik", Kalkan'ın kuralı). Mevzuat önerisi (tür "mevzuat") ayrı testte.
+  const egilim = (...a) => oneriler(...a).filter((x) => x.tur === 'olasilik');
+  assert.equal(egilim(risk, { ...temel, bildirimler: [ramak(10), ramak(40)] }, simdi).length, 0, 'iki bildirim eşik altında');
+  const o = egilim(risk, { ...temel, bildirimler: [ramak(10), ramak(40), ramak(80)] }, simdi);
   assert.equal(o.length, 1);
   assert.match(o[0].mesaj, /3 → 6/);
-  assert.equal(oneriler(risk, { ...temel, bildirimler: [ramak(10), ramak(40), ramak(95)] }, simdi).length, 0, '90 gün dışındaki sayılmaz');
+  assert.match(o[0].mesaj, /mevzuat değil/, 'eşiğin Kalkan\'ın kuralı olduğu yazar');
+  assert.equal(egilim(risk, { ...temel, bildirimler: [ramak(10), ramak(40), ramak(95)] }, simdi).length, 0, '90 gün dışındaki sayılmaz');
   assert.equal(oneriler(risk, { ...temel, bildirimler: [ramak(10), ramak(40), ramak(80)], sonGozden: simdi - 5 * GUN }, simdi).length, 0, 'uzman baktıktan sonra aynı kanıt susar');
-  assert.equal(oneriler(risk, { ...temel, bildirimler: [ramak(1), ramak(40), ramak(80)], sonGozden: simdi - 5 * GUN }, simdi).length, 1, 'yeni kanıt yeniden öneri üretir');
+  assert.deepEqual(oneriler(risk, { ...temel, bildirimler: [ramak(1), ramak(40), ramak(80)], sonGozden: simdi - 5 * GUN }, simdi).map((x) => x.tur), ['mevzuat', 'olasilik'], 'yeni kanıt yeniden öneri üretir');
   const kontrol = { varlik: 'RAF-C', ad: 'Raf bloğu C', durum: { durum: 'gecti', kalanGun: -12, sonraki: simdi - 12 * GUN, son: { tarih: simdi - 377 * GUN } } };
   assert.equal(oneriler(risk, { bildirimler: [], doflar: [], kontroller: [kontrol] }, simdi)[0].tur, 'kontrol');
   const dof = { id: 'D-002', durum: 'yapiliyor', yenidenAcilma: 1, yenidenAcilmaTarihi: simdi - 3 * GUN };

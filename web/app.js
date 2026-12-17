@@ -409,7 +409,7 @@ SAYFALAR[''] = async (main) => {
     main.append(bolum('3 dakikalık deneme', 'Projenin özü bu zincir: bildirim → kanıt → puan → faaliyet → doğrulama.',
       el('ol', { class: 'adimlar' },
         el('li', {}, el('b', {}, 'Çalışan: '), 'Rampa 3\'te bir ramak kala bildir, takip kodunu not et.'),
-        el('li', {}, el('b', {}, 'İSG uzmanı: '), 'Masanda bildirimi R-01\'e bağla. R-01\'in önerisini oku: son 90 günde eşik aşıldı, olasılığı yükselt.'),
+        el('li', {}, el('b', {}, 'İSG uzmanı: '), 'Masanda bildirimi R-01\'e bağla. R-01\'in önerilerini oku: ramak kala, Risk Değerlendirmesi Yönetmeliği md. 12(2)(ç) gereği gözden geçirme ister; ayrıca son 90 günde 3 ramak kala geldiği için Kalkan olasılığı yükseltmeyi önerir.'),
         el('li', {}, el('b', {}, 'İSG uzmanı: '), 'Doğrulama bekleyen FL-07 DÖF\'ünü onayla ya da gerekçeyle geri çevir.'),
         el('li', {}, el('b', {}, 'Çalışan: '), 'Takip koduyla bildiriminin ne olduğuna bak.'),
         el('li', {}, el('b', {}, 'Depo müdürü: '), 'Panoda bu hafta karar gerektirenlere bak.'))));
@@ -811,16 +811,25 @@ function dofAcFormu(r) {
   const aciklama = el('textarea', { maxlength: 400, placeholder: 'Ne yapılacak? Ör. Rampa 3\'e kör nokta aynası ve yaya bariyeri.' });
   const tur = onlemTuruSecici();
   const sorumlu = el('select', {}, D.katalog.amirler.map((a) => el('option', { value: a.kod }, a.ad)));
-  const termin = el('input', { type: 'date', value: isoGun(Date.now() + 14 * GUN), min: isoGun() });
+  const toleransYok = r.sinif === 'tolerans_yok';
+  // "Tolerans gösterilemez" riskte varsayılan termin kısa açılır; uzak termin uyarı ve gerekçe ister (B3).
+  const termin = el('input', { type: 'date', value: isoGun(Date.now() + (toleransYok ? D.katalog.ayarlar.toleransYokTerminGun : 14) * GUN), min: isoGun() });
+  const terminGerekce = el('textarea', { maxlength: 400, placeholder: 'Ör. Rampa 3 vardiya boyunca kapatıldı; bariyer tedarik süresi 3 hafta, o zamana kadar yaya geçişi yok.' });
+  const gerekceKutu = el('label', { class: 'gizli' }, 'Uzun termin gerekçesi (durdurma ya da geçici önlem)', terminGerekce);
   const hata = hataKutusu();
   const d = el('button', { class: 'dugme', type: 'button', onclick: () => islem(d, hata, async () => {
-    const s = await api('dof', { risk: r.id, aciklama: aciklama.value, onlemTuru: tur.value, sorumlu: sorumlu.value, termin: termin.value }); toast(`${s.id} açıldı.`); location.hash = `#/dof/${s.id}`;
+    const s = await api('dof', { risk: r.id, aciklama: aciklama.value, onlemTuru: tur.value, sorumlu: sorumlu.value, termin: termin.value, terminGerekce: terminGerekce.value || undefined }).catch((e) => {
+      if (e.kod === 'uyari') { gerekceKutu.classList.remove('gizli'); terminGerekce.focus(); }
+      throw e;
+    });
+    toast(`${s.id} açıldı.`); location.hash = `#/dof/${s.id}`;
   }) }, 'Faaliyet aç');
   return el('details', { class: 'kart' }, el('summary', {}, 'Düzeltici / önleyici faaliyet aç'),
     el('label', {}, 'Faaliyet', aciklama),
     el('label', {}, 'Önlem türü', tur),
     el('p', { class: 'ipucu' }, 'Sıra 6331 sayılı Kanun md. 5 ve ISO 45001\'e göredir: üstteki önlem alttakinden etkilidir. Yüksek bir risk yalnız talimat ya da KKD ile düşürülürse Kalkan uyarır.'),
-    el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (vardiya amiri)', sorumlu), el('label', {}, 'Termin', termin)), el('div', { class: 'dugmeler' }, d), hata);
+    toleransYok ? el('p', { class: 'oneri' }, `Bu risk "Tolerans gösterilemez" bandında. Kinney ve Wiruth (1976) bu bant için faaliyetin durdurulmasının düşünülmesini önerir ("consider discontinuing operation"). ${D.katalog.ayarlar.toleransYokTerminGun} günden uzak termin gerekçe ister (sınır Kalkan'ın varsayılanıdır).`) : null,
+    el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (vardiya amiri)', sorumlu), el('label', {}, 'Termin', termin)), gerekceKutu, el('div', { class: 'dugmeler' }, d), hata);
 }
 
 SAYFALAR.dof = async (main, [id]) => {
@@ -968,7 +977,7 @@ SAYFALAR.denetim = async (main) => {
 
 /** Denetim satırının ayrıntısı, kodlar yerine ekrandaki adlarla. */
 function ayrintiMetni(k) {
-  const AD = { tur: 'tür', etiket: 'etiket', foto: 'fotoğraf', gecikmeli: 'bağlantısız yazıldı', islem: 'işlem', risk: 'risk', yenidenAcilanDof: 'yeniden açılan DÖF', not: 'not', R: 'puan', eski: 'eski', yeni: 'yeni',
+  const AD = { terminGerekce: 'uzun termin gerekçesi', tur: 'tür', etiket: 'etiket', foto: 'fotoğraf', gecikmeli: 'bağlantısız yazıldı', islem: 'işlem', risk: 'risk', yenidenAcilanDof: 'yeniden açılan DÖF', not: 'not', R: 'puan', eski: 'eski', yeni: 'yeni',
     dof: 'dayanak DÖF', onlem: 'önlem kaydı', gerekce: 'gerekçe', uyarilar: 'okunan uyarı', sorumlu: 'sorumlu', onlemTuru: 'önlem türü', varlik: 'ekipman', sonuc: 'sonuç', adet: 'adet', neden: 'neden', yontem: 'yöntem', rol: 'rol', kaynak: 'kaynak', bildirim: 'bildirim', kontrol: 'kontrol' };
   const bul = (liste, kod) => liste.find((x) => x.kod === kod)?.ad;
   const DEGER = { tur: { ramak_kala: 'ramak kala', bulgu: 'saha bulgusu' }, etiket: { isg: 'İSG', '5s': '5S', '5s,isg': '5S ve İSG' }, islem: { bagla: 'riske bağlandı', yeni_risk: 'yeni risk açıldı', kapat: 'kapatıldı' },

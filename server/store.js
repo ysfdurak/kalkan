@@ -32,6 +32,7 @@ const SEMA = `
     risk TEXT REFERENCES risk(id), uzman_notu TEXT, islem_tarihi INTEGER, isleyen TEXT);
   CREATE INDEX IF NOT EXISTS bildirim_tarih ON bildirim (tarih);
   CREATE INDEX IF NOT EXISTS bildirim_risk ON bildirim (risk, tarih);
+  CREATE INDEX IF NOT EXISTS bildirim_risk_islem ON bildirim (risk, islem_tarihi);   -- RD Yön. md. 12(2)(ç): bakılmamış ramak kalalar
   CREATE INDEX IF NOT EXISTS bildirim_takip ON bildirim (takip);
   CREATE INDEX IF NOT EXISTS bildirim_durum ON bildirim (durum);
   CREATE INDEX IF NOT EXISTS bildirim_bolge ON bildirim (bolge, tarih);
