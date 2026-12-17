@@ -305,7 +305,9 @@ export function terminUyarisi({ R, termin, simdi }, ayar = AYARLAR) {
 /**
  * "Esaslı" (200 ≤ R ≤ 400) riske uzak terminli DÖF açılıyorsa uyarı metni; değilse null. ENGELLEMEZ, gerekçe istemez
  * (karar: kullanıcı, 17 Aralık 2026, "gerçek hayattaki gibi"). Kaynaklar farklı söyler: Ankara ders notu (slayt 11) esaslı
- * için "kısa dönemde (birkaç ay içinde)", bazı Türkçe kaynaklar "hemen önlem alınmalı"; K&W 1976 "immediate correction";
+ * için "kısa dönemde (birkaç ay içinde)"; Birgören, B. (2017), "Fine Kinney Risk Analizi Yönteminde Risk Faktörlerinin
+ * Hesaplama Zorlukları ve Çözüm Önerileri", Uluslararası Mühendislik Araştırma ve Geliştirme Dergisi 9(1), Tablo 4, s. 21:
+ * "200 ≤ R ≤ 400 Esaslı Risk: Hemen önlem alınmalıdır"; K&W 1976 "immediate correction";
  * mevzuat gün vermez. Sınır Kalkan'ın varsayılanıdır (AYARLAR.esasliTerminGun).
  */
 export function esasliTerminUyarisi({ R, termin, simdi }, ayar = AYARLAR) {
@@ -313,7 +315,7 @@ export function esasliTerminUyarisi({ R, termin, simdi }, ayar = AYARLAR) {
   const gun = gunFarki(termin, simdi);
   if (gun <= ayar.esasliTerminGun) return null;
   return `Bu risk "Esaslı" bandında (R = ${puan(R, 1, 1)}) ve termin ${gun} gün sonra. Kaynaklar farklı söylüyor: Ankara ders notu "kısa dönemde (birkaç ay içinde)", `
-    + `bazı Türkçe kaynaklar "hemen önlem alınmalı" der; mevzuat gün vermez. Kalkan ${ayar.esasliTerminGun} günden uzak termine uyarır `
+    + `Birgören (2017, Tablo 4) "hemen önlem alınmalıdır" der; mevzuat gün vermez. Kalkan ${ayar.esasliTerminGun} günden uzak termine uyarır `
     + `(Kalkan'ın varsayılanı, Ayarlar'dan değişir). Faaliyet açıldı; termin bilerek uzunsa sorun yok.`;
 }
 

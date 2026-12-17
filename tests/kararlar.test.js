@@ -143,7 +143,8 @@ test('K3: Esaslı riske (R-02 = 240) 120 gün terminli DÖF açılır ama uyarı
   assert.equal(d.uyarilar.length, 1, 'engel değil, uyarı');
   assert.match(d.uyarilar[0], /Esaslı/);
   assert.match(d.uyarilar[0], /birkaç ay/);
-  assert.match(d.uyarilar[0], /hemen önlem alınmalı/);
+  assert.match(d.uyarilar[0], /Birgören \(2017, Tablo 4\) "hemen önlem alınmalıdır"/, 'kaynak adıyla');
+  assert.doesNotMatch(d.uyarilar[0], /bazı Türkçe kaynaklar/);
   assert.match(d.uyarilar[0], /mevzuat gün vermez/);
   assert.match(store.get("SELECT ayrinti FROM denetim WHERE eylem = 'dof_acildi' AND nesne = ?", d.id).ayrinti, /Esaslı/);
   assert.deepEqual(servis.dofAc(UZMAN, { ...g, termin: gun(saat.an + 90 * GUN_MS) }).uyarilar, []);
@@ -236,4 +237,28 @@ test('K5/K6: tehlike sınıfı listesi "ikincil kaynaklara göre" diye işaretli
   assert.deepEqual(a.naceListesi.map((x) => x.nace), ['52.10.02', '52.10.03', '52.10.04', '52.10.05', '52.10.90', '52.24.10', '53.20.10']);
   assert.match(oku('web/app.js'), /naceKaynagi/, 'ekranda gösterilir');
   assert.equal(a.kurum.nace, '52.10.90', 'demo kurumu');
+});
+
+test('K3: esaslı bandın "hemen önlem" ifadesi adlı kaynağa dayanır (ekran, kural, KIYAS)', () => {
+  for (const p of ['web/app.js', 'src/cekirdek/kurallar.js', 'src/cekirdek/katalog.js', 'docs/KIYAS.md']) {
+    assert.doesNotMatch(oku(p), /bazı Türkçe kaynaklar/, p);
+    assert.match(oku(p), /Birgören/, p);
+  }
+  assert.match(oku('docs/KIYAS.md'), /Uluslararası Mühendislik Araştırma ve Geliştirme Dergisi 9\(1\), Tablo 4/);
+});
+
+test('K4: yeni risk ekleme formu da değerlendirme ekibini gönderir; ilk puan kaydında görünür', () => {
+  const kaynak = oku('web/app.js');
+  const form = kaynak.slice(kaynak.indexOf('function yeniRiskFormu'), kaynak.indexOf('const geriCevirmeNotu'));
+  assert.match(form, /ekipSecici\(\)/, 'formda ekip bileşeni');
+  assert.match(form, /ekip: ekip\.deger\(\)/, 'gönderilen gövdede ekip');
+  assert.match(form, /ekip\.dugum/, 'ekranda görünür');
+  const { servis } = alan();
+  const b = servis.bildirimEkle(CALISAN, { ...ramakKala, bolge: 'SV', kategori: 'makine', aciklama: 'Sorter çıkışında bant sıkıştırdı.' });
+  const r = servis.bildirimIsle(UZMAN, b.id, { islem: 'yeni_risk', not: 'Yeni tehlike olarak eklendi.', yeniRisk: { tehlike: 'Sorter çıkış bandı', risk: 'El banda kapılır', onlem: 'yok', o: 3, f: 6, s: 7,
+    ekip: [{ rol: 'uzman', ad: 'Elif Şahin' }, { rol: 'temsilci', ad: 'Ali Yılmaz' }] } });
+  const g = servis.riskDetay(UZMAN, r.risk).gecmis[0];
+  assert.equal(g.tur, 'ilk');
+  assert.deepEqual(g.ekip.map((u) => u.ad), ['Elif Şahin', 'Ali Yılmaz']);
+  assert.equal(hata(() => servis.bildirimIsle(UZMAN, servis.bildirimEkle(CALISAN, { ...ramakKala }).id, { islem: 'yeni_risk', not: 'Yeni tehlike olarak eklendi.', yeniRisk: { tehlike: 'Koridor yağı', risk: 'Kayma düşme', onlem: 'yok', o: 3, f: 6, s: 3, ekip: [{ rol: 'patron', ad: 'Biri' }] } }))?.durum, 400);
 });

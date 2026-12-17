@@ -660,14 +660,15 @@ function yeniRiskFormu(b, hata) {
   const risk = el('input', { type: 'text', maxlength: 200, placeholder: 'Ör. El ve kolun banda kapılması' });
   const onlem = el('input', { type: 'text', maxlength: 400, placeholder: 'Şu anki önlem (yoksa "yok")' });
   const puanlar = puanSecicileri();
+  const ekip = ekipSecici();   // ilk değerlendirmenin ekibi (RD Yön. md. 6), puan formundakiyle aynı bileşen
   const d = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(d, hata, async () => {
     if (!puanlar.tamam()) throw new Error('Olasılık, frekans ve şiddeti seç.');
     const r = await api(`bildirimler/${b.id}/isle`, { islem: 'yeni_risk', not: 'Yeni bir tehlike olarak risk kaydına eklendi. Teşekkürler.',
-      yeniRisk: { bolge: b.bolge, tehlike: tehlike.value, risk: risk.value, onlem: onlem.value, ...puanlar.deger(), gerekce: `${b.id} bildiriminden yeni tehlike.` } });
+      yeniRisk: { bolge: b.bolge, tehlike: tehlike.value, risk: risk.value, onlem: onlem.value, ...puanlar.deger(), gerekce: `${b.id} bildiriminden yeni tehlike.`, ekip: ekip.deger() } });
     toast(`${r.risk} olarak risk kaydına eklendi.`); yonlendir();
   }) }, 'Risk kaydına ekle');
   return el('details', {}, el('summary', {}, 'Mevcut risklere uymuyor: yeni tehlike olarak ekle'),
-    el('label', {}, 'Tehlike', tehlike), el('label', {}, 'Risk (ne olabilir?)', risk), el('label', {}, 'Mevcut önlem', onlem), puanlar.dugum, el('div', { class: 'dugmeler' }, d));
+    el('label', {}, 'Tehlike', tehlike), el('label', {}, 'Risk (ne olabilir?)', risk), el('label', {}, 'Mevcut önlem', onlem), puanlar.dugum, ekip.dugum, el('div', { class: 'dugmeler' }, d));
 }
 
 const geriCevirmeNotu = (d) => (d.geriCevirme ? el('div', { class: 'oneri' }, `Geri çevrildi (${tarih(d.geriCevirme.tarih)}, ${d.geriCevirme.kim}): ${d.geriCevirme.neden}`) : null);
@@ -846,7 +847,7 @@ function dofAcFormu(r) {
     el('label', {}, 'Önlem türü', tur),
     el('p', { class: 'ipucu' }, 'Sıra 6331 sayılı Kanun md. 5 ve ISO 45001\'e göredir: üstteki önlem alttakinden etkilidir. Yüksek bir risk yalnız talimat ya da KKD ile düşürülürse Kalkan uyarır.'),
     toleransYok ? el('p', { class: 'oneri' }, `Bu risk "Tolerans gösterilemez" bandında. Ankara ders notu "hemen önlem alınmalı ya da kapatılması düşünülmeli", Kinney ve Wiruth (1976) "consider discontinuing operation" der. ${A.toleransYokTerminGun} günden uzak termin gerekçe ister (sınır Kalkan'ın varsayılanıdır, mevzuat gün vermez; Ayarlar'dan değişir).`) : null,
-    esasli ? el('p', { class: 'ipucu' }, `Bu risk "Esaslı" bandında. Kaynaklar farklı söylüyor: Ankara ders notu "kısa dönemde (birkaç ay içinde)", bazı Türkçe kaynaklar "hemen önlem alınmalı" der; mevzuat gün vermez. Kalkan ${A.esasliTerminGun} günden uzak termine uyarır, engellemez (sınır Kalkan'ın varsayılanıdır; Ayarlar'dan değişir).`) : null,
+    esasli ? el('p', { class: 'ipucu' }, `Bu risk "Esaslı" bandında. Kaynaklar farklı söylüyor: Ankara ders notu "kısa dönemde (birkaç ay içinde)", Birgören (2017, Tablo 4) "hemen önlem alınmalıdır" der; mevzuat gün vermez. Kalkan ${A.esasliTerminGun} günden uzak termine uyarır, engellemez (sınır Kalkan'ın varsayılanıdır; Ayarlar'dan değişir).`) : null,
     el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (vardiya amiri)', sorumlu), el('label', {}, 'Termin', termin)), terminUyari, gerekceKutu, el('div', { class: 'dugmeler' }, d), hata);
 }
 

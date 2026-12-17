@@ -213,7 +213,7 @@ export const AYARLAR = {
   // vermez (K&W 1976: "consider discontinuing"; Ankara notu "hemen önlem"), 7 gün Kalkan'ın varsayılanıdır.
   toleransYokTerminGun: 7,
   // "Esaslı" (200 ≤ R ≤ 400) riske bundan uzak terminli DÖF UYARI verir, engellemez (karar: kullanıcı, 17 Aralık 2026,
-  // "gerçek hayattaki gibi"). Ankara notu "kısa dönemde (birkaç ay içinde)" der; bazı Türkçe kaynaklar "hemen önlem alınmalı";
+  // "gerçek hayattaki gibi"). Ankara notu "kısa dönemde (birkaç ay içinde)" der; Birgören (2017, Uluslararası Mühendislik Araştırma ve Geliştirme Dergisi 9(1), Tablo 4) "hemen önlem alınmalıdır";
   // mevzuat gün vermez. 90 gün Kalkan'ın varsayılanıdır.
   esasliTerminGun: 90,
 };
