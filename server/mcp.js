@@ -30,7 +30,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
       () => ({ riskler: s().riskler(OKUYUCU).riskler.map(kisa) })],
     ['risk_detayi', 'Tek riskin puan geçmişi (gerekçe ve kanıtla), bağlı bildirimleri, DÖF\'leri, dayandığı kontroller ve öneriler.', {
       id: z.string().regex(/^R-\d{2,3}$/).describe('Risk kodu, ör. R-01.'),
-    }, (a) => s().riskDetay(OKUYUCU, a.id)],
+    }, (a) => { const r = s().riskDetay(OKUYUCU, a.id); return { ...r, bildirimler: r.bildirimler.map(kisisiz) }; }],
     ['oneri_kuyrugu', 'Kanıt yüzünden uzmanın gözden geçirmesi gereken riskler ve nedenleri (ramak kala eşiği, süresi geçen ya da uygunsuz kontrol, geri gelen DÖF).', {},
       () => ({ oneriler: s().pano(OKUYUCU).oneriKuyrugu })],
     ['dof_listesi', 'Düzeltici/önleyici faaliyetler: sorumlu, termin, durum, gecikme ve 30. gün kalıcılık durumu.', {
@@ -38,7 +38,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
     }, (a) => s().doflar(OKUYUCU, { durum: a.durum })],
     ['dof_detayi', 'Tek DÖF\'ün olay geçmişi, fotoğraf kanıtları ve kaynak bildirimi.', {
       id: z.string().regex(/^D-\d{3,4}$/).describe('DÖF kodu, ör. D-005.'),
-    }, (a) => s().dofDetay(OKUYUCU, a.id)],
+    }, (a) => { const d = s().dofDetay(OKUYUCU, a.id); return { ...d, kaynak: d.kaynak && kisisiz(d.kaynak) }; }],
     ['kontrol_durumu', 'Periyodik kontroller (raf, kaldırma ekipmanı, yangın söndürücü, elektrik): sorunlular önce; son kontrol, sonraki tarih, bağlı riskler.', {},
       () => s().kontroller(OKUYUCU)],
     ['bildirimler', 'Ramak kala ve saha turu bildirimleri (yeniden eskiye). Bildiren adları dönmez.', {
@@ -47,7 +47,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
       bolge: z.enum(['MK', 'TP', 'OF', 'YR', 'SJ', 'ST', 'SV']).optional(),
       risk: z.string().regex(/^R-\d{2,3}$/).optional(),
       limit: z.number().int().min(1).max(200).optional().describe('Varsayılan 50.'),
-    }, (a) => ({ bildirimler: s().bildirimler(OKUYUCU, { ...a, limit: a.limit ?? 50 }).bildirimler.map(({ bildiren, fotolar, ...b }) => b) })],
+    }, (a) => ({ bildirimler: s().bildirimler(OKUYUCU, { ...a, limit: a.limit ?? 50 }).bildirimler.map(kisisiz) })],
   ];
 
   function buildServer() {
@@ -75,6 +75,9 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
   }
   return { handle };
 }
+
+/** Bildirimi bildiren ve fotoğrafı yükleyen kişi olmadan döner (adını yazdırmış olsa da). */
+function kisisiz({ bildiren, fotolar, ...b }) { return b; }
 
 /** MCP cevaplarını kısa tutmak için risk özeti. */
 function kisa(r) {

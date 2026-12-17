@@ -47,7 +47,7 @@ test('OIDC: gruptan rol, ilk girişte hesap açılır, rol her girişte gruptan 
   const s = await kurum(idp, { OIDC_ROLLER: 'ISG-Uzman=uzman,Vardiya-Amirleri=amir' });
   t.after(s.kapat);
   assert.match(await s.giris(), /#\/masa$/);
-  assert.deepEqual(await s.oturum(), { rol: 'uzman', ad: 'Ayşe Koç', rolAd: 'İSG uzmanı' });
+  assert.deepEqual(await s.oturum(), { kisi: 'ayse.koc@firma.test', rol: 'uzman', ad: 'Ayşe Koç', rolAd: 'İSG uzmanı' });
   s.cikis();
   idp.durum.kullanici.groups = ['Vardiya-Amirleri'];
   assert.match(await s.giris(), /#\/bugun$/);

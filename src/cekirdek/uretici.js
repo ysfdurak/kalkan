@@ -11,16 +11,15 @@
 // Aynı tohum aynı veriyi üretir; tarihler üretim anına göre kayar (demo her gün "canlı" görünür).
 import { AYARLAR, BASLANGIC_RISKLERI, BOLGELER, KISILER, VARLIKLAR, bolgeBul } from './katalog.js';
 import { uretec } from './rastgele.js';
-import { GUN, TAKIP_ALFABESI } from './kurallar.js';
+import { GUN, TAKIP_ALFABESI, gunBasi } from './kurallar.js';
+
+export { gunBasi };
 
 export const URETICI_SURUMU = '1';
 const SAAT = 3_600_000;
 const UZMAN = 'K-ESAHIN';
 const AMIRLER = ['K-AKOC', 'K-TOZTURK', 'K-SARSLAN'];
 const CALISANLAR = KISILER.filter((k) => k.rol === 'calisan').map((k) => k.kod);
-
-/** Türkiye saatiyle bugünün 00:00'ı (UTC+3, yaz saati yok). */
-export const gunBasi = (t) => Math.floor((t + 3 * SAAT) / GUN) * GUN - 3 * SAAT;
 
 /** Arka plan bildirimleri için konu kalıpları: risk → [kategori, açıklamalar, sahne] */
 const KONULAR = {
@@ -228,9 +227,9 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
     }
   }
   // Gelen kutusu: son günlerde işlenmemiş iki bildirim daha (biri 5S, biri yeni tehlike adayı).
-  bildirim({ d: 1, sa: 11, tur: 'bulgu', etiket: '5s', bolge: 'ST', kategori: 'duzen', durum: 'yeni', bildiren: 'K-TOZTURK', aciklama: 'Streç makinesinin yanında rulo stoğu koridora taşmış.', sahne: 'zemin-atik' });
+  bildirim({ d: 1, sa: 11, tur: 'bulgu', etiket: '5s', bolge: 'ST', kategori: 'duzen', durum: 'yeni', bildiren: 'K-TOZTURK', aciklama: 'Streç makinesinin yanında rulo stoğu koridora taşmış.' });
   bildirim({ d: 4, sa: 20, tur: 'ramak_kala', bolge: 'SV', kategori: 'makine', durum: 'yeni', bildiren: 'K-O05',
-    aciklama: 'Sorter çıkışında sıkışan koliyi almak için bant durdurulmadan uzanıldı; eldiven banda takıldı, çekip kurtardı.', sahne: 'duzenli-alan', x: 712, y: 498 });
+    aciklama: 'Sorter çıkışında sıkışan koliyi almak için bant durdurulmadan uzanıldı; eldiven banda takıldı, çekip kurtardı.', x: 712, y: 498 });
 
   // --- Yaz -----------------------------------------------------------------------
   bildirimler.sort((a, b) => a.tarih - b.tarih);

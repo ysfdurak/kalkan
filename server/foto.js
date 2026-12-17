@@ -1,6 +1,7 @@
 // Fotoğraf yükleme (yalnız kurum kurulumu; demoda hazır sahne görselleri kullanılır).
 // Konum ve cihaz bilgisi fotoğrafın içinde (EXIF) gelir. Dosya diske yazılmadan önce bu bölümler atılır:
 //   JPEG: APP1…APP15 (EXIF, XMP, ICC dışı üreticiye özel) ve COM segmentleri silinir; APP0 (JFIF) ve görüntü kalır.
+//         İlk görüntünün bitişinden (EOI) sonrası atılır: hareketli fotoğraf ve HDR'de oraya ikinci JPEG, EXIF, video eklenir.
 //   PNG : yalnız görüntü için gereken parçalar (IHDR, PLTE, tRNS, IDAT, IEND, sRGB, gAMA) kalır; tEXt/iTXt/eXIf vb. silinir.
 // Yeniden kodlama yapılmaz (ek kütüphane gerektirir); bu yüzden yalnız biçimi doğrulanabilen JPEG ve PNG kabul edilir.
 import { KuralHatasi } from '../src/cekirdek/kurallar.js';
@@ -23,8 +24,8 @@ function jpegTemizle(buf) {
   while (i < buf.length) {
     if (buf[i] !== 0xff) throw new KuralHatasi('JPEG dosyası bozuk.');
     const isaret = buf[i + 1];
-    if (isaret === 0xd9) { parcalar.push(buf.subarray(i, i + 2)); break; } // EOI
-    if (isaret === 0xda) { parcalar.push(buf.subarray(i)); break; } // SOS: görüntü verisi sona kadar
+    if (isaret === 0xff) { i++; continue; } // dolgu
+    if (isaret === 0xd9) { parcalar.push(buf.subarray(i, i + 2)); break; } // EOI: sonrası görüntü değil
     if (isaret >= 0xd0 && isaret <= 0xd7) { parcalar.push(buf.subarray(i, i + 2)); i += 2; continue; }
     if (i + 4 > buf.length) throw new KuralHatasi('JPEG dosyası bozuk.');
     const uzunluk = buf.readUInt16BE(i + 2);
@@ -33,6 +34,10 @@ function jpegTemizle(buf) {
     const ust = (isaret >= 0xe1 && isaret <= 0xef) || isaret === 0xfe; // APP1-APP15, COM
     if (!ust) parcalar.push(buf.subarray(i, son));
     i = son;
+    if (isaret === 0xda) { // SOS: sıkıştırılmış veri, sonraki gerçek işarete kadar (FF00 kaçış, FFD0-D7 ara işaret). Aşamalı JPEG'de birkaç kez.
+      while (i < buf.length && !(buf[i] === 0xff && i + 1 < buf.length && buf[i + 1] !== 0 && !(buf[i + 1] >= 0xd0 && buf[i + 1] <= 0xd7))) i++;
+      parcalar.push(buf.subarray(son, i));
+    }
   }
   return Buffer.concat(parcalar);
 }

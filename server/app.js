@@ -5,8 +5,8 @@
 //   Demo  : "kalkan_alan" çerezi ziyaretçinin kendi alanını, "kalkan_rol" çerezi seçtiği rolü taşır (rol seçimi demonun parçası).
 //   Kurum : "kalkan_oturum" çerezi; veritabanında yalnız özeti durur. Giriş yapmadan yalnız ramak kala bildirilebilir
 //           (QR'daki BILDIRIM_KODU ile) ve takip kodu sorgulanabilir.
-import { createHash, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { gercekIp } from './gercek-ip.js';
 import { KuralHatasi, servisOlustur } from './servis.js';
@@ -39,10 +39,25 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   const kanca = kancaOlustur({ ...config.kanca, proje: 'kalkan', surum: SURUM, depo: kurumStore?.db, fetchFn, gunluk: log }); // kalıcı kuyruk: kurum veritabanında
   const fotoDir = join(config.dataDir, 'foto');
   if (!config.demo) mkdirSync(fotoDir, { recursive: true });
+  /**
+   * Özeti olmayan (eski sürümde yüklenmiş) fotoğraf: yeniden temizlenir (görüntünün sonuna eklenmiş konum/cihaz verisi silinir)
+   * ve özeti yazılır. Biçimi bozuksa dosya olduğu gibi kalır, yalnız özeti yazılır.
+   */
+  function fotoTazele(f) {
+    const tam = join(fotoDir, f.dosya);
+    if (!existsSync(tam)) { kurumStore.run("UPDATE fotograf SET ozet = '' WHERE id = ?", f.id); return; }
+    let veri = readFileSync(tam);
+    try {
+      const temiz = fotoTemizle(veri).veri;
+      if (temiz.length !== veri.length) { writeFileSync(`${tam}.yeni`, temiz, { mode: 0o600 }); renameSync(`${tam}.yeni`, tam); }
+      veri = temiz;
+    } catch (err) { if (!(err instanceof KuralHatasi)) throw err; }
+    kurumStore.run('UPDATE fotograf SET ozet = ? WHERE id = ?', ozet(veri).toString('hex'), f.id);
+  }
   const servisler = new WeakMap();
   const servisAl = (store) => {
     let s = servisler.get(store);
-    if (!s) servisler.set(store, (s = servisOlustur({ store, simdi, demo: config.demo })));
+    if (!s) servisler.set(store, (s = servisOlustur({ store, simdi, demo: config.demo, fotoTazele })));
     return s;
   };
   const mcp = config.mcpEnabled ? createMcpHandler({ servis: () => servisAl(config.demo ? alanlar.vitrin() : kurumStore), demo: config.demo, log }) : null;
@@ -83,6 +98,34 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   }
 
   /**
+   * Girişsiz bildirim ve fotoğraf sınırı, üç kat. Aynı ağdan (tek dış IP) bütün saha gelir: bir kişinin çok göndermesi
+   * başkasını susturmamalı. Cihaz sınırı o telefonu durdurur; ağ sınırı kötüye kullanımın toplamını keser. Tanınmayan istekler
+   * (çerezsiz ya da çerezi son bir saatte alınmış) ağ payının en çok yarısını doldurabilir, kalanı tanınan telefonlara kalır;
+   * yoksa her bildirimden önce yeni çerez alan tek kişi payı bitirir. Sınıra takılan bildirim telefonda bekler, kaybolmaz.
+   * Yalnız başarılı gönderim sayılır (eksik form sınırdan yemez); sayaç bellektedir, kimlik ve IP yazılmaz.
+   */
+  const SAAT_MS = 3_600_000;
+  const sayi = (anahtar) => { const k = sayaclar.get(anahtar); return k && simdi() - k.bas <= SAAT_MS ? k.n : 0; };
+  function sahaSiniri(req, tur, cihaz, kim, cihazSinir, agSinir) {
+    const payda = [[`${tur}:ag:${kim}`, agSinir]];
+    if (cihaz?.no) payda.push([`${tur}:c:${cihaz.no}`, cihazSinir]);
+    if (!cihaz?.tanidik) payda.push([`${tur}:yeni:${kim}`, Math.max(1, Math.floor(agSinir / 2))]);
+    return {
+      dolu: !testIstekleri.has(req) && payda.some(([a, s]) => sayi(a) >= s),
+      say: () => { for (const [a, s] of payda) sinirla(a, s, SAAT_MS, req); },
+      geriVer: () => { for (const [a] of payda) { const k = sayaclar.get(a); if (k?.n > 0 && !testIstekleri.has(req)) k.n--; } },
+    };
+  }
+  // Cihaz çerezi (kurum): yalnız bu sınır için, rastgele ve imzalı; hiçbir kayda yazılmaz, bildirimle eşlenmez.
+  const cihazImza = (no) => createHmac('sha256', tuz).update(no).digest('base64url').slice(0, 22);
+  const cihazYaz = () => { const no = `${randomBytes(12).toString('base64url')}-${simdi().toString(36)}`; return `${no}.${cihazImza(no)}`; };
+  const cihazOku = (v) => {
+    const [no, imza] = String(v || '').split('.');
+    if (!/^[A-Za-z0-9_-]{16}-[0-9a-z]{6,10}$/.test(no) || imza !== cihazImza(no)) return null;
+    return { no, tanidik: simdi() - parseInt(no.slice(17), 36) > SAAT_MS };
+  };
+
+  /**
    * Yalnız BAŞARISIZ girişi sayan IP sınırı. Kurumda yöneticiler aynı dış IP'den (NAT) gelebilir; başarılı girişleri
    * de saymak sabah herkesin girdiği saatte kilitliyordu. Kaba kuvvet koruması yanlış tahmin sayısıdır.
    * Yük testi isteği de sayılır: tek IP'den 1000 sanal kullanıcı NAT arkasındaki bir şirketi taklit eder (4 Aralık 2026).
@@ -115,7 +158,8 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     res.setHeader('Cache-Control', 'no-store');
     res.end(JSON.stringify(veri));
   }
-  const cerezler = (req) => Object.fromEntries(String(req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p.length === 2 && p[0]).map(([k, v]) => [k, decodeURIComponent(v)]));
+  const coz = (v) => { try { return decodeURIComponent(v); } catch { return ''; } };   // bozuk çerez yok sayılır, 500 vermez
+  const cerezler = (req) => Object.fromEntries(String(req.headers.cookie || '').split(';').map((c) => c.trim().split('=')).filter((p) => p.length === 2 && p[0]).map(([k, v]) => [k, coz(v)]));
   function cerezYaz(res, ad, deger, saniye) {
     const parca = [`${ad}=${encodeURIComponent(deger)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${saniye}`];
     if (config.guvenli) parca.push('Secure');
@@ -134,6 +178,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       });
       req.on('end', () => resolve(Buffer.concat(parcalar)));
       req.on('error', reject);
+      req.on('close', () => reject(new KuralHatasi('Yükleme yarıda kesildi.')));   // tamamlanmışsa etkisizdir
     });
   }
   async function readJson(req) {
@@ -208,8 +253,11 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     const q = Object.fromEntries(sorgu);
 
     // --- Alan ve oturum gerektirmeyenler ---------------------------------------
+    // Demoda cihazın yerine ziyaretçinin kendi alanı geçer.
+    const cihaz = config.demo ? (store ? { no: cerezler(req).kalkan_alan, tanidik: true } : null) : cihazOku(cerezler(req).kalkan_cihaz);
     if (path === '/api/oturum' && yontem === 'GET') {
-      return json(res, 200, { demo: config.demo, alan: !!store && config.demo, oidc: oidc ? { dugme: config.oidc.dugmeMetni } : null, oturum: oturum && { rol: oturum.rol, ad: oturum.ad, rolAd: ROLLER[oturum.rol].ad } });
+      if (!config.demo && !cihaz) cerezYaz(res, 'kalkan_cihaz', cihazYaz(), 7 * 86_400);
+      return json(res, 200, { demo: config.demo, alan: !!store && config.demo, oidc: oidc ? { dugme: config.oidc.dugmeMetni } : null, oturum: oturum && { kisi: oturum.eposta ?? oturum.kisi, rol: oturum.rol, ad: oturum.ad, rolAd: ROLLER[oturum.rol].ad } });
     }
     if (path === '/api/demo' && yontem === 'POST') {
       if (!config.demo) return json(res, 404, { hata: 'Bulunamadı.' });
@@ -299,21 +347,29 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       if (!oturum && !config.demo && String(g.kod || '') !== config.bildirimKodu) {
         return json(res, 403, { hata: 'Bildirim bağlantısı geçersiz. Sahadaki QR kodu okutun.', kod: 'bildirim_kodu' });
       }
-      if (!oturum?.rol || oturum.rol === 'calisan') {
-        if (!sinirla(`bildirim:${kim}`, config.saatlikBildirim, 3_600_000, req)) return json(res, 429, { hata: 'Bu saat içinde çok sayıda bildirim gönderildi. Acil bir durumsa amirinize haber verin.' });
-      }
+      const tekrar = servis.bildirimTekrari(g.istemciId);   // kaydedilmiş ama yanıtı kaybolmuş bildirim sınıra takılmaz
+      if (tekrar) return json(res, 201, tekrar);
+      const sinir = !oturum?.rol || oturum.rol === 'calisan' ? sahaSiniri(req, 'bildirim', cihaz, kim, config.saatlikBildirim, config.saatlikBildirimAg) : null;
+      if (sinir?.dolu) return json(res, 429, { hata: 'Bu saat içinde çok sayıda bildirim gönderildi. Acil bir durumsa amirine hemen haber ver.', kod: 'sinir' });
       const r = servis.bildirimEkle(oturum, g);
+      if (!r.tekrar) sinir?.say();
       if (!r.tekrar) kanca.gonder('bildirim_alindi', { id: r.id, takip: r.takip, tur: r.tur, kategori: g.kategori, bolge: g.bolge });
       return json(res, 201, r);
     }
     if (path === '/api/fotograf' && yontem === 'POST') {
       if (config.demo) throw new KuralHatasi('Demoda gerçek fotoğraf yüklenmez; hazır sahne görsellerinden seçin.');
-      if (!oturum && String(sorgu.get('kod') || '') !== config.bildirimKodu) return json(res, 403, { hata: 'Yükleme bağlantısı geçersiz.' });
-      if (!sinirla(`foto:${kim}`, 30, 3_600_000, req)) return json(res, 429, { hata: 'Bu saat içinde çok sayıda fotoğraf yüklendi.' });
-      const { tur, veri } = fotoTemizle(await govdeOku(req, FOTO_SINIRI));
+      if (!oturum && String(sorgu.get('kod') || '') !== config.bildirimKodu) return json(res, 403, { hata: 'Yükleme bağlantısı geçersiz.', kod: 'bildirim_kodu' });
+      // Bildirim başına en çok 3 fotoğraf: fotoğraf sınırı bildirim sınırından önce dolup bildirimi düşürmesin.
+      const sinir = sahaSiniri(req, 'foto', oturum ? { no: `k:${oturum.kisi}`, tanidik: true } : cihaz, kim, Math.max(30, config.saatlikBildirim * 3), config.saatlikBildirimAg * 3);
+      if (sinir.dolu) return json(res, 429, { hata: 'Bu saat içinde çok sayıda fotoğraf yüklendi. Acil bir durumsa fotoğrafsız bildir ya da amirine haber ver.', kod: 'sinir' });
+      // Yer gövde okunmadan ayrılır (aynı anda başlayan yüklemeler sınırı aşmasın), yükleme tutmazsa geri verilir.
+      sinir.say();
+      let temiz;
+      try { temiz = fotoTemizle(await govdeOku(req, FOTO_SINIRI)); } catch (err) { sinir.geriVer(); throw err; }
+      const { tur, veri } = temiz;
       const id = store.sonrakiId('fotograf', 'F-', 5);
       writeFileSync(join(fotoDir, `${id}.${tur}`), veri, { mode: 0o600 });
-      store.run("INSERT INTO fotograf (id, sahip_tur, sahip_id, asama, sahne, dosya, tarih, yukleyen) VALUES (?, 'bekleyen', 'bekleyen', 'kanit', NULL, ?, ?, ?)", id, `${id}.${tur}`, simdi(), oturum?.kisi ?? null);
+      store.run("INSERT INTO fotograf (id, sahip_tur, sahip_id, asama, sahne, dosya, tarih, yukleyen, ozet) VALUES (?, 'bekleyen', 'bekleyen', 'kanit', NULL, ?, ?, ?, ?)", id, `${id}.${tur}`, simdi(), oturum?.kisi ?? null, ozet(veri).toString('hex'));
       return json(res, 201, { id });
     }
 
@@ -336,7 +392,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       if (path === '/api/dof') return json(res, 200, servis.doflar(oturum, q));
       // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
       if (path === '/api/disa/riskler.csv' || path === '/api/disa/dof.csv') {
-        const { basliklar, satirlar } = path.endsWith('riskler.csv') ? servis.disaRiskler(oturum) : servis.disaDoflar(oturum);
+        const { basliklar, satirlar } = path.endsWith('riskler.csv') ? servis.disaRiskler(oturum, q) : servis.disaDoflar(oturum, q);
         const gun = new Date(simdi() + 3 * 3600e3).toISOString().slice(0, 10);
         return csvGonder(res, `kalkan-${path.endsWith('riskler.csv') ? 'risk-kaydi' : 'dof'}-${gun}.csv`, csv(basliklar, satirlar));
       }
@@ -418,12 +474,14 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     for (const [k, v] of hatalar) if (an - v.bas > v.pencere) hatalar.delete(k);
     if (alanlar) { alanlar.temizle(); return; }
     kurumStore.run('DELETE FROM oturum WHERE bitis < ?', an);
+    // Eski sürümün fotoğrafları parça parça yeniden temizlenir (saatte en çok 200; sunucu beklemesin).
+    for (const f of kurumStore.all('SELECT id, dosya FROM fotograf WHERE dosya IS NOT NULL AND ozet IS NULL LIMIT 200')) fotoTazele(f);
     // Fotoğraf saklama (KVKK: gereğinden uzun tutma). Bağlanmamış yüklemeler 1 gün, kapanmış kayıtların fotoğrafları
     // FOTO_SAKLAMA_GUN sonra silinir; satır kalır (dosya: NULL), denetimde "fotoğraf vardı, süresi dolunca silindi" görünür.
     const sil = (satirlar, neden) => {
       for (const f of satirlar) {
         rmSync(join(fotoDir, f.dosya), { force: true });
-        kurumStore.run('UPDATE fotograf SET dosya = NULL WHERE id = ?', f.id);
+        kurumStore.run("UPDATE fotograf SET dosya = NULL, yukleyen = CASE sahip_tur WHEN 'bekleyen' THEN NULL ELSE yukleyen END WHERE id = ?", f.id);
       }
       if (satirlar.length) kurumStore.denetim('sistem', 'foto_silindi', null, { adet: satirlar.length, neden }, an);
     };
