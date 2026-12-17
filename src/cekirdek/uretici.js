@@ -16,7 +16,7 @@ import { GUN, TAKIP_ALFABESI, gunBasi } from './kurallar.js';
 
 export { gunBasi };
 
-export const URETICI_SURUMU = '2';   // 2: arka plan ramak kalalarına uzmanın gözden geçirmesi (B4)
+export const URETICI_SURUMU = '3';   // 2: arka plan ramak kalalarına uzmanın gözden geçirmesi (B4); 3: Türkiye etiket tablosu, kurum (NACE, RD tarihi), ilk değerlendirmenin ekibi
 const SAAT = 3_600_000;
 const UZMAN = 'K-ESAHIN';
 const AMIRLER = ['K-AKOC', 'K-TOZTURK', 'K-SARSLAN'];
@@ -93,7 +93,7 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
 
   // --- Başlangıç puanları (bir yıl önceki risk değerlendirmesi) -----------------
   for (const x of riskler.values()) {
-    puanlar.push({ risk: x.kod, tarih: t(365, 9), tur: 'ilk', eski: null, yeni: x.bas, gerekce: 'Yıllık risk değerlendirmesi (ekip çalışması).', onaylayan: UZMAN });
+    puanlar.push({ risk: x.kod, tarih: t(365, 9), tur: 'ilk', eski: null, yeni: x.bas, gerekce: 'Yıllık risk değerlendirmesi (ekip çalışması).', onaylayan: UZMAN, ekip: ILK_EKIP });
   }
   const puanDegistir = (risk, d, yeni, gerekce, ek = {}) => {
     const x = riskler.get(risk);
@@ -260,10 +260,10 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
     });
     const dofKimligi = { B: dofB.id, C: doflar.find((d) => d.risk === 'R-13').id };
     for (const p of puanlar.sort((a, b) => a.tarih - b.tarih)) {
-      store.run(`INSERT INTO puan_gecmisi (risk, tarih, tur, eski_o, eski_f, eski_s, yeni_o, yeni_f, yeni_s, gerekce, dof, yeni_onlem, kanitlar, onaylayan)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      store.run(`INSERT INTO puan_gecmisi (risk, tarih, tur, eski_o, eski_f, eski_s, yeni_o, yeni_f, yeni_s, gerekce, dof, yeni_onlem, kanitlar, onaylayan, ekip)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       p.risk, p.tarih, p.tur, p.eski?.[0] ?? null, p.eski?.[1] ?? null, p.eski?.[2] ?? null, p.yeni[0], p.yeni[1], p.yeni[2], p.gerekce,
-      p.dofRef ? dofKimligi[p.dofRef] : null, null, '[]', p.onaylayan);
+      p.dofRef ? dofKimligi[p.dofRef] : null, null, '[]', p.onaylayan, p.ekip ? JSON.stringify(p.ekip) : null);
     }
     kontroller.sort((a, b) => a.tarih - b.tarih).forEach((k, i) => {
       k.id = `K-${String(i + 1).padStart(4, '0')}`;
@@ -274,12 +274,23 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
       store.run('INSERT INTO fotograf (id, sahip_tur, sahip_id, asama, sahne, dosya, tarih, yukleyen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         `F-${String(i + 1).padStart(5, '0')}`, f.sahipTur, f.sahip.id, f.asama, f.sahne, null, f.tarih, f.yukleyen ?? null);
     });
+    // Demo kurumu: depo (NACE 52.10.90, ikincil listeye göre "Tehlikeli" → RD 4 yılda bir), RD bir yıl önce yapıldı.
+    // Etiket tablosu baştan Türkiye tablosu: sentetik puanlar bu etiketlerle verilmiş sayılır, geçiş listesi çıkmaz.
+    store.meta('kurum', JSON.stringify({ nace: '52.10.90', naceAd: 'Diğer depolama ve antrepoculuk faaliyetleri', sinif: 'tehlikeli', kaynak: 'liste', gerekce: null,
+      rdTarihi: new Date(t(365, 9) + 3 * SAAT).toISOString().slice(0, 10) }));
+    store.meta('olcek_tablosu', 'tr');
     store.meta('uretici', URETICI_SURUMU);
     store.meta('uretim_zamani', simdi);
     store.denetim('sistem', 'sentetik_veri', null, { bildirim: bildirimler.length, dof: doflar.length, kontrol: kontroller.length }, simdi);
   });
   return { bildirim: bildirimler.length, dof: doflar.length, kontrol: kontroller.length, puan: puanlar.length, bolge: BOLGELER.length };
 }
+
+/** Yıllık RD'nin ekibi (RD Yön. md. 6(1)); işyeri hekimi kurgusal, kişi kataloğunda yok. */
+const ILK_EKIP = [
+  { rol: 'isveren', ad: 'Nihat Bozkurt' }, { rol: 'uzman', ad: 'Elif Şahin' }, { rol: 'hekim', ad: 'Dr. Deniz Aydın' },
+  { rol: 'temsilci', ad: 'Ali Yılmaz' }, { rol: 'calisan', ad: 'Ayşe Koç' },
+];
 
 function yapanBul(tur) {
   return { raf: 'Raf muayene yetkilisi', kaldirma: 'Ekol Muayene (yetkili)', yangin: 'Alev Yangın Servis', elektrik: 'Elk. Müh. B. Tan' }[tur];

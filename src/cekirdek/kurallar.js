@@ -7,10 +7,17 @@
 //   kontrolDurumu         periyodik kontrol zamanında mı, yaklaşıyor mu, geçti mi, uygunsuz mu
 //   oneriler              kanıttan "bu riski gözden geçir" önerileri (puanı KENDİ değiştirmez)
 //   terminUyarisi         "tolerans gösterilemez" riske uzak terminli DÖF açılıyorsa uyarı (gerekçe istenir)
+//   esasliTerminUyarisi   "esaslı" riske uzak terminli DÖF açılıyorsa uyarı (engellemez)
+//   ayarDogrula           ayar ekranından gelen eşikler (aralık, tam sayı; mevzuat önerisi kapatılamaz)
+//   ekipDogrula           puan kaydındaki "değerlendirme ekibi" (RD Yön. md. 6)
+//   kurumDogrula, rdGecerlilik   NACE → tehlike sınıfı, RD geçerlilik tarihi (RD Yön. md. 11(1)(c), 12(1))
+//   olcekDogrula, olcekFarklari  kurumun Fine-Kinney etiket tablosu ve geçişte anlamı değişen basamaklar
 //   ayEkle                takvim ayı ekler (periyodik kontrolün son günü; 29 Şubat → 28 Şubat)
 //   kazaBildirimSonGunu   iş kazası SGK bildiriminin son günü (3 iş günü, tatiller düşülür)
 //   kazaBildirimDurumu    kalan iş günü, gecikme
-import { AYARLAR, FREKANS, KAZA_BILDIRIM, OLASILIK, ONLEM_TURLERI, SIDDET, SINIFLAR } from './katalog.js';
+import {
+  AYARLAR, AYAR_TANIMLARI, EKIP_ROLLERI, FREKANS, KAZA_BILDIRIM, KARMA_ANLAM_DEGISEN, NACE_LISTESI, OLASILIK, OLCEKLER, ONLEM_TURLERI, SIDDET, SINIFLAR, TEHLIKE_SINIFLARI,
+} from './katalog.js';
 
 export const GUN = 86_400_000;
 
@@ -70,7 +77,7 @@ export function basamakYukari(liste, d) {
  * @param {number} [o.simdi]
  * @returns {{ eskiR:number, yeniR:number, yon:'artis'|'dusus'|'ayni' }}
  */
-export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, kontroller = [], simdi = Date.now() }) {
+export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, kontroller = [], simdi = Date.now(), ayar = AYARLAR }) {
   const [o, f, s] = yeni;
   if (!gecerli(OLASILIK, o) || !gecerli(FREKANS, f) || !gecerli(SIDDET, s)) {
     throw new KuralHatasi('Olasılık, frekans ve şiddet Fine-Kinney ölçeğindeki değerlerden biri olmalı.');
@@ -84,11 +91,11 @@ export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, kontro
       throw new KuralHatasi(`Puan düşürülemez: ${sorunlu.map((k) => `${k.ad} (${k.durum.durum === 'uygunsuz' ? 'son kontrol uygunsuz' : 'kontrolün süresi geçti'})`).join(', ')}. Bu riskin önlemi doğrulanamıyor; önce yeni kontrol kaydını girin.`, { kod: 'kontrol_sorunlu' });
     }
     const dofTamam = dof && dof.durum === 'kapandi';
-    if (dofTamam) dofDayanagi(dof, simdi);
+    if (dofTamam) dofDayanagi(dof, simdi, ayar);
     if (!dofTamam && !onlem) {
       throw new KuralHatasi('Puan düşürmek için doğrulanmış (kapanmış) bir DÖF seçin ya da uygulanan önlemi kanıtıyla (sorumlu, tarih, fotoğraf) kaydedin.', { kod: 'kanitsiz_dusus' });
     }
-    if (!dofTamam) onlemDogrula(onlem, simdi);
+    if (!dofTamam) onlemDogrula(onlem, simdi, ayar);
   }
   return { eskiR, yeniR, yon: yeniR > eskiR ? 'artis' : yeniR < eskiR ? 'dusus' : 'ayni' };
 }
@@ -98,10 +105,10 @@ export function puanDegisikligi({ eski, yeni, gerekce, dof, onlem = null, kontro
  * kaydındaki 90 gün sınırı burada da geçerlidir: eski DÖF'ün yerinde durduğunu yeni fotoğraflı bir önlem kaydı gösterir.
  * @param {{id?:string, kapanis?:number|null, kalicilik_tarih?:number|null, sonDayanak?:number|null}} dof  sonDayanak: bu DÖF'le yapılan son puan düşüşü
  */
-export function dofDayanagi(dof, simdi = Date.now()) {
+export function dofDayanagi(dof, simdi = Date.now(), ayar = AYARLAR) {
   if (dof.kapanis == null) return true;
   if (dof.sonDayanak != null && dof.sonDayanak >= dof.kapanis) throw new KuralHatasi(`${dof.id} ile puan zaten düşürüldü. Aynı faaliyet ikinci kez dayanak olamaz; yeni önlemi kanıtıyla kaydedin.`, { kod: 'dayanak_kullanildi' });
-  if (gunFarki(simdi, Math.max(dof.kapanis, dof.kalicilik_tarih ?? 0)) > AYARLAR.dayanakGun) throw new KuralHatasi(`${dof.id} ${AYARLAR.dayanakGun} günden önce kapandı: önlemin sahada hâlâ yerinde olduğunu yeni fotoğraflı bir önlem kaydıyla gösterin.`, { kod: 'dayanak_eski' });
+  if (gunFarki(simdi, Math.max(dof.kapanis, dof.kalicilik_tarih ?? 0)) > ayar.dayanakGun) throw new KuralHatasi(`${dof.id} ${ayar.dayanakGun} günden önce kapandı: önlemin sahada hâlâ yerinde olduğunu yeni fotoğraflı bir önlem kaydıyla gösterin.`, { kod: 'dayanak_eski' });
   return true;
 }
 
@@ -137,13 +144,13 @@ export function hiyerarsiUyarilari({ eski, yeni, tur }) {
 }
 
 /** Puan düşüşüne dayanak olacak önlem kaydının alanları (kanıt şartı). */
-export function onlemDogrula(onlem, simdi = Date.now()) {
+export function onlemDogrula(onlem, simdi = Date.now(), ayar = AYARLAR) {
   if (String(onlem?.aciklama || '').trim().length < 10) throw new KuralHatasi('Önlem açıklaması en az 10 karakter olmalı: ne yapıldı, nereye?', { kod: 'kanitsiz_dusus' });
   if (String(onlem?.sorumlu || '').trim().length < 2) throw new KuralHatasi('Önlemi uygulayan sorumlu seçilmeli.', { kod: 'kanitsiz_dusus' });
   const t = Number(onlem?.uygulama);
   if (!Number.isFinite(t)) throw new KuralHatasi('Önlemin uygulandığı tarih girilmeli.', { kod: 'kanitsiz_dusus' });
   if (gunFarki(t, simdi) > 0) throw new KuralHatasi('Henüz uygulanmamış önleme dayanarak puan düşürülemez (tarih gelecekte).', { kod: 'kanitsiz_dusus' });
-  if (gunFarki(simdi, t) > AYARLAR.dayanakGun) throw new KuralHatasi('Önlem 90 günden eski: önce sahada hâlâ yerinde olduğunu doğrulayın (yeni fotoğraf).', { kod: 'kanitsiz_dusus' });
+  if (gunFarki(simdi, t) > ayar.dayanakGun) throw new KuralHatasi(`Önlem ${ayar.dayanakGun} günden eski: önce sahada hâlâ yerinde olduğunu doğrulayın (yeni fotoğraf).`, { kod: 'kanitsiz_dusus' });
   if (!(onlem.fotoSayisi >= 1)) throw new KuralHatasi('Önlemin uygulandığını gösteren en az bir "sonra" fotoğrafı ekleyin.', { kod: 'kanitsiz_dusus' });
   return true;
 }
@@ -292,7 +299,152 @@ export function terminUyarisi({ R, termin, simdi }, ayar = AYARLAR) {
   if (gun <= ayar.toleransYokTerminGun) return null;
   return `Bu risk "Tolerans gösterilemez" bandında (R = ${puan(R, 1, 1)} > 400). Kinney ve Wiruth (1976) bu bant için faaliyetin durdurulmasının düşünülmesini önerir ("consider discontinuing operation"); `
     + `${gun} gün sonraki termin bu süre boyunca riski açık bırakır. Durdurma, geçici önlem ya da neden daha erken yapılamadığını gerekçeye yazın `
-    + `(${ayar.toleransYokTerminGun} günlük sınır Kalkan'ın varsayılanıdır, mevzuat değil).`;
+    + `(${ayar.toleransYokTerminGun} günlük sınır Kalkan'ın varsayılanıdır, mevzuat değil; Ayarlar'dan değişir).`;
+}
+
+/**
+ * "Esaslı" (200 ≤ R ≤ 400) riske uzak terminli DÖF açılıyorsa uyarı metni; değilse null. ENGELLEMEZ, gerekçe istemez
+ * (karar: kullanıcı, 17 Aralık 2026, "gerçek hayattaki gibi"). Kaynaklar farklı söyler: Ankara ders notu (slayt 11) esaslı
+ * için "kısa dönemde (birkaç ay içinde)"; Birgören, B. (2017), "Fine Kinney Risk Analizi Yönteminde Risk Faktörlerinin
+ * Hesaplama Zorlukları ve Çözüm Önerileri", Uluslararası Mühendislik Araştırma ve Geliştirme Dergisi 9(1), Tablo 4, s. 21:
+ * "200 ≤ R ≤ 400 Esaslı Risk: Hemen önlem alınmalıdır"; K&W 1976 "immediate correction";
+ * mevzuat gün vermez. Sınır Kalkan'ın varsayılanıdır (AYARLAR.esasliTerminGun).
+ */
+export function esasliTerminUyarisi({ R, termin, simdi }, ayar = AYARLAR) {
+  if (sinif(R).kod !== 'esasli') return null;
+  const gun = gunFarki(termin, simdi);
+  if (gun <= ayar.esasliTerminGun) return null;
+  return `Bu risk "Esaslı" bandında (R = ${puan(R, 1, 1)}) ve termin ${gun} gün sonra. Kaynaklar farklı söylüyor: Ankara ders notu "kısa dönemde (birkaç ay içinde)", `
+    + `Birgören (2017, Tablo 4) "hemen önlem alınmalıdır" der; mevzuat gün vermez. Kalkan ${ayar.esasliTerminGun} günden uzak termine uyarır `
+    + `(Kalkan'ın varsayılanı, Ayarlar'dan değişir). Faaliyet açıldı; termin bilerek uzunsa sorun yok.`;
+}
+
+/**
+ * Ayar ekranından gelen eşikleri denetler ve tam ayar nesnesini döner. Yalnız AYAR_TANIMLARI'ndaki anahtarlar; değer tam sayı
+ * ve aralık içinde olmalı. Bilinmeyen anahtar reddedilir: mevzuat önerisini (RD Yön. md. 12(2)(ç)) kapatan bir ayar YOKTUR.
+ * @returns {{ ayar: object, degisen: {kod:string, eski:number, yeni:number}[] }}
+ */
+export function ayarDogrula(girdi, mevcut = AYARLAR) {
+  if (!girdi || typeof girdi !== 'object' || Array.isArray(girdi)) throw new KuralHatasi('Ayarlar bir nesne olmalı.');
+  const ayar = { ...mevcut }, degisen = [];
+  for (const [k, v] of Object.entries(girdi)) {
+    const t = AYAR_TANIMLARI.find((x) => x.kod === k);
+    if (!t) {
+      if (/mevzuat|12\(2\)|ramakKalaMevzuat/i.test(k)) throw new KuralHatasi('Risk Değerlendirmesi Yönetmeliği md. 12(2)(ç) önerisi bir ayar değildir, kapatılamaz: riske bağlanan her ramak kala gözden geçirme ister.', { kod: 'mevzuat' });
+      throw new KuralHatasi(`Bilinmeyen ayar: ${String(k).slice(0, 40)}.`);
+    }
+    const n = typeof v === 'string' && /^\s*-?\d+\s*$/.test(v) ? Number(v) : v;
+    if (typeof n !== 'number' || !Number.isInteger(n)) throw new KuralHatasi(`${t.ad}: tam sayı olmalı.`);
+    if (n < t.en || n > t.enCok) throw new KuralHatasi(`${t.ad}: ${t.en} ile ${t.enCok} ${t.birim} arasında olmalı.`);
+    if (n !== mevcut[k]) degisen.push({ kod: k, eski: mevcut[k], yeni: n });
+    ayar[k] = n;
+  }
+  if (ayar.esasliTerminGun < ayar.toleransYokTerminGun) throw new KuralHatasi('Esaslı bandın termin sınırı, tolerans gösterilemez bandınınkinden kısa olamaz.');
+  return { ayar, degisen };
+}
+
+/**
+ * Puan kaydındaki değerlendirme ekibi (RD Yön. md. 6(1)). İsteğe bağlı: boş liste geçerlidir. Tamamen boş satırlar atılır;
+ * yarım satır (rol var ad yok ya da tersi) hata verir: "ekipte kim vardı" sorusunun yarım cevabı kayda geçmesin.
+ * @returns {{rol:string, ad:string}[]}
+ */
+export function ekipDogrula(ekip) {
+  if (ekip == null) return [];
+  if (!Array.isArray(ekip)) throw new KuralHatasi('Değerlendirme ekibi bir liste olmalı.');
+  const liste = ekip.map((u) => ({ rol: String(u?.rol ?? '').trim(), ad: String(u?.ad ?? '').trim() })).filter((u) => u.rol || u.ad);
+  if (liste.length > 12) throw new KuralHatasi('Değerlendirme ekibine en çok 12 kişi yazılabilir.');
+  for (const u of liste) {
+    if (!EKIP_ROLLERI.some((r) => r.kod === u.rol)) throw new KuralHatasi(`Ekip üyesinin rolü seçilmeli (${u.ad.slice(0, 40) || 'adsız satır'}).`);
+    if (u.ad.length < 2) throw new KuralHatasi('Ekip üyesinin adı en az 2 karakter olmalı.');
+    if (u.ad.length > 80) throw new KuralHatasi('Ekip üyesinin adı en çok 80 karakter olabilir.');
+  }
+  return liste;
+}
+
+const NACE_BICIM = /^\d{2}\.\d{2}\.\d{2}$/;
+/** NACE kodunun listedeki karşılığı (yoksa null). Kod "52.10.90" biçimindedir. */
+export const naceBul = (nace) => NACE_LISTESI.find((x) => x.nace === nace) ?? null;
+
+/**
+ * Kurum ayarı: NACE kodu, tehlike sınıfı ve RD tarihi. Listede olan NACE'de sınıf listeden gelir; uzman başka sınıf seçerse
+ * ya da kod listede yoksa sınıfı elle seçer ve gerekçe yazar (denetim kaydına gider).
+ * @param {{nace:string, sinif?:string, gerekce?:string, rdTarihi:string}} g  rdTarihi: YYYY-AA-GG
+ */
+export function kurumDogrula(g, simdi = Date.now()) {
+  const nace = String(g?.nace ?? '').trim();
+  if (!NACE_BICIM.test(nace)) throw new KuralHatasi('NACE kodu altı haneli olmalı (ör. 52.10.90).');
+  const liste = naceBul(nace);
+  const secilen = g.sinif ? String(g.sinif) : null;
+  if (secilen && !TEHLIKE_SINIFLARI.some((t) => t.kod === secilen)) throw new KuralHatasi('Tehlike sınıfı az tehlikeli, tehlikeli ya da çok tehlikeli olmalı.');
+  const sinifKod = secilen ?? liste?.sinif;
+  if (!sinifKod) throw new KuralHatasi('Bu NACE kodu Kalkan\'ın doğrulanmış listesinde yok: tehlike sınıfını Tebliğ Ek-1\'den bakıp elle seçin ve gerekçeye kaynağı yazın.', { kod: 'nace_yok' });
+  const elle = !liste || sinifKod !== liste.sinif;
+  const gerekce = String(g.gerekce ?? '').trim();
+  if (elle && gerekce.length < 10) throw new KuralHatasi(liste ? `Listeye göre ${nace} "${TEHLIKE_SINIFLARI.find((t) => t.kod === liste.sinif).ad}". Başka sınıf seçiyorsanız en az 10 karakterlik gerekçe yazın.` : 'Elle seçilen tehlike sınıfı için en az 10 karakterlik gerekçe yazın (ör. Tebliğ Ek-1 satırı).', { kod: 'gerekce' });
+  if (gerekce.length > 400) throw new KuralHatasi('Gerekçe en çok 400 karakter olabilir.');
+  const rd = String(g.rdTarihi ?? '');
+  const rdAn = Date.parse(`${rd}T12:00:00+03:00`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rd) || !Number.isFinite(rdAn) || new Date(rdAn + 3 * 3_600_000).toISOString().slice(0, 10) !== rd) throw new KuralHatasi('Risk değerlendirmesinin yapıldığı tarih geçerli bir tarih olmalı.');
+  if (gunFarki(rdAn, simdi) > 0) throw new KuralHatasi('Risk değerlendirmesi tarihi gelecekte olamaz.');
+  if (gunFarki(simdi, rdAn) > 12 * 366) throw new KuralHatasi('Risk değerlendirmesi tarihi 12 yıldan eski olamaz.');
+  return { nace, naceAd: liste?.ad ?? null, sinif: sinifKod, kaynak: elle ? 'elle' : 'liste', gerekce: elle ? gerekce : null, rdTarihi: rd };
+}
+
+/**
+ * RD geçerlilik tarihi (md. 12(1)): yapıldığı günden 2/4/6 takvim yılı sonra (ayEkle: 29 Şubat → 28 Şubat).
+ * @returns {{ sinifAd:string, yil:number, gecerlilik:number, kalanGun:number, durum:'gecerli'|'yaklasiyor'|'gecti' }}
+ */
+export function rdGecerlilik({ rdTarihi, sinif: sinifKod }, simdi = Date.now()) {
+  const t = TEHLIKE_SINIFLARI.find((x) => x.kod === sinifKod);
+  if (!t || !rdTarihi) return null;
+  const gecerlilik = ayEkle(Date.parse(`${rdTarihi}T12:00:00+03:00`), t.yil * 12);
+  const kalanGun = gunFarki(gecerlilik, simdi);
+  return { sinifAd: t.ad, yil: t.yil, gecerlilik, kalanGun, durum: kalanGun < 0 ? 'gecti' : kalanGun <= 180 ? 'yaklasiyor' : 'gecerli' };
+}
+
+/**
+ * Kurumun yüklediği Fine-Kinney etiket tablosu. Basamak DEĞERLERİ Kalkan'ınkiyle aynı olmalı (sınıf sınırları ve kayıtlı
+ * puanlar bunlara bağlı); yalnız etiketler, tablonun adı ve kaynağı kurumundur.
+ */
+export function olcekDogrula(g) {
+  if (!g || typeof g !== 'object' || Array.isArray(g)) throw new KuralHatasi('Tablo bir nesne olmalı.');
+  const ad = String(g.ad ?? '').trim(), kaynak = String(g.kaynak ?? '').trim();
+  if (ad.length < 3 || ad.length > 80) throw new KuralHatasi('Tablonun adı 3 ile 80 karakter arasında olmalı.');
+  if (kaynak.length < 3 || kaynak.length > 200) throw new KuralHatasi('Tablonun kaynağı 3 ile 200 karakter arasında olmalı (ör. iş yerinin RD prosedürü, sürüm ve tarih).');
+  const sonuc = { kod: 'kurum', ad, kaynak };
+  const OLCU = { olasilik: OLASILIK, frekans: FREKANS, siddet: SIDDET };
+  for (const [k, baslik] of OLCEKLER) {
+    const satirlar = g[k];
+    if (!Array.isArray(satirlar) || satirlar.length !== OLCU[k].length) throw new KuralHatasi(`${baslik}: ${OLCU[k].length} basamağın hepsine etiket yazılmalı.`);
+    sonuc[k] = OLCU[k].map(([deger], i) => {
+      const s = satirlar[i];
+      const [d, etiket] = Array.isArray(s) ? s : [s?.deger, s?.etiket];
+      if (Number(d) !== deger) throw new KuralHatasi(`${baslik}: basamak değerleri ${OLCU[k].map(([x]) => x).join(', ')} olmalı (sınıf sınırları bunlara göre).`);
+      const e = String(etiket ?? '').trim();
+      if (e.length < 2 || e.length > 80) throw new KuralHatasi(`${baslik} ${deger}: etiket 2 ile 80 karakter arasında olmalı.`);
+      return [deger, e];
+    });
+  }
+  return sonuc;
+}
+
+const yalin = (x) => String(x).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/**
+ * İki etiket tablosu arasında anlamı değişen basamaklar. Karma (0.3.3) → Türkiye tablosu geçişinde yalnız anlamı değişen
+ * basamaklar sayılır (KARMA_ANLAM_DEGISEN); diğer geçişlerde metni değişen her basamak (Kalkan anlamı yargılayamaz).
+ * @returns {{olcek:string, deger:number, eski:string, yeni:string}[]}
+ */
+export function olcekFarklari(eski, yeni) {
+  const fark = [];
+  for (const [k] of OLCEKLER) {
+    for (const [deger, yeniEtiket] of yeni[k]) {
+      const eskiEtiket = eski[k]?.find(([d]) => d === deger)?.[1];
+      if (eskiEtiket == null) continue;
+      const degisti = eski.kod === 'karma' && yeni.kod === 'tr' ? KARMA_ANLAM_DEGISEN[k].includes(deger) : yalin(eskiEtiket) !== yalin(yeniEtiket);
+      if (degisti) fark.push({ olcek: k, deger, eski: eskiEtiket, yeni: yeniEtiket });
+    }
+  }
+  return fark;
 }
 
 /** 30. gün kalıcılık fotoğrafının eklenebileceği ilk gün (beklenen günden en çok birkaç gün önce). */

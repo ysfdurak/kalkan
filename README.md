@@ -4,7 +4,7 @@
 
 Demo, kurgusal Yıldız Ev & Yaşam deposunun son 12 ayının **sentetik** verisiyle açılır. Ticari olmayan bir portföy projesidir. Arayüz Türkçedir.
 
-> Kalkan bir İSG uzmanının yerine geçmez. Puanı uzman verir; Kalkan kanıtı toplar, süreyi sayar ve neyin değiştiğini gösterir.
+> Kalkan bir İSG uzmanının ya da risk değerlendirmesi ekibinin yerine geçmez. Risk değerlendirmesini işverenin kurduğu ekip yapar (RD Yönetmeliği md. 5–6); Kalkan'da kaydı uzman girer ve ekipte kimlerin olduğunu yazar. Kalkan kanıtı toplar, süreyi sayar ve neyin değiştiğini gösterir.
 
 ![İSG uzmanının masası](docs/ekranlar/uzman-masaustu.png)
 
@@ -12,7 +12,7 @@ Demo, kurgusal Yıldız Ev & Yaşam deposunun son 12 ayının **sentetik** veris
 
 - **Ramak kala, 30 saniyede:** Çalışan QR'dan açar, ne olduğunu ve nerede olduğunu (plana dokunarak) seçer, fotoğraf ekler. İsterse adını yazmaz; takip koduyla ne olduğunu görür.
 - **Saha turu:** Vardiya amiri bulguyu İSG ya da 5S olarak etiketler. İSG bulgusu risk kaydına, 5S bulgusu bölgenin düzen göstergesine gider.
-- **Yaşayan risk kaydı (Fine-Kinney):** R = O × F × Ş. Kanıt geldiğinde Kalkan "gözden geçir" önerisi üretir: riske bağlanan her ramak kala (Risk Değerlendirmesi Yönetmeliği md. 12(2)(ç)), süresi geçen ya da uygunsuz kontrol, geri gelen DÖF. Son 90 günde 3 ramak kala ayrıca "olasılığı yükselt" eğilim uyarısı verir (Kalkan'ın eşiği, mevzuat değil). "Tolerans gösterilemez" riske uzun terminli DÖF açılırsa uyarı çıkar ve gerekçe istenir. Puanı yalnız uzman değiştirir; **puan düşürmek doğrulanmış bir DÖF'e ya da kanıtlı yeni bir önleme bağlı olmalıdır.** Aynı DÖF bir kez ve kapanışından sonraki 90 gün içinde dayanak olur; riskin dayandığı kontrol uygunsuzken ya da süresi geçmişken puan düşmez.
+- **Yaşayan risk kaydı (Fine-Kinney):** R = O × F × Ş. Kanıt geldiğinde Kalkan "gözden geçir" önerisi üretir: riske bağlanan her ramak kala (Risk Değerlendirmesi Yönetmeliği md. 12(2)(ç)), süresi geçen ya da uygunsuz kontrol, geri gelen DÖF. Son 90 günde 3 ramak kala ayrıca "olasılığı yükselt" eğilim uyarısı verir (Kalkan'ın eşiği, mevzuat değil). "Tolerans gösterilemez" riske 7 günden uzak terminli DÖF gerekçe ister, "esaslı" riske 90 günden uzak termin uyarı verir. Puanı uzman kaydeder, puan kaydına değerlendirme ekibini yazar; **puan düşürmek doğrulanmış bir DÖF'e ya da kanıtlı yeni bir önleme bağlı olmalıdır.** Aynı DÖF bir kez ve kapanışından sonraki 90 gün içinde dayanak olur; riskin dayandığı kontrol uygunsuzken ya da süresi geçmişken puan düşmez.
 - **Bağlantısız bildirim (0.3.0):** Saha ağı koparsa bildirim (fotoğrafıyla) telefonda bekler, bağlantı gelince bir kez gönderilir; saat yazıldığı an olarak kaydedilir.
 - **Kuruma hazır (0.3.0):** Kurum hesabıyla giriş (OIDC: Entra ID, Google Workspace, Keycloak; gruptan rol), risk kaydı ve DÖF'ü Excel'e aktarma, olayları kurumun sistemine gönderen web kancası, yedek aracı. 500 kullanıcılık yük testiyle ölçüldü (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
 - **Kontrol hiyerarşisi (0.2.0):** Her DÖF ortadan kaldırma, ikame, mühendislik, idari ya da KKD olarak işaretlenir. Yüksek risk yalnız talimat ya da KKD ile düşürülürse Kalkan uyarır (6331 md. 5, ISO 45001 8.1.2).
@@ -49,6 +49,8 @@ Kurum kurulumu (gerçek veri, giriş, fotoğraf): [docs/SUNUCU_KURULUMU.md](docs
 - [Sunucu kurulumu](docs/SUNUCU_KURULUMU.md): kalkan.ysfdurak.com ve kurum içi kurulum
 
 ## Doğrulanacaklar
+
+- **Ayarlar (İSG uzmanı):** Kalkan'ın eşikleri (3 ramak kala / 90 gün, termin sınırları, 30 gün…) gerekçeyle değişir ve denetim kaydına yazılır; mevzuatın ramak kala önerisi ayar değildir. Fine-Kinney etiketleri varsayılan olarak Türkiye'de yaygın tablodan (Ankara Üniversitesi açık ders notu); kurum kendi tablosunu yükleyebilir, etiketi değişen basamaktaki riskler uzmana bir kez listelenir. NACE kodundan tehlike sınıfı ve RD geçerlilik tarihi (2/4/6 yıl, RD Yönetmeliği md. 12(1)) hesaplanır, panoda geri sayılır.
 
 Fine-Kinney sınıf sınırları, kontrol periyotları ve yasal süreler Türkiye'de yaygın kullanılan değerlerdir; `src/cekirdek/katalog.js` içinde kaynak notuyla durur. Gerçek kullanımdan önce bir İSG uzmanı ve iş yerinin kendi risk değerlendirmesi esas alınmalıdır.
 
