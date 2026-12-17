@@ -22,8 +22,10 @@ test('hikâyenin altı deseni veride', () => {
   const { servis } = alan();
   const p = servis.pano(MUDUR);
   const oneri = Object.fromEntries(p.oneriKuyrugu.map((r) => [r.id, r.oneriler.map((o) => o.tur)]));
-  assert.deepEqual(oneri['R-01'], ['olasilik'], 'A: Rampa 3 ramak kalaları eşiği aştı');
-  assert.deepEqual(oneri['R-05'], ['dof_geri'], 'B: kayma DÖF\'ü geri geldi');
+  assert.deepEqual(oneri['R-01'], ['mevzuat', 'olasilik'], 'A: Rampa 3 ramak kalaları: RD Yön. md. 12(2)(ç) ve eşik aşıldı');
+  assert.deepEqual(oneri['R-05'], ['mevzuat', 'dof_geri'], 'B: kayma DÖF\'ü geri geldi (geri getiren ramak kala da gözden geçirme ister)');
+  // Arka plan ramak kalalarına uzman baktı; yalnız son günlerde bağlanan ve henüz bakılmayan kalır.
+  for (const [id, t] of Object.entries(oneri)) if (!['R-01', 'R-05'].includes(id)) assert.ok(!t.includes('mevzuat') || id === 'R-07', `${id}: beklenmeyen mevzuat önerisi`);
   assert.deepEqual(oneri['R-14'], ['kontrol'], 'D: FL-07 kontrolü uygunsuz');
   assert.ok(oneri['R-03'].includes('kontrol'), 'F: raf C muayenesi geçti');
   const doflar = servis.doflar(MUDUR).doflar;

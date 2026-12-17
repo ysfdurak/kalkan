@@ -27,7 +27,16 @@ export const PLAN_ISARETLERI = [
 ];
 
 /**
- * Fine-Kinney: R = O × F × Ş. Basamaklar ve sınıflar yaygın kullanılan tablodur [doğrulanacak: iş yerinin kendi tablosu].
+ * Fine-Kinney: R = O × F × Ş. Yöntemin kökeni Kinney, G. F. ve Wiruth, A. D. (1976), Practical Risk Analysis for Safety
+ * Management, NWC TP 5865, Naval Weapons Center. Buradaki basamak ETİKETLERİ ise K&W'nin tablosu DEĞİLDİR:
+ *  - Olasılık: K&W'de 7 basamak var (0,1 "virtually impossible" dahil); bu 6 basamak Türkiye'de yaygın uyarlamadan
+ *    (Ankara Üniversitesi açık ders notu "Kinney metodu") alınmıştır.
+ *  - Şiddet: K&W (s. 4, "Factors for Possible Consequences"): 1 minor first aid, 3 disability, 7 serious injury,
+ *    15 fatality, 40 disaster (few fatalities), 100 catastrophe; maddi hasar da aynı ölçekte. Ankara ders notu:
+ *    3 küçük yaralanma/dahili ilk yardım, 7 önemli yaralanma/dış ilk yardım, 15 kalıcı hasar/iş kaybı, 40 öldürücü kaza.
+ *    Aşağıdaki etiketler iki tablonun karışımıdır, hiçbir tek kaynaktan harfiyen alınmamıştır (yöntem uygunluğu
+ *    denetimi B1/B2, 17 Aralık 2026). Hangi tablonun kullanılacağı kullanıcı/İSG uzmanı kararıdır; karar verilene
+ *    kadar sayılar ve etiketler değiştirilmedi [doğrulanacak: iş yerinin kendi risk değerlendirmesindeki tablo].
  */
 export const OLASILIK = [
   [0.2, 'Neredeyse imkânsız'], [0.5, 'Zayıf ihtimal'], [1, 'Oldukça düşük ihtimal'],
@@ -46,10 +55,12 @@ export const SIDDET = [
  * Kaynak (kıyas, Aralık 2026; docs/KIYAS.md): "R > 400 çok büyük / tolerans gösterilemez, 200 ≤ R ≤ 400 esaslı,
  * 70 ≤ R < 200 önemli, 20 ≤ R < 70 olası, R < 20 önemsiz" (Uluslararası Ar-Ge Dergisi 9/1, 2017, Tablo 4; Ankara Üni.
  * açık ders notu da "400 < R"). R = 400 tam değeri gerçekte çıkar (O 10 × F 1 × Ş 40, ya da O 1 × F 10 × Ş 40): önceden
- * "tolerans gösterilemez → iş durdurulur" sayılıyordu, kaynaklarda "esaslı → kısa sürede önlem"dir.
+ * "tolerans gösterilemez" sayılıyordu, kaynaklarda "esaslı → kısa sürede önlem"dir.
+ * Eylem metni: K&W 1976 risk puanı tablosu R > 400 için "consider discontinuing operation" der (durdurmayı düşün),
+ * mutlak "iş durdurulur" demez; Ankara ders notu da "kapatılması düşünülmelidir". Karar iş yerinindir (B3).
  */
 export const SINIFLAR = [
-  { kod: 'tolerans_yok', ad: 'Tolerans gösterilemez', alt: 400, ustu: true, eylem: 'İş durdurulur, hemen önlem' },
+  { kod: 'tolerans_yok', ad: 'Tolerans gösterilemez', alt: 400, ustu: true, eylem: 'Faaliyetin durdurulması düşünülmeli, hemen önlem (Kinney ve Wiruth 1976: "consider discontinuing")' },
   { kod: 'esasli', ad: 'Esaslı', alt: 200, eylem: 'Kısa sürede önlem' },
   { kod: 'onemli', ad: 'Önemli', alt: 70, eylem: 'Plan dahilinde önlem' },
   { kod: 'olasi', ad: 'Olası', alt: 20, eylem: 'Gözetim altında' },
@@ -70,7 +81,7 @@ export const ONLEM_TURLERI = [
 ];
 
 /**
- * Periyodik kontrol türleri. periyotAy: iki kontrol arası en uzun süre.
+ * Periyodik kontrol türleri. periyotAy: iki kontrol arası en uzun süre, takvim ayı (kurallar.ayEkle; 12 ay = yıldönümü günü).
  * [doğrulanacak] İş Ekipmanlarının Kullanımında Sağlık ve Güvenlik Şartları Yönetmeliği (kaldırma ekipmanı), yangın
  * söndürücü için TS ISO 11602-2, raf için TS EN 15635 (ücretli standart; yıllık uzman muayenesi yaygın uygulama).
  */
@@ -143,28 +154,35 @@ export const ROLLER = {
 };
 
 /**
- * Kanıtın puana yolu: eşikler. Sahadan gelmeyen sayılar ekranda "varsayılan" etiketiyle gösterilir; uzman değiştirebilir.
+ * Kanıtın puana yolu: eşikler. Bu sayılar KALKAN'IN KENDİ VARSAYILANLARIDIR, mevzuattan ya da yöntemden gelmez ve kodda
+ * sabittir: arayüzde değiştirme yolu yok (yöntem uygunluğu denetimi B5; ayar ekranı kullanıcı kararı bekliyor).
+ * Mevzuatın tetikleyicisi ayrıdır: RD Yönetmeliği md. 12(2)(ç) gereği riske bağlanan HER ramak kala gözden geçirme
+ * önerisi üretir (kurallar.oneriler, tür "mevzuat"); 3/90 kuralı bunun üstüne eklenen eğilim uyarısıdır.
  */
 export const AYARLAR = {
   ramakKalaEsik: 3, // aynı riske bağlı bu kadar ramak kala ...
-  ramakKalaGun: 90, // ... bu kadar gün içinde gelirse "olasılığı bir basamak yükselt" önerisi
+  ramakKalaGun: 90, // ... bu kadar gün içinde gelirse "olasılığı bir basamak yükselt" eğilim uyarısı (Kalkan'ın kuralı)
   dofGeriGun: 30, // kapanmış DÖF'ün konusu bu kadar gün içinde yeniden bildirilirse DÖF yeniden açılır
   yenidenKontrolGun: 30, // DÖF kapandıktan kaç gün sonra kalıcılık fotoğrafı istenir
   kalicilikErkenGun: 7, // kalıcılık fotoğrafı beklenen günden en çok bu kadar gün önce eklenebilir (pano da o zaman sayar)
   dayanakGun: 90, // puan düşüşünün dayanağı (önlem kaydı ya da kapanmış DÖF) en çok bu kadar eski olabilir
   kontrolUyariGun: 30, // periyodik kontrolün bitişine bu kadar gün kala "yaklaşıyor"
+  // "Tolerans gösterilemez" (R > 400) riske bundan uzak terminli DÖF açılırsa uyarı ve gerekçe istenir (B3). Kaynak bir gün
+  // sayısı vermez (K&W 1976: "consider discontinuing"; 200–400 için bile "immediate correction"), 7 gün Kalkan'ın varsayılanıdır.
+  toleransYokTerminGun: 7,
 };
 
 /**
  * İş kazası bildirimi (V2 kaza kaydının kuralı; modül henüz yok, kural ve testi hazır).
- * 6331 sayılı Kanun md. 14/2-b ve 5510 sayılı Kanun md. 13: işveren iş kazasını kazadan sonraki
+ * 6331 sayılı Kanun md. 14(2)(a) ve 5510 sayılı Kanun md. 13: işveren iş kazasını kazadan sonraki
+ * (14(2)(b) meslek hastalığıdır; yöntem uygunluğu denetimi B9, 17 Aralık 2026)
  * ÜÇ İŞ GÜNÜ içinde SGK'ya bildirir (Güncellik Radarı, 30 Kasım 2026).
  * [doğrulanacak: kaza gününün sayıma girmediği (sayım ertesi gün başlar) ve cumartesinin iş günü
  * sayılmadığı varsayıldı; ikisini de İSG uzmanı ya da SGK güncel uygulamasıyla teyit et.]
  */
 export const KAZA_BILDIRIM = {
   isGunu: 3,
-  dayanak: '6331 s. Kanun md. 14/2-b; 5510 s. Kanun md. 13',
+  dayanak: '6331 s. Kanun md. 14/2-a; 5510 s. Kanun md. 13',
   cumartesiIsGunu: false,
 };
 

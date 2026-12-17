@@ -1,7 +1,8 @@
 // Hikâyeli sentetik veri: Yıldız Ev & Yaşam deposunun son 12 ayı. Bir çalışma alanı açılınca bir kez üretilir.
 //
 // Rastgele değil: tasarlanmış desenler var, çünkü Kalkan'ın gösterdiği şey "kanıt nasıl puana yol açar":
-//   A. Rampa 3'te forklift-yaya ramak kalaları sıklaşıyor → R-01 için "olasılığı yükselt" önerisi; biri gelen kutusunda.
+//   A. Rampa 3'te forklift-yaya ramak kalaları sıklaşıyor → R-01 için RD Yön. md. 12(2)(ç) gözden geçirme önerisi ve
+//      Kalkan'ın "olasılığı yükselt" eğilim uyarısı (3 ramak kala / 90 gün); biri gelen kutusunda.
 //   B. Kayma DÖF'ü kapandı, 25 gün sonra aynı konu geri geldi → DÖF yeniden açıldı (R-05).
 //   C. Acil çıkış DÖF'ü başarılı: doğrulandı, puan kanıtla düştü, 30. gün fotoğrafı geldi (R-13).
 //   D. FL-07'nin periyodik kontrolü uygunsuz → DÖF doğrulama bekliyor (R-14).
@@ -15,7 +16,7 @@ import { GUN, TAKIP_ALFABESI, gunBasi } from './kurallar.js';
 
 export { gunBasi };
 
-export const URETICI_SURUMU = '1';
+export const URETICI_SURUMU = '2';   // 2: arka plan ramak kalalarına uzmanın gözden geçirmesi (B4)
 const SAAT = 3_600_000;
 const UZMAN = 'K-ESAHIN';
 const AMIRLER = ['K-AKOC', 'K-TOZTURK', 'K-SARSLAN'];
@@ -215,6 +216,8 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
       if (yakin < 2 && !pencerede(risk, gun)) {
         const [kat, aciklamalar, sahne] = KONULAR[risk];
         bildirim({ d: gun, tur: 'ramak_kala', risk, kategori: kat, aciklama: r.sec(aciklamalar), sahne });
+        // RD Yön. md. 12(2)(ç): ramak kala risk değerlendirmesinin (kısmen) yenilenmesini ister; uzman bağladıktan sonra bakar.
+        if (gun - 4 >= 1) gozden(risk, gun - 4, 'Ramak kala incelendi (RD Yön. md. 12(2)(ç) kısmi yenileme): mevcut önlemler yeterli, puan aynı.');
       }
     }
     // Haftalık saha turu: bir 5S bulgusu; ayda bir İSG bulgusu (kanıt olarak bağlanır, ayrı DÖF açılmaz).

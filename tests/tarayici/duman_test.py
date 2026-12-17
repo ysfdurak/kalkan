@@ -42,7 +42,7 @@ with sync_playwright() as p:
             sayfa.wait_for_selector("text=Düzeltici / önleyici faaliyet aç")
             sayfa.click("text=Düzeltici / önleyici faaliyet aç")
             form = sayfa.locator("details.kart[open]")
-            form.locator("textarea").fill("Rampa 3 dönüşüne kör nokta aynası takılacak.")
+            form.locator("textarea").first.fill("Rampa 3 dönüşüne kör nokta aynası takılacak.")
             assert form.locator("select[required]").count() == 1   # türsüz gönderim API'de 400 (tests/api.test.js)
             form.locator("select").first.select_option("muhendislik")
             form.get_by_role("button", name="Faaliyet aç").click()

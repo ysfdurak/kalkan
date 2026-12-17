@@ -56,7 +56,8 @@ flowchart LR
 Uzman → "Riske bağla" → servis.bildirimIsle
   → bildirim.risk = R-01, durum = 'baglandi', not → takip kodundan bildirene görünür
   → dofYenidenAc: R-01'in son 30 günde kapanmış DÖF'ü varsa → durum 'yapiliyor', yeniden_acilma++
-Risk kartı açılınca → kurallar.oneriler(son 90 günde ≥3 ramak kala?) → "olasılığı 3 → 6 yükselt" önerisi
+Risk kartı açılınca → kurallar.oneriler(son gözden geçirmeden sonra bağlanan ramak kala var mı? → RD Yön. md. 12(2)(ç) "gözden geçir";
+                                         son 90 günde ≥3 ramak kala? → "olasılığı 3 → 6 yükselt" eğilim uyarısı, Kalkan'ın kuralı)
 Uzman puanı değiştirir → kurallar.puanDegisikligi (düşüşse DÖF ya da yeni önlem şart) → puan_gecmisi + denetim
 ```
 
@@ -150,7 +151,19 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | Amir, doğrulamadaki işinde neden düğme olmadığını anlamıyordu | "İSG uzmanının onayını bekliyor" notu |
 | Uzmanın gelen kutusunda 5S bulgusu İSG bildiriminin önüne geçiyordu | İSG önce |
 
-**Alan uzmanı gözüyle (gerçekçilik):** Eşikler (3 ramak kala / 90 gün, 30 gün) sahadan gelmeyen sayılardır; ekranda ve katalogda "varsayılan" olarak durur. Kontrol periyotları ve Fine-Kinney sınırları [doğrulanacak].
+**Alan uzmanı gözüyle (gerçekçilik):** Eşikler (3 ramak kala / 90 gün, 30 gün, tolerans gösterilemez riskte 7 günlük termin) sahadan ya da mevzuattan gelmeyen, Kalkan'ın kendi varsayılanlarıdır. Kodda (`AYARLAR`) sabittir; arayüzde değiştirme yolu yoktur (ayar ekranı kullanıcı kararı bekliyor). Önerinin metni 3/90 kuralı için "Kalkan'ın eşiği, mevzuat değil" yazar. Kontrol periyotları ve Fine-Kinney sınırları [doğrulanacak]. Şiddet etiketlerinin kaynağı: docs/KIYAS.md §1b.
+
+**Yöntem uygunluğu denetimi (17 Aralık 2026).** Kural kaynağa ve mevzuata karşı okundu (docs/KIYAS.md §5):
+
+| Bulgu | Önce | Sonra | Test |
+| --- | --- | --- | --- |
+| Ramak kala (RD Yön. md. 12(2)(ç)) | R-11'e tek ramak kala bağlandı → öneri yok | "mevzuat" önerisi; uzman gözden geçirince susar | `tests/yontem.test.js` B4 |
+| Tolerans gösterilemez + uzun termin | R-01 = 540, 365 gün terminli DÖF sessizce açıldı | 409 uyarı, gerekçe en az 10 karakter; gerekçe DÖF olayına ve denetim kaydına yazılır | B3 |
+| 12 aylık periyot | 01.03.2023 kontrolü 01.03.2024'te "süresi geçti" | 01.03.2024 son gün (kalan 0), 02.03.2024 geçti; 29.02 → 28.02 | B7 |
+| Kaza bildirimi dayanağı | md. 14(2)'nin meslek hastalığı bendi (b) | md. 14/2-a | B9 |
+| "Uzman değiştirebilir" iddiası | Belgede vardı, yolu yoktu | Kaldırıldı | B5 |
+
+Neden önce 3/90 vardı? Ürün "kanıt birikince sinyal ver" diye düşünülmüştü; mevzuatın tetikleyicisi ise tek olaydır. İkisi farklı sorulara cevap verir: md. 12(2)(ç) "bu olaydan sonra RD'ye baktın mı?", 3/90 "olasılık tahmini eskidi mi?". İkisi birlikte durur.
 
 **Ders:** Bildirim sonrası boş ekran hatasını 19 test bulmadı; görevle (bir bildirim gönder) bulundu.
 
@@ -199,8 +212,8 @@ kararı uzmanda bırakıp izini saklar.
 
 ## 9b. Bilinen sınırlar ve sonraki adımlar
 
-- **V2:** Kaza kaydı, 5 Neden, ramak kala–kaza ilişkisi. Yasal bildirim süresinin kuralı hazır (30 Kasım 2026): `kazaBildirimSonGunu` ve `kazaBildirimDurumu` (`src/cekirdek/kurallar.js`, testi `tests/kurallar.test.js`). 6331 md. 14/2-b ve 5510 md. 13'e göre işveren kazayı **kazadan sonraki üç iş günü içinde** SGK'ya bildirir; geri sayım takvim günü değil iş günüdür, hafta sonu ve tatiller düşülür. **[doğrulanacak: sayımın kazanın ertesi günü başladığı ve cumartesinin iş günü sayılmadığı varsayıldı (`KAZA_BILDIRIM.cumartesiIsGunu`); İSG uzmanı ya da SGK'nın güncel uygulamasıyla teyit et.]**
-- **Kaza sonrası işe dönüş:** 2 Nisan 2026 eğitim yönetmeliği iş kazası sonrası işe dönüşte ilave eğitim istiyor. Kaza kaydı kapanınca Zimmet'in yetki kapısına "işe dönüş eğitimi gerekli" işareti gidecek (Zimmet'te kural hazır; iki uygulamayı bağlayan MCP çağrısı V2'de).
+- **V2:** Kaza kaydı, 5 Neden, ramak kala–kaza ilişkisi. Yasal bildirim süresinin kuralı hazır (30 Kasım 2026): `kazaBildirimSonGunu` ve `kazaBildirimDurumu` (`src/cekirdek/kurallar.js`, testi `tests/kurallar.test.js`). 6331 md. 14/2-a ve 5510 md. 13'e göre işveren kazayı **kazadan sonraki üç iş günü içinde** SGK'ya bildirir; geri sayım takvim günü değil iş günüdür, hafta sonu ve tatiller düşülür. **[doğrulanacak: sayımın kazanın ertesi günü başladığı ve cumartesinin iş günü sayılmadığı varsayıldı (`KAZA_BILDIRIM.cumartesiIsGunu`); İSG uzmanı ya da SGK'nın güncel uygulamasıyla teyit et.]**
+- **Kaza sonrası işe dönüş:** Çalışanların İSG Eğitimlerinin Usul ve Esasları Hakkında Yönetmelik (RG 02.04.2026/33212; 2013 tarihli yönetmeliği kaldırdı) md. 19, iş kazası sonrası işe dönüşte ilave eğitim istiyor. Kalkan eğitim süresi ya da periyodu hesaplamaz (KIYAS.md §3: eğitim kayıtları Zimmet'te). Kaza kaydı kapanınca Zimmet'in yetki kapısına "işe dönüş eğitimi gerekli" işareti gidecek (Zimmet'te kural hazır; iki uygulamayı bağlayan MCP çağrısı V2'de).
 - **V1.1:** Pusula'ya tek yönlü DÖF aktarımı (MCP ile), 5×5 matris seçeneği.
 - Fotoğraftan otomatik tehlike tespiti yok (3. aşama, görüntü modeli ister).
 - Kurumda e-posta/parola girişi var; Microsoft/Google ile giriş yok.
@@ -261,7 +274,7 @@ Doğrulama: ajan (5 persona) yerelde 0 bulgu; `npm test` geçti.
 ## 10. Mülakat soruları
 
 **S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
-C: Risk değerlendirmesi yasal olarak İSG uzmanının ve işverenin imzasıdır. Otomatik puan, kimsenin savunamayacağı bir sayı üretirdi. Kalkan'ın işi kanıtı toplayıp uzmanın önüne doğru zamanda koymak: "son 90 günde 3 ramak kala geldi, olasılığı yükseltmeyi değerlendir". Karar ve imza uzmanda kalır, her kararın gerekçesi kayıtlı olur.
+C: Risk değerlendirmesi yasal olarak İSG uzmanının ve işverenin imzasıdır. Otomatik puan, kimsenin savunamayacağı bir sayı üretirdi. Kalkan'ın işi kanıtı toplayıp uzmanın önüne doğru zamanda koymak: "bu riske ramak kala bağlandı, RD Yönetmeliği md. 12(2)(ç) gereği gözden geçir"; birikirse "son 90 günde 3 ramak kala geldi, olasılığı yükseltmeyi değerlendir". Karar ve imza uzmanda kalır, her kararın gerekçesi kayıtlı olur.
 
 **S: Puan düşüşüne neden kural koydun, artışa koymadın?**
 C: Riskin olduğundan düşük görünmesi, yüksek görünmesinden daha tehlikeli. Denetimde en çok sorulan soru "bu puan neden düştü?" olur. Bu yüzden düşüş ya doğrulanmış bir DÖF'e ya da yeni yazılmış bir önleme bağlı. Artış zaten temkinli tarafta.
@@ -309,6 +322,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-17 | 0.3.3 | Yöntem uygunluğu denetimi: her ramak kala RD Yön. md. 12(2)(ç) gözden geçirme önerisi üretir (3/90 eğilim uyarısı olarak kalır); "tolerans gösterilemez" riske uzun terminli DÖF uyarı ve gerekçe ister, eylem metni K&W 1976'ya uygun; periyodik kontrol takvim ayıyla (artık yıl); kaza bildirimi dayanağı md. 14/2-a; eşiklerin ekrandan değiştirilebildiği iddiası kaldırıldı; şiddet etiketlerinin kaynağı düzeltildi (KIYAS.md §1b, §5). Demo verisi yeniden üretilir (üretici 2) |
 | 2026-12-02 | 0.3.0 | Kuruma hazır paket: bağlantısız bildirim, OIDC, Excel'e aktarma, web kancası, yedek, sürüm geçişi testi, /healthz sürüm; yük testi ve bulduğu alan kapatma hatası (§9c) |
 | 2026-12-02 | 0.1.2 | Pilot çıkışı denetimi (§8): onay bekleyen DÖF'te kanıt fotoğrafları; teknik onarımlar için konuya uygun kanıt görselleri; rozet kontrastı AA; telefonda menü; bölge seçimi etiketi; pilot bitiş ölçütleri (§9) |
 | 2026-11-30 | 0.1.1 | Güncellik Radarı: iş kazası bildirim süresi kuralı (3 iş günü, tatiller düşülür) ve testi; Node 26 (Docker, CI). |

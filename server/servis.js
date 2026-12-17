@@ -5,7 +5,7 @@ import {
   bolgeBul, kisiBul, kontrolTuruBul, varlikBul,
 } from '../src/cekirdek/katalog.js';
 import {
-  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, dofDayanagi, dofGecisi, gunBasi, hiyerarsiUyarilari, kalicilikIlkGun, kontrolDurumu, oneriler, onlemDogrula, onlemTuru, puan, puanDegisikligi, sinif, takipKoduGecerli,
+  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, dofDayanagi, dofGecisi, gunBasi, hiyerarsiUyarilari, kalicilikIlkGun, kontrolDurumu, oneriler, onlemDogrula, onlemTuru, puan, puanDegisikligi, sinif, takipKoduGecerli, terminUyarisi,
 } from '../src/cekirdek/kurallar.js';
 import { randomInt } from 'node:crypto';
 
@@ -61,7 +61,12 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     {
       // Öneri yalnız son ramakKalaGun günün ramak kalalarına bakar: hepsini okumak kurum veritabanında (1000 kişi, aylarca
       // bildirim) risk listesini saniyelere çıkarıyordu (yük testi, Aralık 2026). (risk, tarih) dizini kullanılır.
-      bildirimler: store.all("SELECT id, tarih, islem_tarihi AS baglanma, tur FROM bildirim INDEXED BY bildirim_risk WHERE risk = ? AND tarih >= ? AND tarih <= ? AND tur = 'ramak_kala'", r.id, an - AYARLAR.ramakKalaGun * GUN, an),
+      // Ayrıca son gözden geçirmeden sonra bağlanan ramak kalalar (tarihleri ne olursa olsun): RD Yön. md. 12(2)(ç) her
+      // birinde gözden geçirme ister (B4). (risk, islem_tarihi) dizini taramayı yalnız bakılmamış kayıtlarla sınırlar.
+      bildirimler: [
+        ...store.all("SELECT id, tarih, islem_tarihi AS baglanma, tur FROM bildirim INDEXED BY bildirim_risk WHERE risk = ? AND tarih >= ? AND tarih <= ? AND tur = 'ramak_kala'", r.id, an - AYARLAR.ramakKalaGun * GUN, an),
+        ...store.all("SELECT id, tarih, islem_tarihi AS baglanma, tur FROM bildirim INDEXED BY bildirim_risk_islem WHERE risk = ? AND islem_tarihi > ? AND tarih <= ? AND tur = 'ramak_kala'", r.id, sonGozden(r.id), an),
+      ],
       kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
       doflar: store.all('SELECT id, durum, onlem_turu AS onlemTuru, yeniden_acilma AS yenidenAcilma, yeniden_acilma_tarihi AS yenidenAcilmaTarihi FROM dof WHERE risk = ?', r.id)
         .map((d) => ({ ...d, dusus: d.yenidenAcilma > 0 && dofDususu(r.id, d.id) != null })),
@@ -465,13 +470,17 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(g.termin)) || !Number.isFinite(termin)) throw new KuralHatasi('Termin GG.AA.YYYY biçiminde bir tarih olmalı.');
       if (termin < gunBasi(an)) throw new KuralHatasi('Termin geçmiş bir tarih olamaz.');
       if (termin > an + 366 * GUN) throw new KuralHatasi('Termin en çok bir yıl sonrası olabilir.');
+      // B3: "Tolerans gösterilemez" riske uzak termin → uyarı; uzman gerekçe yazarak devam eder (puan uyarısıyla aynı 409 akışı).
+      const uyari = terminUyarisi({ R: puan(r.o, r.f, r.s), termin, simdi: an });
+      const terminGerekce = uyari ? String(g.terminGerekce ?? '').trim().slice(0, 400) : '';
+      if (uyari && terminGerekce.length < 10) throw new KuralHatasi(uyari, { durum: 409, kod: 'uyari' });
       const bildirim = g.bildirim ? store.get('SELECT id FROM bildirim WHERE id = ? AND risk = ?', String(g.bildirim), r.id)?.id ?? null : null;
       return store.islem(() => {
         const id = store.sonrakiId('dof', 'D-', 3);
         store.run(`INSERT INTO dof (id, risk, aciklama, onlem_turu, sorumlu, termin, durum, olusturma, bildirim) VALUES (?, ?, ?, ?, ?, ?, 'acik', ?, ?)`, id, r.id, aciklama, tur, sorumlu.kod, termin, an, bildirim);
-        store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, NULL, ?, ?)', id, an, oturum.kisi, 'acik', 'DÖF açıldı.');
-        store.denetim(oturum.kisi, 'dof_acildi', id, { risk: r.id, sorumlu: sorumlu.kod, onlemTuru: tur }, an);
-        return { id };
+        store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, NULL, ?, ?)', id, an, oturum.kisi, 'acik', uyari ? `DÖF açıldı. Uzun termin gerekçesi: ${terminGerekce}` : 'DÖF açıldı.');
+        store.denetim(oturum.kisi, 'dof_acildi', id, { risk: r.id, sorumlu: sorumlu.kod, onlemTuru: tur, terminGerekce: uyari ? terminGerekce : undefined, uyarilar: uyari ? [uyari] : undefined }, an);
+        return { id, uyarilar: uyari ? [uyari] : [] };
       });
     },
 

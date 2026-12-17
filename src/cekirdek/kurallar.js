@@ -6,6 +6,8 @@
 //   dofGecisi             DÖF durum makinesi: kim, hangi durumdan hangisine
 //   kontrolDurumu         periyodik kontrol zamanında mı, yaklaşıyor mu, geçti mi, uygunsuz mu
 //   oneriler              kanıttan "bu riski gözden geçir" önerileri (puanı KENDİ değiştirmez)
+//   terminUyarisi         "tolerans gösterilemez" riske uzak terminli DÖF açılıyorsa uyarı (gerekçe istenir)
+//   ayEkle                takvim ayı ekler (periyodik kontrolün son günü; 29 Şubat → 28 Şubat)
 //   kazaBildirimSonGunu   iş kazası SGK bildiriminin son günü (3 iş günü, tatiller düşülür)
 //   kazaBildirimDurumu    kalan iş günü, gecikme
 import { AYARLAR, FREKANS, KAZA_BILDIRIM, OLASILIK, ONLEM_TURLERI, SIDDET, SINIFLAR } from './katalog.js';
@@ -16,6 +18,20 @@ export const GUN = 86_400_000;
 export const gunBasi = (t) => Math.floor((t + 3 * 3_600_000) / GUN) * GUN - 3 * 3_600_000;
 /** b'den a'ya kaç takvim günü var (Türkiye günü). */
 const gunFarki = (a, b) => Math.round((gunBasi(a) - gunBasi(b)) / GUN);
+
+const TR = 3 * 3_600_000;
+/**
+ * t anına Türkiye takvimine göre `ay` ay ekler; saat aynı kalır. Gün, hedef ayda yoksa ayın son gününe iner
+ * (29.02.2024 + 12 ay = 28.02.2025; 31.01 + 1 ay = 28/29.02). Periyot "1 yıl" takvim yılıdır (İş Ekipmanları Yön. Ek-III);
+ * önceki 12 × 30,44 gün hesabı artık yıl içeren dönemde son günü bir gün öne çekiyordu (yöntem uygunluğu denetimi B7).
+ */
+export function ayEkle(t, ay) {
+  const d = new Date(t + TR);
+  const y = d.getUTCFullYear(), m = d.getUTCMonth() + ay;
+  const sonGun = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const saat = (t + TR) - Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Date.UTC(y, m, Math.min(d.getUTCDate(), sonGun)) + saat - TR;
+}
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
@@ -183,7 +199,7 @@ export function kontrolDurumu(kayitlar, tur, simdi, ayar = AYARLAR) {
     .sort((a, b) => gunFarki(b.tarih, a.tarih) || (b.sira ?? 0) - (a.sira ?? 0) || b.tarih - a.tarih);
   const son = sirali[0];
   if (!son) return { durum: 'yok', son: null, sonraki: null, kalanGun: null };
-  const sonraki = son.tarih + tur.periyotAy * 30.44 * GUN;
+  const sonraki = ayEkle(son.tarih, tur.periyotAy);   // son geçerli gün: yıldönümü günü (kalan 0)
   const kalanGun = gunFarki(sonraki, simdi);
   let durum = 'zamaninda';
   if (son.sonuc === 'uygunsuz') durum = 'uygunsuz';
@@ -210,14 +226,29 @@ export const KONTROL_DURUMLARI = {
  */
 export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 }, simdi, ayar = AYARLAR) {
   const liste = [];
+  const kanitAni = (b) => Math.max(b.tarih, b.baglanma ?? 0);
+  // Mevzuat: RD Yönetmeliği (RG 29.12.2012/28512) md. 12(2)(ç): "İş kazası, meslek hastalığı veya ramak kala olay meydana
+  // gelmesi" hâlinde risk değerlendirmesi tamamen veya kısmen yenilenir. Eşik bir olaydır: uzmanın son gözden geçirmesinden
+  // sonra riske bağlanan her ramak kala bu öneriyi doğrudan üretir (yöntem uygunluğu denetimi B4, 17 Aralık 2026).
+  const bakilmamis = [...new Map(bildirimler.filter((b) => b.tur === 'ramak_kala' && b.tarih <= simdi && kanitAni(b) > sonGozden)
+    .map((b) => [b.id ?? b.tarih, b])).values()];
+  if (bakilmamis.length) {
+    liste.push({
+      tur: 'mevzuat', kanitTarih: Math.max(...bakilmamis.map(kanitAni)),
+      mesaj: `${bakilmamis.length === 1 ? 'Bu riske bir ramak kala bağlandı' : `Bu riske son gözden geçirmeden sonra ${bakilmamis.length} ramak kala bağlandı`}. `
+        + 'Risk Değerlendirmesi Yönetmeliği md. 12(2)(ç) gereği ramak kala olay risk değerlendirmesinin tamamen ya da kısmen yenilenmesini gerektirir: puanı ve önlemleri gözden geçirin.',
+      kanitlar: bakilmamis.map((b) => b.id),
+    });
+  }
+  // Eğilim (Kalkan'ın kuralı, mevzuat değil): son ramakKalaGun günde ramakKalaEsik ramak kala → olasılığı bir basamak yükseltmeyi düşün.
   const pencere = simdi - ayar.ramakKalaGun * GUN;
-  const ramak = bildirimler.filter((b) => b.tur === 'ramak_kala' && b.tarih >= pencere && b.tarih <= simdi);
+  const ramak = [...new Map(bildirimler.filter((b) => b.tur === 'ramak_kala' && b.tarih >= pencere && b.tarih <= simdi).map((b) => [b.id ?? b.tarih, b])).values()];
   if (ramak.length >= ayar.ramakKalaEsik) {
-    const kanitTarih = Math.max(...ramak.map((b) => Math.max(b.tarih, b.baglanma ?? 0)));
+    const kanitTarih = Math.max(...ramak.map(kanitAni));
     const yeniO = basamakYukari(OLASILIK, risk.o);
     liste.push({
       tur: 'olasilik', kanitTarih,
-      mesaj: `Son ${ayar.ramakKalaGun} günde ${ramak.length} ramak kala bildirimi geldi (eşik ${ayar.ramakKalaEsik}).`
+      mesaj: `Eğilim: son ${ayar.ramakKalaGun} günde ${ramak.length} ramak kala bildirimi geldi (Kalkan'ın eşiği ${ayar.ramakKalaEsik}; mevzuat değil).`
         + (yeniO !== risk.o ? ` Olasılığı ${risk.o} → ${yeniO} yükseltmeyi değerlendirin.` : ' Olasılık zaten en üst basamakta; önlemleri gözden geçirin.'),
       kanitlar: ramak.map((b) => b.id),
     });
@@ -247,6 +278,21 @@ export function oneriler(risk, { bildirimler, kontroller, doflar, sonGozden = 0 
     }
   }
   return liste.filter((o) => o.kanitTarih > sonGozden);
+}
+
+/**
+ * "Tolerans gösterilemez" (R > 400) riske uzak terminli DÖF açılıyorsa uyarı metni; değilse null. Engellemez: uzman gerekçe
+ * yazarak devam eder (servis.dofAc). Kaynak: Kinney ve Wiruth (1976), NWC TP 5865, risk puanı tablosu: R > 400 "very high risk;
+ * consider discontinuing operation". Kaynak bir gün sayısı vermez; sınır Kalkan'ın varsayılanıdır (AYARLAR.toleransYokTerminGun).
+ * @param {{ R:number, termin:number, simdi:number }} o  termin: Türkiye günü başı (ms)
+ */
+export function terminUyarisi({ R, termin, simdi }, ayar = AYARLAR) {
+  if (sinif(R).kod !== 'tolerans_yok') return null;
+  const gun = gunFarki(termin, simdi);
+  if (gun <= ayar.toleransYokTerminGun) return null;
+  return `Bu risk "Tolerans gösterilemez" bandında (R = ${puan(R, 1, 1)} > 400). Kinney ve Wiruth (1976) bu bant için faaliyetin durdurulmasının düşünülmesini önerir ("consider discontinuing operation"); `
+    + `${gun} gün sonraki termin bu süre boyunca riski açık bırakır. Durdurma, geçici önlem ya da neden daha erken yapılamadığını gerekçeye yazın `
+    + `(${ayar.toleransYokTerminGun} günlük sınır Kalkan'ın varsayılanıdır, mevzuat değil).`;
 }
 
 /** 30. gün kalıcılık fotoğrafının eklenebileceği ilk gün (beklenen günden en çok birkaç gün önce). */

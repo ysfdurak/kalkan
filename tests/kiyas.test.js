@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { FREKANS, OLASILIK, ONLEM_TURLERI, SIDDET } from '../src/cekirdek/katalog.js';
 import { hiyerarsiUyarilari, onlemTuru, puan, sinif } from '../src/cekirdek/kurallar.js';
 
-// Bağımsız referans: Uluslararası Ar-Ge Dergisi 9/1 (2017), Fine-Kinney Tablo 1-4 (Kinney & Wiruth 1976'dan).
-// Ölçekler ve sınıflar burada ayrıca yazılır; Kalkan'ın koduyla aynı kaynaktan alınmaz.
+// Bağımsız referans: Uluslararası Ar-Ge Dergisi 9/1 (2017), Fine-Kinney Tablo 1-4 ve Ankara Üni. ders notu (Türkiye
+// uyarlaması). Sınıf sınırları Kinney ve Wiruth (1976) ile aynıdır; basamak etiketleri değildir (docs/KIYAS.md §1b).
+// Bu test yalnız sayıları sınar, etiketleri sınamaz. Ölçekler ve sınıflar burada ayrıca yazılır; Kalkan'ın koduyla aynı kaynaktan alınmaz.
 const REF_O = [0.2, 0.5, 1, 3, 6, 10];
 const REF_F = [0.5, 1, 2, 3, 6, 10];
 const REF_S = [1, 3, 7, 15, 40, 100];
