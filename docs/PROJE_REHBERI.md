@@ -22,7 +22,7 @@ Yaşayan belge: kod değişince aynı commit'te güncellenir. Ortak altyapı (Gi
 
 | Karar | Neden | Bedeli |
 | --- | --- | --- |
-| Puanı **yalnız uzman** değiştirir; Kalkan öneri üretir | Risk değerlendirmesi yasal olarak uzmanın imzasıdır; otomatik puan hem yanlış hem savunulamaz olurdu | Uzman bakmazsa öneriler birikir (pano bunu sayıyla gösterir) |
+| Puanı uzman **kaydeder**; Kalkan öneri üretir, puanı kendisi değiştirmez | Risk değerlendirmesini işveren yapar ya da yaptırır ve işverenin kurduğu **ekip** gerçekleştirir: işveren ya da vekili, iş güvenliği uzmanı, işyeri hekimi, çalışan temsilcisi, destek elemanı, bilgi sahibi çalışanlar (RD Yönetmeliği md. 5–6); dokümanı gerçekleştirenlerin hepsi parafe edip imzalar (md. 11(2)). Kalkan'da kaydı uzman girer, puan kaydına "değerlendirme ekibinde kimler vardı" yazılır (isteğe bağlı, ekranda görünür, Excel aktarımında sütun). Otomatik puan savunulamazdı | Ekip onayı akışı yok (karar 17 Aralık 2026): ekip kaydı beyandır, imzanın yerini tutmaz. Uzman bakmazsa öneriler birikir (pano sayıyla gösterir) |
 | **Puan düşüşü kanıt ister** (doğrulanmış DÖF ya da kanıtlı önlem kaydı: sorumlu, uygulama tarihi, "sonra" fotoğrafı; 1 Aralık 2026'dan önce yalnız metin yetiyordu, denetim GH-016) | "Kâğıt üstünde iyileşme"yi engeller; denetimin en çok sorduğu soru budur | Uzman için bir alan daha |
 | DÖF "yapıldı" ile kapanmaz: sonra fotoğrafı + uzman onayı + 30. gün fotoğrafı | Sahada en sık görülen sorun: kapanan iş birkaç hafta sonra eskiye döner | Amire iki fotoğraf işi |
 | Kapanan DÖF'ün konusu 30 gün içinde geri gelirse **sistem yeniden açar** | Bağı insan kurmak zorunda kalmasın | Yanlış bağlanan bildirim DÖF'ü gereksiz açabilir (uzman bağlarken görür) |
@@ -151,7 +151,7 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | Amir, doğrulamadaki işinde neden düğme olmadığını anlamıyordu | "İSG uzmanının onayını bekliyor" notu |
 | Uzmanın gelen kutusunda 5S bulgusu İSG bildiriminin önüne geçiyordu | İSG önce |
 
-**Alan uzmanı gözüyle (gerçekçilik):** Eşikler (3 ramak kala / 90 gün, 30 gün, tolerans gösterilemez riskte 7 günlük termin) sahadan ya da mevzuattan gelmeyen, Kalkan'ın kendi varsayılanlarıdır. Kodda (`AYARLAR`) sabittir; arayüzde değiştirme yolu yoktur (ayar ekranı kullanıcı kararı bekliyor). Önerinin metni 3/90 kuralı için "Kalkan'ın eşiği, mevzuat değil" yazar. Kontrol periyotları ve Fine-Kinney sınırları [doğrulanacak]. Şiddet etiketlerinin kaynağı: docs/KIYAS.md §1b.
+**Alan uzmanı gözüyle (gerçekçilik):** Eşikler (3 ramak kala / 90 gün, 30 gün, tolerans gösterilemez riskte 7 gün, esaslı riskte 90 gün termin) sahadan ya da mevzuattan gelmeyen, Kalkan'ın kendi varsayılanlarıdır. 0.4.0'dan beri İSG uzmanı **Ayarlar** ekranından değiştirir (`AYAR_TANIMLARI`: aralık, gerekçe zorunlu, her değişiklik denetim kaydında; demoda ziyaretçinin kendi alanında, alan silinince varsayılana döner). RD Yönetmeliği md. 12(2)(ç) önerisi ayar değildir, kapatılamaz. Önerinin metni 3/90 kuralı için "Kalkan'ın eşiği, mevzuat değil" yazar. Fine-Kinney etiketleri Türkiye'de yaygın tablodan (Ankara Üniversitesi açık ders notu); kurum kendi tablosunu yükleyebilir. Kontrol periyotları [doğrulanacak]. Kaynaklar: docs/KIYAS.md §1b ve §5.
 
 **Yöntem uygunluğu denetimi (17 Aralık 2026).** Kural kaynağa ve mevzuata karşı okundu (docs/KIYAS.md §5):
 
@@ -162,6 +162,16 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | 12 aylık periyot | 01.03.2023 kontrolü 01.03.2024'te "süresi geçti" | 01.03.2024 son gün (kalan 0), 02.03.2024 geçti; 29.02 → 28.02 | B7 |
 | Kaza bildirimi dayanağı | md. 14(2)'nin meslek hastalığı bendi (b) | md. 14/2-a | B9 |
 | "Uzman değiştirebilir" iddiası | Belgede vardı, yolu yoktu | Kaldırıldı | B5 |
+
+**Yöntem kararları (kullanıcı, 17 Aralık 2026; 0.4.0).** Denetimin karar bekleyen beş maddesi uygulandı:
+
+| Karar | Önce | Sonra | Test |
+| --- | --- | --- | --- |
+| Fine-Kinney tablosu | Etiketler K&W ile Ankara notunun karışımı (Ş 7 "iş günü kaybı", Ş 15 "uzuv kaybı") | Türkiye tablosu (Ankara notu: Ş 7 "dış ilk yardım", Ş 15 "iş kaybı"), kaynağı puan formunda ve risk kartında; kurum kendi etiketlerini yükler (değerler ve sınırlar sabit). Eski kurum dosyasında Ş 3/7/15'teki riskler (demo verisinde 8 risk, R-06 = 126 dahil) bir kez listelenir, puan ve sınıf değişmez | `tests/kararlar.test.js` K1 |
+| Eşikler | Değiştirilemiyordu (yalnız katalog dosyasında) | Ayarlar ekranı (uzman), 8 eşik, aralık ve gerekçe; denetim kaydı; öneriler yeni eşikle (R-09'a 2 ramak kala: eşik 3'te eğilim yok, 2'de var) | K2 |
+| Termin bantları | Yalnız R > 400'e 7 gün | 200–400 (esaslı) riske 90 günden uzak termin uyarı verir, engellemez (R-02 = 240, 120 gün → uyarı, 90 gün → yok) | K3 |
+| Puanı kim veriyor | Belge RD'yi uzmanın tek başına imzası gibi anlatıyordu | RD Yön. md. 5–6 ve 11(2) (ekip); puan kaydında "değerlendirme ekibi" alanı, Excel'de sütun; onay akışı yok | K4 |
+| NACE ve RD geçerliliği | Yoktu | Kurum ayarında NACE → tehlike sınıfı (7 satırlık doğrulanmış liste, "ikincil kaynaklara göre"), RD tarihi → geçerlilik (2/4/6 yıl), panoda geri sayım, Excel'de sütun; uzman sınıfı gerekçeyle elle değiştirir | K5 |
 
 Neden önce 3/90 vardı? Ürün "kanıt birikince sinyal ver" diye düşünülmüştü; mevzuatın tetikleyicisi ise tek olaydır. İkisi farklı sorulara cevap verir: md. 12(2)(ç) "bu olaydan sonra RD'ye baktın mı?", 3/90 "olasılık tahmini eskidi mi?". İkisi birlikte durur.
 
@@ -274,7 +284,7 @@ Doğrulama: ajan (5 persona) yerelde 0 bulgu; `npm test` geçti.
 ## 10. Mülakat soruları
 
 **S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
-C: Risk değerlendirmesi yasal olarak İSG uzmanının ve işverenin imzasıdır. Otomatik puan, kimsenin savunamayacağı bir sayı üretirdi. Kalkan'ın işi kanıtı toplayıp uzmanın önüne doğru zamanda koymak: "bu riske ramak kala bağlandı, RD Yönetmeliği md. 12(2)(ç) gereği gözden geçir"; birikirse "son 90 günde 3 ramak kala geldi, olasılığı yükseltmeyi değerlendir". Karar ve imza uzmanda kalır, her kararın gerekçesi kayıtlı olur.
+C: Risk değerlendirmesini işveren yapar ya da yaptırır, işverenin kurduğu ekip gerçekleştirir (RD Yönetmeliği md. 5–6) ve dokümanı gerçekleştirenlerin hepsi imzalar (md. 11(2)). Otomatik puan, ekibin hiçbir üyesinin savunamayacağı bir sayı üretirdi. Kalkan'ın işi kanıtı toplayıp uzmanın önüne doğru zamanda koymak: "bu riske ramak kala bağlandı, RD Yönetmeliği md. 12(2)(ç) gereği gözden geçir"; birikirse "son 90 günde 3 ramak kala geldi, olasılığı yükseltmeyi değerlendir". Kaydı uzman girer; puan kaydında ekipte kimlerin olduğu yazılır, her kararın gerekçesi kayıtlı olur.
 
 **S: Puan düşüşüne neden kural koydun, artışa koymadın?**
 C: Riskin olduğundan düşük görünmesi, yüksek görünmesinden daha tehlikeli. Denetimde en çok sorulan soru "bu puan neden düştü?" olur. Bu yüzden düşüş ya doğrulanmış bir DÖF'e ya da yeni yazılmış bir önleme bağlı. Artış zaten temkinli tarafta.
@@ -309,7 +319,7 @@ korunmayı kişisel korunmadan önce ister.
 
 ## 12. Elle yapılacak alıştırma ve 5 dakikalık demo
 
-**Alıştırma:** `src/cekirdek/katalog.js → AYARLAR.ramakKalaEsik`'i 3'ten 2'ye indir, `npm test` çalıştır. Hangi test neden kırılıyor? (Cevap: `kurallar.test.js`'deki "iki bildirim eşik altında" testi; kural eşiği katalogdan okuyor, test ise sahadaki varsayılan 3'ü koruyor. Eşik değişecekse testi de bilerek değiştirmen gerekir.) Sonra eski değere döndür.
+**Alıştırma:** `src/cekirdek/katalog.js → AYARLAR.ramakKalaEsik`'i 3'ten 2'ye indir, `npm test` çalıştır. Hangi test neden kırılıyor? (Cevap: `kurallar.test.js`'deki "iki bildirim eşik altında" testi; kural eşiği katalogdan okuyor, test ise sahadaki varsayılan 3'ü koruyor. Eşik değişecekse testi de bilerek değiştirmen gerekir.) Sonra eski değere döndür. Aynı şeyi kodla değil ekrandan dene: demoda İSG uzmanı → Ayarlar → "Eğilim uyarısı: ramak kala sayısı" 2 → R-09'a iki ramak kala bağla; öneri çıkar mı? Denetim kaydında ne yazar? (`tests/kararlar.test.js` K2)
 
 **5 dakikalık demo:**
 1. Çalışan: Rampa 3'te ramak kala, plana dokun, sahne seç, gönder, takip kodunu göster (1 dk).
@@ -322,6 +332,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-17 | 0.4.0 | Yöntem kararları: Fine-Kinney etiketleri Türkiye tablosu (Ankara ders notu), kurum kendi tablosunu yükler, anlamı değişen basamaktaki riskler uzmana bir kez listelenir (puan değişmez); eşikler için uzman yetkili Ayarlar ekranı (denetim kaydı, md. 12(2)(ç) kapatılamaz); esaslı riske 90 günden uzak termin uyarısı; puan kaydında değerlendirme ekibi (RD Yön. md. 6); NACE → tehlike sınıfı ve RD geçerlilik tarihi (md. 12(1)), panoda geri sayım. Demo verisi yeniden üretilir (üretici 3) |
 | 2026-12-17 | 0.3.3 | Yöntem uygunluğu denetimi: her ramak kala RD Yön. md. 12(2)(ç) gözden geçirme önerisi üretir (3/90 eğilim uyarısı olarak kalır); "tolerans gösterilemez" riske uzun terminli DÖF uyarı ve gerekçe ister, eylem metni K&W 1976'ya uygun; periyodik kontrol takvim ayıyla (artık yıl); kaza bildirimi dayanağı md. 14/2-a; eşiklerin ekrandan değiştirilebildiği iddiası kaldırıldı; şiddet etiketlerinin kaynağı düzeltildi (KIYAS.md §1b, §5). Demo verisi yeniden üretilir (üretici 2) |
 | 2026-12-02 | 0.3.0 | Kuruma hazır paket: bağlantısız bildirim, OIDC, Excel'e aktarma, web kancası, yedek, sürüm geçişi testi, /healthz sürüm; yük testi ve bulduğu alan kapatma hatası (§9c) |
 | 2026-12-02 | 0.1.2 | Pilot çıkışı denetimi (§8): onay bekleyen DÖF'te kanıt fotoğrafları; teknik onarımlar için konuya uygun kanıt görselleri; rozet kontrastı AA; telefonda menü; bölge seçimi etiketi; pilot bitiş ölçütleri (§9) |

@@ -2,7 +2,8 @@
 // Bir dosya = bir çalışma alanı: kurum kurulumunda tek dosya (kalkan.db), demoda her ziyaretçiye ayrı dosya.
 //
 //   risk           yaşayan risk kaydı (güncel O, F, Ş)
-//   puan_gecmisi   her puan değişikliği ve gözden geçirme: eski/yeni değerler, gerekçe, kanıt, onaylayan. Yalnız eklenir.
+//   puan_gecmisi   her puan değişikliği ve gözden geçirme: eski/yeni değerler, gerekçe, kanıt, onaylayan, değerlendirme ekibi. Yalnız eklenir.
+//   meta           ayarlar (eşikler), kurum (NACE, tehlike sınıfı, RD tarihi), olcek_tablosu / olcek_kurum / olcek_bekleyen (Fine-Kinney etiketleri)
 //   bildirim       ramak kala ve saha turu bulguları (İSG / 5S etiketli), takip koduyla
 //   fotograf       kanıt fotoğrafları: demoda hazır sahne kodu, kurumda diskteki dosyanın adı
 //   dof            düzeltici/önleyici faaliyet (önlem türüyle: eleme … KKD); dof_olay her durum değişikliği
@@ -104,6 +105,9 @@ export function openStore(dosya, { gecici = false } = {}) {
   // özeti (aynı fotoğraf bir DÖF'te ikinci kez kanıt sayılmaz). Eski kayıtlarda boş kalır.
   if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'kayit')) db.exec('ALTER TABLE kontrol ADD COLUMN kayit INTEGER');
   if (!db.prepare('PRAGMA table_info(fotograf)').all().some((c) => c.name === 'ozet')) db.exec('ALTER TABLE fotograf ADD COLUMN ozet TEXT');
+  // 17 Aralık 2026: puan kaydında "değerlendirme ekibinde kimler vardı" (RD Yön. md. 6; JSON [{rol, ad}]). Eski kayıtlarda boş kalır:
+  // geçmişte ekip yazılmamıştı, sonradan uydurulmaz.
+  if (!db.prepare('PRAGMA table_info(puan_gecmisi)').all().some((c) => c.name === 'ekip')) db.exec('ALTER TABLE puan_gecmisi ADD COLUMN ekip TEXT');
   if (!gecici) eskiIzler(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   const hazir = new Map();

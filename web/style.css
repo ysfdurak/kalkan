@@ -242,3 +242,21 @@ details > summary { cursor: pointer; color: var(--ana); font-weight: 600; }
 
 /* hidden özniteliği bileşen display kuralına ezilmesin (hata defteri: "CSS display, hidden özniteliğini ezdi") */
 [hidden] { display: none !important; }
+
+/* Ayarlar, değerlendirme ekibi, RD geçerliliği, etiket geçişi (17 Aralık 2026) */
+.izgara-3 { display: grid; gap: 14px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .izgara-3 { grid-template-columns: minmax(0, 1fr); } }
+.izgara-3 h3 { font-size: 1rem; margin: 6px 0; }
+.satir-etiket { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); align-items: center; gap: 6px; }
+fieldset.ekip { border: 1px solid var(--cizgi, #ccd); border-radius: 8px; padding: 8px 12px; margin: 10px 0; min-width: 0; }
+fieldset.ekip legend { font-weight: 600; padding: 0 4px; }
+.ekip-satir { display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr) auto; gap: 6px; margin: 6px 0; align-items: center; }
+@media (max-width: 560px) { .ekip-satir { grid-template-columns: minmax(0, 1fr) auto; } .ekip-satir select { grid-column: 1 / -1; } }
+.kart.vurgulu { border-left: 5px solid var(--uyari); }
+.rd-kart.gecti { border-left: 5px solid var(--kotu); }
+.rd-kart.yaklasiyor { border-left: 5px solid var(--uyari); }
+.buyuk-satir { font-size: 1.15rem; }
+ul.etiketler { margin: 6px 0; padding-left: 1.1em; }
+.kart td, .kart li, .oneri, .kucuk { overflow-wrap: anywhere; }
+.ekip-ekle { margin-top: 4px; }
+input[type="number"] { width: 6em; }

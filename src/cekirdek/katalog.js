@@ -28,43 +28,83 @@ export const PLAN_ISARETLERI = [
 
 /**
  * Fine-Kinney: R = O × F × Ş. Yöntemin kökeni Kinney, G. F. ve Wiruth, A. D. (1976), Practical Risk Analysis for Safety
- * Management, NWC TP 5865, Naval Weapons Center. Buradaki basamak ETİKETLERİ ise K&W'nin tablosu DEĞİLDİR:
- *  - Olasılık: K&W'de 7 basamak var (0,1 "virtually impossible" dahil); bu 6 basamak Türkiye'de yaygın uyarlamadan
- *    (Ankara Üniversitesi açık ders notu "Kinney metodu") alınmıştır.
- *  - Şiddet: K&W (s. 4, "Factors for Possible Consequences"): 1 minor first aid, 3 disability, 7 serious injury,
- *    15 fatality, 40 disaster (few fatalities), 100 catastrophe; maddi hasar da aynı ölçekte. Ankara ders notu:
- *    3 küçük yaralanma/dahili ilk yardım, 7 önemli yaralanma/dış ilk yardım, 15 kalıcı hasar/iş kaybı, 40 öldürücü kaza.
- *    Aşağıdaki etiketler iki tablonun karışımıdır, hiçbir tek kaynaktan harfiyen alınmamıştır (yöntem uygunluğu
- *    denetimi B1/B2, 17 Aralık 2026). Hangi tablonun kullanılacağı kullanıcı/İSG uzmanı kararıdır; karar verilene
- *    kadar sayılar ve etiketler değiştirilmedi [doğrulanacak: iş yerinin kendi risk değerlendirmesindeki tablo].
+ * Management, NWC TP 5865, Naval Weapons Center.
+ *
+ * ETİKET TABLOSU (karar: kullanıcı, 17 Aralık 2026): varsayılan Türkiye'de yaygın kullanılan tablodur. Kaynak: Ankara
+ * Üniversitesi açık ders notu "Fine-Kinney Metodu" (acikders.ankara.edu.tr, resource id=143542), slayt 4 (olasılık,
+ * frekans, şiddet) ve slayt 11 (risk sınıfları). Notun şiddet tablosundaki çevresel zarar kısmı alınmadı: Kalkan yalnız
+ * insan ve iş zararını puanlar. [doğrulanacak: etiketler 17.12.2026'da notun okunabilen kopyasından alındı; okuma aracı
+ * metni harf harf vermedi, anlam aynı, yazım farkı olabilir.]
+ * K&W 1976'dan farkları docs/KIYAS.md §1b'de: K&W'de 15 = ölüm, 40 = birkaç ölüm; olasılıkta 0,1 basamağı var.
+ * Kurum kendi tablosunu yükleyebilir (Ayarlar → Fine-Kinney tablosu): yalnız ETİKETLER değişir, basamak değerleri ve sınıf
+ * sınırları (20/70/200/400) aynı kalır; böylece kayıtlı puanların sayısı ve sınıfı hiçbir tabloda değişmez.
  */
-export const OLASILIK = [
-  [0.2, 'Neredeyse imkânsız'], [0.5, 'Zayıf ihtimal'], [1, 'Oldukça düşük ihtimal'],
-  [3, 'Nadir ama olabilir'], [6, 'Kuvvetle muhtemel'], [10, 'Çok kuvvetli ihtimal'],
-];
-export const FREKANS = [
-  [0.5, 'Çok seyrek (yılda bir veya daha az)'], [1, 'Oldukça seyrek (yılda birkaç kez)'], [2, 'Seyrek (ayda bir)'],
-  [3, 'Ara sıra (haftada bir)'], [6, 'Sık (günde bir)'], [10, 'Hemen hemen sürekli (saatte bir)'],
-];
-export const SIDDET = [
-  [1, 'Ucuz atlatma'], [3, 'Önemsiz, ilk yardım'], [7, 'Önemli, iş günü kaybı'],
-  [15, 'Ciddi, uzuv kaybı veya kalıcı hasar'], [40, 'Çok ciddi, öldürücü kaza'], [100, 'Felaket, birden çok ölüm'],
-];
+export const OLCEK_TR = {
+  kod: 'tr',
+  ad: "Fine-Kinney, Türkiye'de yaygın tablo",
+  kaynak: 'Ankara Üniversitesi açık ders notu "Fine-Kinney Metodu", slayt 4 ve 11',
+  olasilik: [
+    [0.2, 'Beklenmez'], [0.5, 'Beklenmez fakat mümkün'], [1, 'Mümkün fakat düşük'],
+    [3, 'Olası'], [6, 'Yüksek, oldukça mümkün'], [10, 'Beklenir, kesin'],
+  ],
+  frekans: [
+    [0.5, 'Çok seyrek (yılda bir veya daha seyrek)'], [1, 'Seyrek (yılda birkaç defa)'], [2, 'Sık değil (ayda bir veya birkaç defa)'],
+    [3, 'Ara sıra (haftada bir veya birkaç defa)'], [6, 'Sık (günde bir veya birkaç defa)'], [10, 'Hemen hemen sürekli (bir saatte birkaç defa)'],
+  ],
+  siddet: [
+    [1, 'Ucuz atlatma'], [3, 'Küçük hasar/yaralanma, dahili ilk yardım'], [7, 'Önemli hasar/yaralanma, dış ilk yardım ihtiyacı'],
+    [15, 'Kalıcı hasar/yaralanma, iş kaybı'], [40, 'Öldürücü kaza'], [100, 'Birden fazla ölümlü kaza'],
+  ],
+};
+/**
+ * 0.3.3'e kadar kullanılan karma etiketler (K&W ile Ankara notunun karışımı; KIYAS.md §1b). Kurum dosyasında bu etiketlerle
+ * puanlanmış riskler vardır: geçişte puan ve sınıf değişmez, ama anlamı değişen basamaktaki riskler uzmana BİR KEZ liste
+ * olarak gösterilir (servis.olcekGecisi). KARMA_ANLAM_DEGISEN yalnız anlamı değişen basamaklardır; diğerleri yazım farkıdır
+ * (ör. olasılık 6 "Kuvvetle muhtemel" ↔ "Yüksek, oldukça mümkün").
+ *  Ş 3: "ilk yardım" → "dahili ilk yardım" (dış ilk yardım artık 7)
+ *  Ş 7: "iş günü kaybı" → "dış ilk yardım ihtiyacı" (iş kaybı artık 15)
+ *  Ş 15: "uzuv kaybı veya kalıcı hasar" → "kalıcı hasar/yaralanma, iş kaybı"
+ */
+export const OLCEK_KARMA = {
+  kod: 'karma',
+  ad: 'Kalkan 0.3.3 ve öncesi (karma etiketler)',
+  kaynak: 'K&W 1976 ile Ankara ders notunun karışımı (docs/KIYAS.md §1b)',
+  olasilik: [
+    [0.2, 'Neredeyse imkânsız'], [0.5, 'Zayıf ihtimal'], [1, 'Oldukça düşük ihtimal'],
+    [3, 'Nadir ama olabilir'], [6, 'Kuvvetle muhtemel'], [10, 'Çok kuvvetli ihtimal'],
+  ],
+  frekans: [
+    [0.5, 'Çok seyrek (yılda bir veya daha az)'], [1, 'Oldukça seyrek (yılda birkaç kez)'], [2, 'Seyrek (ayda bir)'],
+    [3, 'Ara sıra (haftada bir)'], [6, 'Sık (günde bir)'], [10, 'Hemen hemen sürekli (saatte bir)'],
+  ],
+  siddet: [
+    [1, 'Ucuz atlatma'], [3, 'Önemsiz, ilk yardım'], [7, 'Önemli, iş günü kaybı'],
+    [15, 'Ciddi, uzuv kaybı veya kalıcı hasar'], [40, 'Çok ciddi, öldürücü kaza'], [100, 'Felaket, birden çok ölüm'],
+  ],
+};
+export const KARMA_ANLAM_DEGISEN = { olasilik: [], frekans: [], siddet: [3, 7, 15] };
+/** Basamak DEĞERLERİ (kural ve doğrulama bunları kullanır; etiketler tablodan gelir). */
+export const OLASILIK = OLCEK_TR.olasilik;
+export const FREKANS = OLCEK_TR.frekans;
+export const SIDDET = OLCEK_TR.siddet;
+export const OLCEKLER = [['olasilik', 'Olasılık (O)'], ['frekans', 'Frekans (F)'], ['siddet', 'Şiddet (Ş)']];
 /**
  * Puan sınıfları. Sıra: yüksekten düşüğe. alt sınır dahildir; "ustu: true" olan sınıfta sınır dahil değildir (R > alt).
  * Kaynak (kıyas, Aralık 2026; docs/KIYAS.md): "R > 400 çok büyük / tolerans gösterilemez, 200 ≤ R ≤ 400 esaslı,
  * 70 ≤ R < 200 önemli, 20 ≤ R < 70 olası, R < 20 önemsiz" (Uluslararası Ar-Ge Dergisi 9/1, 2017, Tablo 4; Ankara Üni.
  * açık ders notu da "400 < R"). R = 400 tam değeri gerçekte çıkar (O 10 × F 1 × Ş 40, ya da O 1 × F 10 × Ş 40): önceden
  * "tolerans gösterilemez" sayılıyordu, kaynaklarda "esaslı → kısa sürede önlem"dir.
- * Eylem metni: K&W 1976 risk puanı tablosu R > 400 için "consider discontinuing operation" der (durdurmayı düşün),
- * mutlak "iş durdurulur" demez; Ankara ders notu da "kapatılması düşünülmelidir". Karar iş yerinindir (B3).
+ * Eylem metni: Türkiye tablosundan (Ankara ders notu, slayt 11): tolerans gösterilemez "hemen önlem alınmalı ya da
+ * kapatılması düşünülmeli", esaslı "kısa dönemde (birkaç ay içinde)", önemli "uzun dönemde (yıl içinde)". K&W 1976 da R > 400
+ * için "consider discontinuing operation" der (durdurmayı düşün), mutlak "iş durdurulur" demez. Karar iş yerinindir (B3).
+ * Gün sayısı mevzuatta yoktur; DÖF termin uyarılarının sınırları Kalkan'ın varsayılanıdır (AYARLAR, ayar ekranından değişir).
  */
 export const SINIFLAR = [
-  { kod: 'tolerans_yok', ad: 'Tolerans gösterilemez', alt: 400, ustu: true, eylem: 'Faaliyetin durdurulması düşünülmeli, hemen önlem (Kinney ve Wiruth 1976: "consider discontinuing")' },
-  { kod: 'esasli', ad: 'Esaslı', alt: 200, eylem: 'Kısa sürede önlem' },
-  { kod: 'onemli', ad: 'Önemli', alt: 70, eylem: 'Plan dahilinde önlem' },
-  { kod: 'olasi', ad: 'Olası', alt: 20, eylem: 'Gözetim altında' },
-  { kod: 'onemsiz', ad: 'Önemsiz', alt: 0, eylem: 'Önlem şart değil' },
+  { kod: 'tolerans_yok', ad: 'Tolerans gösterilemez', alt: 400, ustu: true, eylem: 'Hemen önlem alınmalı ya da faaliyetin durdurulması düşünülmeli (Kinney ve Wiruth 1976: "consider discontinuing")' },
+  { kod: 'esasli', ad: 'Esaslı', alt: 200, eylem: 'Kısa dönemde (birkaç ay içinde) iyileştirilmeli' },
+  { kod: 'onemli', ad: 'Önemli', alt: 70, eylem: 'Uzun dönemde (yıl içinde) iyileştirilmeli' },
+  { kod: 'olasi', ad: 'Olası', alt: 20, eylem: 'Gözetim altında uygulanmalı' },
+  { kod: 'onemsiz', ad: 'Önemsiz', alt: 0, eylem: 'Önlem öncelikli değil' },
 ];
 
 /**
@@ -149,28 +189,93 @@ export const KISILER = [
 export const ROLLER = {
   calisan: { ad: 'Çalışan', yetki: ['bildir'] },
   amir: { ad: 'Vardiya amiri', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir'] },
-  uzman: { ad: 'İSG uzmanı', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir', 'sinifla', 'puanla', 'dof_ac', 'dof_onayla', 'denetim'] },
+  uzman: { ad: 'İSG uzmanı', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir', 'sinifla', 'puanla', 'dof_ac', 'dof_onayla', 'denetim', 'ayar'] },
   mudur: { ad: 'Depo müdürü', yetki: ['bildir', 'oku', 'denetim'] },
 };
 
 /**
- * Kanıtın puana yolu: eşikler. Bu sayılar KALKAN'IN KENDİ VARSAYILANLARIDIR, mevzuattan ya da yöntemden gelmez ve kodda
- * sabittir: arayüzde değiştirme yolu yok (yöntem uygunluğu denetimi B5; ayar ekranı kullanıcı kararı bekliyor).
- * Mevzuatın tetikleyicisi ayrıdır: RD Yönetmeliği md. 12(2)(ç) gereği riske bağlanan HER ramak kala gözden geçirme
- * önerisi üretir (kurallar.oneriler, tür "mevzuat"); 3/90 kuralı bunun üstüne eklenen eğilim uyarısıdır.
+ * Kanıtın puana yolu: eşikler. Bu sayılar KALKAN'IN KENDİ VARSAYILANLARIDIR, mevzuattan ya da yöntemden gelmez. İSG uzmanı
+ * Ayarlar ekranından değiştirebilir (karar: kullanıcı, 17 Aralık 2026); her değişiklik denetim kaydına yazılır ve öneriler
+ * değişiklikten sonraki ilk okumada yeni eşikle hesaplanır. Ayar çalışma alanının dosyasındadır (meta "ayarlar"): demoda
+ * her ziyaretçinin kendi alanı, alan silinince varsayılana döner.
+ * Mevzuatın tetikleyicisi AYAR DEĞİLDİR: RD Yönetmeliği md. 12(2)(ç) gereği riske bağlanan HER ramak kala gözden geçirme
+ * önerisi üretir (kurallar.oneriler, tür "mevzuat"); hiçbir ayar bunu kapatamaz. 3/90 kuralı bunun üstüne eklenen eğilim uyarısıdır.
  */
 export const AYARLAR = {
   ramakKalaEsik: 3, // aynı riske bağlı bu kadar ramak kala ...
   ramakKalaGun: 90, // ... bu kadar gün içinde gelirse "olasılığı bir basamak yükselt" eğilim uyarısı (Kalkan'ın kuralı)
   dofGeriGun: 30, // kapanmış DÖF'ün konusu bu kadar gün içinde yeniden bildirilirse DÖF yeniden açılır
   yenidenKontrolGun: 30, // DÖF kapandıktan kaç gün sonra kalıcılık fotoğrafı istenir
-  kalicilikErkenGun: 7, // kalıcılık fotoğrafı beklenen günden en çok bu kadar gün önce eklenebilir (pano da o zaman sayar)
+  kalicilikErkenGun: 7, // kalıcılık fotoğrafı beklenen günden en çok bu kadar gün önce eklenebilir (ayar ekranında yok)
   dayanakGun: 90, // puan düşüşünün dayanağı (önlem kaydı ya da kapanmış DÖF) en çok bu kadar eski olabilir
   kontrolUyariGun: 30, // periyodik kontrolün bitişine bu kadar gün kala "yaklaşıyor"
-  // "Tolerans gösterilemez" (R > 400) riske bundan uzak terminli DÖF açılırsa uyarı ve gerekçe istenir (B3). Kaynak bir gün
-  // sayısı vermez (K&W 1976: "consider discontinuing"; 200–400 için bile "immediate correction"), 7 gün Kalkan'ın varsayılanıdır.
+  // "Tolerans gösterilemez" (R > 400) riske bundan uzak terminli DÖF açılırsa gerekçe istenir (B3). Kaynak bir gün sayısı
+  // vermez (K&W 1976: "consider discontinuing"; Ankara notu "hemen önlem"), 7 gün Kalkan'ın varsayılanıdır.
   toleransYokTerminGun: 7,
+  // "Esaslı" (200 ≤ R ≤ 400) riske bundan uzak terminli DÖF UYARI verir, engellemez (karar: kullanıcı, 17 Aralık 2026,
+  // "gerçek hayattaki gibi"). Ankara notu "kısa dönemde (birkaç ay içinde)" der; bazı Türkçe kaynaklar "hemen önlem alınmalı";
+  // mevzuat gün vermez. 90 gün Kalkan'ın varsayılanıdır.
+  esasliTerminGun: 90,
 };
+
+/**
+ * Ayar ekranında değiştirilebilen eşikler: ad, açıklama ve geçerli aralık (tam gün). Aralıklar uç değerleri keser:
+ * negatif ya da çok büyük değer bir kuralı fiilen kapatırdı (ör. 0 günlük dayanak hiçbir puan düşüşüne izin vermez).
+ */
+export const AYAR_TANIMLARI = [
+  { kod: 'ramakKalaEsik', ad: 'Eğilim uyarısı: ramak kala sayısı', birim: 'bildirim', en: 2, enCok: 20, aciklama: 'Aynı riske bu kadar ramak kala bağlanırsa "olasılığı bir basamak yükselt" uyarısı. Mevzuat önerisi (md. 12(2)(ç)) bundan bağımsızdır, her ramak kalada gelir.' },
+  { kod: 'ramakKalaGun', ad: 'Eğilim uyarısı: pencere', birim: 'gün', en: 7, enCok: 365, aciklama: 'Ramak kalaların sayıldığı son gün sayısı.' },
+  { kod: 'dofGeriGun', ad: 'DÖF yeniden açılma süresi', birim: 'gün', en: 1, enCok: 180, aciklama: 'Kapanan DÖF\'ün konusu bu süre içinde yeniden bildirilirse DÖF kendiliğinden yeniden açılır.' },
+  { kod: 'yenidenKontrolGun', ad: 'Kalıcılık fotoğrafı günü', birim: 'gün', en: 8, enCok: 180, aciklama: 'DÖF kapandıktan kaç gün sonra aynı yerin fotoğrafı istenir. Yalnız bundan sonra kapanan DÖF\'lere uygulanır.' },
+  { kod: 'dayanakGun', ad: 'Puan düşüşü dayanağının en çok yaşı', birim: 'gün', en: 7, enCok: 365, aciklama: 'Önlem kaydı ya da kapanmış DÖF bu kadar günden eskiyse puan düşüşüne dayanak olmaz.' },
+  { kod: 'kontrolUyariGun', ad: 'Periyodik kontrol "yaklaşıyor" uyarısı', birim: 'gün', en: 1, enCok: 120, aciklama: 'Kontrolün son gününe bu kadar gün kala "yaklaşıyor" görünür.' },
+  { kod: 'toleransYokTerminGun', ad: 'Tolerans gösterilemez: gerekçesiz en uzak termin', birim: 'gün', en: 0, enCok: 60, aciklama: 'R > 400 riske bundan uzak terminli DÖF gerekçe ister. 0 = aynı gün.' },
+  { kod: 'esasliTerminGun', ad: 'Esaslı: uyarısız en uzak termin', birim: 'gün', en: 1, enCok: 366, aciklama: '200–400 riske bundan uzak terminli DÖF uyarı verir (engellemez).' },
+];
+
+/**
+ * Risk değerlendirmesi ekibi (RD Yönetmeliği md. 6(1)): işveren ya da vekili, iş güvenliği uzmanı ve işyeri hekimi,
+ * çalışan temsilcileri, destek elemanları, bölümleri temsil eden ve bilgi sahibi çalışanlar. Puan kaydında "ekipte kimler
+ * vardı" alanı isteğe bağlıdır; onay akışı yoktur (karar: kullanıcı, 17 Aralık 2026).
+ */
+export const EKIP_ROLLERI = [
+  { kod: 'isveren', ad: 'İşveren / işveren vekili' },
+  { kod: 'uzman', ad: 'İş güvenliği uzmanı' },
+  { kod: 'hekim', ad: 'İşyeri hekimi' },
+  { kod: 'temsilci', ad: 'Çalışan temsilcisi' },
+  { kod: 'destek', ad: 'Destek elemanı' },
+  { kod: 'calisan', ad: 'Bilgi sahibi çalışan' },
+];
+
+/**
+ * Tehlike sınıfı ve RD yenileme süresi. RD Yönetmeliği (RG 29.12.2012/28512) md. 12(1): çok tehlikeli, tehlikeli ve az
+ * tehlikeli işyerlerinde en geç iki, dört ve altı yılda bir yenilenir; md. 11(1)(c): dokümanda gerçekleştirildiği tarih ve
+ * geçerlilik tarihi bulunur.
+ */
+export const TEHLIKE_SINIFLARI = [
+  { kod: 'cok', ad: 'Çok tehlikeli', yil: 2 },
+  { kod: 'tehlikeli', ad: 'Tehlikeli', yil: 4 },
+  { kod: 'az', ad: 'Az tehlikeli', yil: 6 },
+];
+/**
+ * NACE → tehlike sınıfı: İSG'ye İlişkin İşyeri Tehlike Sınıfları Tebliği (RG 26.12.2012/28509) Ek-1. BİRİNCİL EK OKUNAMADI
+ * (mevzuat.gov.tr ve resmigazete.gov.tr bu oturumdan erişilemedi). Yalnız iki bağımsız ikincil kopyanın aynı sınıfı verdiği
+ * satırlar alındı [doğrulanacak]:
+ *   (1) İYTE İSG birimi, tebliğin 21.05.2025 değişikliğine kadar işlenmiş birleşik metni (isgb.iyte.edu.tr, 2026/02 PDF),
+ *   (2) globalakademi.com.tr "İşyeri Tehlike Sınıfları, Kısım 9, NACE 50–59".
+ * 01.04.2026 değişikliği (RG 33211) bu satırların hiçbirine dokunmuyor: değişen 52 grubu satırı yalnız 52.22.90 (ikincil
+ * özet: alomaliye.com, 01.04.2026). Listede olmayan NACE'de sınıfı uzman elle seçer (gerekçe ve denetim kaydıyla).
+ */
+export const NACE_LISTESI = [
+  { nace: '52.10.02', ad: 'Frigorifik depolama ve antrepoculuk', sinif: 'tehlikeli' },
+  { nace: '52.10.03', ad: 'Hububat depolama ve antrepoculuk', sinif: 'tehlikeli' },
+  { nace: '52.10.04', ad: 'Petrol, petrol ürünleri ve kimyasallar için depolama ve antrepoculuk (gaz hariç)', sinif: 'cok' },
+  { nace: '52.10.05', ad: 'Dökme sıvı depolama ve antrepoculuk', sinif: 'tehlikeli' },
+  { nace: '52.10.90', ad: 'Diğer depolama ve antrepoculuk faaliyetleri', sinif: 'tehlikeli' },
+  { nace: '52.24.10', ad: 'Kara yolu taşımacılığıyla ilgili kargo yükleme boşaltma hizmetleri', sinif: 'tehlikeli' },
+  { nace: '53.20.10', ad: 'Paket ve koli kargo toplama, sınıflandırma, taşıma ve dağıtımı', sinif: 'tehlikeli' },
+];
+export const NACE_KAYNAGI = "İşyeri Tehlike Sınıfları Tebliği Ek-1, ikincil kaynaklara göre (birincil ek okunamadı; doğrulanacak)";
 
 /**
  * İş kazası bildirimi (V2 kaza kaydının kuralı; modül henüz yok, kural ve testi hazır).

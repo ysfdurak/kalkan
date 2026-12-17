@@ -406,6 +406,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       }
       if (path === '/api/kontroller') return json(res, 200, servis.kontroller(oturum));
       if (path === '/api/denetim') return json(res, 200, servis.denetimKaydi(oturum, q));
+      if (path === '/api/ayarlar') return json(res, 200, servis.ayarlar(oturum));
       let m;
       if ((m = /^\/api\/riskler\/(R-\d{2,3})$/.exec(path))) return json(res, 200, servis.riskDetay(oturum, m[1]));
       if ((m = /^\/api\/dof\/(D-\d{3,4})$/.exec(path))) return json(res, 200, servis.dofDetay(oturum, m[1]));
@@ -426,6 +427,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/durum$/.exec(path))) return json(res, 200, servis.dofDurum(oturum, m[1], g));
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/kalicilik$/.exec(path))) return json(res, 200, servis.kalicilik(oturum, m[1], g));
     if (path === '/api/kontroller') return json(res, 201, servis.kontrolEkle(oturum, g));
+    // Ayarlar (İSG uzmanı; rol denetimi serviste): eşikler, Fine-Kinney etiket tablosu, kurum (NACE, RD tarihi)
+    if (path === '/api/ayarlar') return json(res, 200, servis.ayarKaydet(oturum, g));
+    if (path === '/api/ayarlar/sifirla') return json(res, 200, servis.ayarSifirla(oturum, g));
+    if (path === '/api/olcek') return json(res, 200, servis.olcekKaydet(oturum, g));
+    if (path === '/api/olcek/goruldu') return json(res, 200, servis.olcekGecisiGoruldu(oturum));
+    if (path === '/api/kurum') return json(res, 200, servis.kurumKaydet(oturum, g));
     return json(res, 404, { hata: 'Bulunamadı.' });
   }
 
