@@ -5,8 +5,8 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.3.1 (canlıda 0.2.0; pilot bitince yayınlanır). 0.3.1: kurum kurulumunda "Geri bildirim ver" (adres ve kapatma ortamdan), arayüz dosyaları genel istek sınırına girmez |
-| **Son doğrulama** | 2026-12-15 · kurum kurulumunda "Geri bildirim ver" (ağ isteği yok; KALKAN_GERI_BILDIRIM_ADRES / =kapali): npm test (tests/geri-bildirim.test.js dahil), kurum kipinde yerel sunucu ve gerçek Chromium (kurum adresi, kapalı; dış istek ve sayfa hatası yok) · önceki: 2026-12-04 · kullanıcı gibi deneyen ajan bulguları düzeltildi (Türkçe bağlantı iletisi), ajan 0 bulgu |
+| **Sürüm** | 0.3.2. 0.3.2: güvenlik (giriş sınırı eşzamanlı denemeleri de sayar, kurum girişi yalnız başlatıldığı tarayıcıda tamamlanır), anonim bildirim ve kanıt kuralları, risk puanı boş başlar. 0.3.1: kurum kurulumunda "Geri bildirim ver" (adres ve kapatma ortamdan), arayüz dosyaları genel istek sınırına girmez |
+| **Son doğrulama** | 2026-12-17 · 0.3.2: npm test; 0.3.1 koduyla üretilen kurum verisi yeni sürümle açıldı (satır kaybı yok, bütünlük tamam) · önceki: 2026-12-15 · kurum kurulumunda "Geri bildirim ver" (ağ isteği yok; KALKAN_GERI_BILDIRIM_ADRES / =kapali): npm test (tests/geri-bildirim.test.js dahil), kurum kipinde yerel sunucu ve gerçek Chromium (kurum adresi, kapalı; dış istek ve sayfa hatası yok) · önceki: 2026-12-04 · kullanıcı gibi deneyen ajan bulguları düzeltildi (Türkçe bağlantı iletisi), ajan 0 bulgu |
 | **Test** | `npm test` (kurallar, önlem zorunluluğu, depolama) |
 | **Demo** | https://kalkan.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil); elle `docker compose up -d` |
