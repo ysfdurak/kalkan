@@ -1,10 +1,12 @@
 // Kurum girişi: OpenID Connect (Microsoft Entra ID, Google Workspace, Keycloak, Okta, ADFS 2019+).
-// Kaynak: ysfdurak.com/sablonlar/kurum-paketi/node/oidc.js (sürüm 1). Bağımlılık yok (yalnız node:crypto ve fetch).
+// Kaynak: ysfdurak.com/sablonlar/kurum-paketi/node/oidc.js (sürüm 2). Bağımlılık yok (yalnız node:crypto ve fetch).
 //
 // Akış (yetkilendirme kodu + PKCE):
 //   tarayıcı → GET /api/giris/oidc            → 302 kimlik sağlayıcı (state, nonce, code_challenge)
 //   kullanıcı kurum hesabıyla girer           → 302 /api/giris/oidc/donus?code=…&state=…
 //   sunucu kodu token ucunda değiştirir        → id_token'daki iss, aud, azp, exp, iat, nonce denetlenir
+//   state, girişi başlatan tarayıcının çereziyle aynı olmalı (stateCerezi): sunucudaki listede olması yetmez, yoksa
+//   saldırgan kendi yarım kalmış giriş bağlantısını başkasına açtırıp onu kendi hesabıyla içeri alabilir (giriş CSRF'i)
 //   e-posta ve gruplar uygulamanın kullanıcısına eşlenir → uygulamanın kendi oturum çerezi verilir
 //
 // İmza neden doğrulanmıyor? id_token tarayıcıdan değil, sunucunun TLS ile doğrudan konuştuğu token ucundan gelir.
@@ -14,6 +16,11 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 export class OidcHatasi extends Error {}
+
+/** Girişi başlatan tarayıcıyı işaretleyen çerezin adı (HttpOnly, SameSite=Lax, 10 dk). Strict olamaz: dönüş başka siteden gelir. */
+export const STATE_CEREZI = 'oidc_state';
+/** baslat() adresindeki state: uygulama bunu çereze yazar, dönüşte tamamla()'ya geri verir. */
+export const adrestenState = (adres) => new URL(adres).searchParams.get('state');
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const sonEgik = (s) => String(s || '').replace(/\/+$/, '');
@@ -89,8 +96,12 @@ export function oidcOlustur({ issuer, istemci, sir, donusUrl, grupAlani = 'group
       return u.toString();
     },
 
-    /** Dönüş: kodu jetona çevirir, denetler. Dönüş: { sub, eposta, ad, gruplar }. */
-    async tamamla({ code, state, error, error_description: aciklama }) {
+    /**
+     * Dönüş: kodu jetona çevirir, denetler. Dönüş: { sub, eposta, ad, gruplar }.
+     * cerezState: girişi başlatan tarayıcının STATE_CEREZI değeri; adresteki state ile aynı değilse giriş açılmaz.
+     */
+    async tamamla({ code, state, error, error_description: aciklama }, cerezState) {
+      if (!state || !cerezState || String(cerezState) !== String(state)) throw new OidcHatasi('Giriş bu tarayıcıda başlatılmadı. Yeniden deneyin.');
       if (error) throw new OidcHatasi(`Kimlik sağlayıcı girişi tamamlamadı: ${String(aciklama || error).slice(0, 200)}`);
       const b = state ? bekleyen.get(String(state)) : null;
       if (state) bekleyen.delete(String(state));
@@ -117,6 +128,8 @@ export function oidcOlustur({ issuer, istemci, sir, donusUrl, grupAlani = 'group
       if (!(c.exp > an - 60)) throw new OidcHatasi('Jetonun süresi dolmuş.');
       if (c.iat && c.iat > an + 300) throw new OidcHatasi('Jetonun zamanı ileride (saat ayarı?).');
       if (c.nonce !== b.nonce) throw new OidcHatasi('Jeton bu giriş isteğine ait değil (nonce).');
+      // Sağlayıcı "doğrulanmadı" diyorsa adres başkasının olabilir (ör. açık kayıtlı Keycloak). Alan hiç yoksa (Entra) sorulmaz.
+      if (c.email && (c.email_verified === false || c.email_verified === 'false')) throw new OidcHatasi('Kimlik sağlayıcıdaki e-posta adresi doğrulanmamış.');
       const eposta = String(c.email || c.preferred_username || c.upn || '').trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+$/.test(eposta)) throw new OidcHatasi('Kimlik sağlayıcı e-posta göndermedi (email ya da preferred_username).');
       const ham = c[grupAlani];

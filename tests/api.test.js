@@ -342,3 +342,13 @@ test('MCP varsayılan kapalı: demo ve kurum kipinde /mcp 404 (kurum kurulumu ya
     } finally { kapat(); }
   }
 });
+
+test('kurum: aynı anda gönderilen parola denemeleri de tek tek sayılır; hesap başına sınır var', async (t) => {
+  const s = await sunucu({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026' });
+  t.after(s.kapat);
+  s.app.kurumStore.run("INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES ('amir@firma.test', 'Amir', 'amir', 'amir@firma.test', ?, 0)", s.app.parolaOzeti('cok-gizli-parola-1'));
+  const dene = (parola) => s.istek('/api/giris', { govde: { eposta: 'amir@firma.test', parola } });
+  const durumlar = (await Promise.all([...Array.from({ length: 40 }, (_, i) => `yanlis-${i}`), 'cok-gizli-parola-1'].map(dene))).map((r) => r.durum);
+  assert.equal(durumlar.filter((d) => d === 401).length, 10);
+  assert.equal(durumlar.filter((d) => d === 200).length, 0);
+});

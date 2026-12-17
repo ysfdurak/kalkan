@@ -13,7 +13,7 @@ import { KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { alanYoneticisi } from './alanlar.js';
 import { csv, csvGonder } from './csv.js';
-import { OidcHatasi, oidcOlustur, rolBul } from './oidc.js';
+import { OidcHatasi, STATE_CEREZI, adrestenState, oidcOlustur, rolBul } from './oidc.js';
 import { kancaOlustur } from './kanca.js';
 import { openStore } from './store.js';
 import { FOTO_SINIRI, fotoTemizle } from './foto.js';
@@ -268,12 +268,18 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     }
     if (path === '/api/giris' && yontem === 'POST') {
       if (config.demo) return json(res, 404, { hata: 'Bulunamadı.' });
-      if (hataDolu(`giris:${kim}`, 10, 15 * 60_000)) return json(res, 429, { hata: 'Çok fazla yanlış deneme. 15 dakika sonra tekrar deneyin.' });
+      // Ağ (IP) başına 10, hesap başına 10 yanlış. Parola özeti arka planda hesaplandığı için sınır doğrulamadan SONRA bir
+      // daha sorulur: aynı anda gönderilen onlarca denemenin hepsi ilk soruda sayacı boş görüyordu (güvenlik turu, 17 Aralık 2026).
       const g = await readJson(req);
+      const hesap = `giris-hesap:${String(g.eposta || '').trim().toLowerCase().slice(0, 254)}`;
+      const dolu = () => hataDolu(`giris:${kim}`, 10, 15 * 60_000) || hataDolu(hesap, 10, 15 * 60_000);
+      const cokDeneme = () => json(res, 429, { hata: 'Çok fazla yanlış deneme. 15 dakika sonra tekrar deneyin.' });
+      if (dolu()) return cokDeneme();
       const k = kurumStore.get('SELECT * FROM kullanici WHERE eposta = ?', String(g.eposta || '').trim().toLowerCase());
       // Kullanıcı yoksa da aynı süreyi harca (var olan e-postaları zamanlamayla ayırt etmek zorlaşsın).
       const dogru = k ? await parolaDogru(g.parola, k.parola) : (await parolaDogru(String(g.parola), SAHTE_OZET), false);
-      if (!dogru) { hataSay(`giris:${kim}`, 15 * 60_000); return json(res, 401, { hata: 'E-posta ya da parola hatalı.' }); }
+      if (dolu()) return cokDeneme();
+      if (!dogru) { hataSay(`giris:${kim}`, 15 * 60_000); hataSay(hesap, 15 * 60_000); return json(res, 401, { hata: 'E-posta ya da parola hatalı.' }); }
       oturumAc(res, k, 'parola');
       return json(res, 200, { tamam: true });
     }
@@ -285,6 +291,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       let hedef;
       try {
         hedef = await oidc.baslat();
+        cerezYaz(res, STATE_CEREZI, adrestenState(hedef), 600); // dönüş yalnız bu tarayıcıdan kabul edilir
       } catch (err) {
         if (!(err instanceof OidcHatasi) && err?.name !== 'TimeoutError' && !(err instanceof TypeError)) throw err;
         log(`OIDC: kimlik sağlayıcıya ulaşılamadı: ${err.message}`);
@@ -297,8 +304,9 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       if (!oidc) return json(res, 404, { hata: 'Bulunamadı.' });
       const geri = (kod) => { res.writeHead(302, { location: `${config.appUrl}#/giris?oidc=${kod}`, 'cache-control': 'no-store' }); res.end(); };
       let kimlik;
+      cerezYaz(res, STATE_CEREZI, '', 0); // tek kullanımlık
       try {
-        kimlik = await oidc.tamamla(Object.fromEntries(new URL(req.url, 'http://x').searchParams));
+        kimlik = await oidc.tamamla(Object.fromEntries(new URL(req.url, 'http://x').searchParams), cerezler(req)[STATE_CEREZI]);
       } catch (err) {
         if (!(err instanceof OidcHatasi)) throw err;
         log(`OIDC girişi tamamlanamadı: ${err.message}`);
