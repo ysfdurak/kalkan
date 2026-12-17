@@ -94,3 +94,18 @@ test('OIDC: kimlik sağlayıcıya ulaşılamazsa giriş ekranına iletiyle döne
   assert.equal(r.status, 302);
   assert.match(r.headers.get('location'), /#\/giris\?oidc=hata$/);
 });
+
+test('OIDC: giriş bağlantısı başka tarayıcıda açılınca oturum açmaz (giriş CSRF\'i)', async (t) => {
+  const idp = await sahteIdp({ istemci: 'kalkan', kullanici: { email: 'ayse.koc@firma.test', groups: ['G'] } });
+  t.after(idp.kapat);
+  const s = await kurum(idp, { OIDC_ROLLER: 'G=uzman' });
+  t.after(s.kapat);
+  // Saldırgan kendi hesabıyla girişi başlatır, dönüş adresini kullanmadan kurbana gönderir.
+  const r1 = await s.al('/api/giris/oidc');
+  assert.match(r1.headers.get('set-cookie'), /^oidc_state=[\w-]{32}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600/);
+  const donus = new URL((await fetch(r1.headers.get('location'), { redirect: 'manual' })).headers.get('location'));
+  s.cikis(); // kurbanın tarayıcısı: çerez yok
+  const r2 = await s.al(donus.pathname + donus.search);
+  assert.match(r2.headers.get('location'), /oidc=hata$/);
+  assert.equal(await s.oturum(), null);
+});
