@@ -271,24 +271,33 @@ function sayfaBasi(baslik, aciklama, ...sag) {
 function fotoSecici({ etiket = 'Fotoğraf (isteğe bağlı)', enCok = 3, kod = null } = {}) {
   if (D.demo) {
     const secili = new Set();
+    const not = el('p', { class: 'ipucu', role: 'status' }, `En çok ${enCok} görsel seçilebilir.`);
     const izgara = el('div', { class: 'sahne-sec', role: 'group', 'aria-label': etiket });
     for (const s of D.katalog.sahneler) {
       const b = el('button', { type: 'button', 'aria-pressed': 'false', onclick: () => {
         if (secili.has(s.kod)) secili.delete(s.kod); else if (secili.size < enCok) secili.add(s.kod);
+        else { not.textContent = `En çok ${enCok} görsel: yenisi için önce birini bırak.`; not.className = 'form-hata'; return; }
+        not.textContent = `${secili.size} / ${enCok} görsel seçildi.`; not.className = 'ipucu';
         b.setAttribute('aria-pressed', String(secili.has(s.kod)));
       } }, el('img', { src: `sahne/${s.kod}.svg`, alt: '' }), el('span', {}, s.ad));
       izgara.append(b);
     }
     return {
-      dugum: el('div', {}, el('label', {}, etiket), el('p', { class: 'ipucu' }, 'Demoda gerçek fotoğraf yüklenmez: iş yeri fotoğrafında yüz, plaka ya da ticari bilgi olabilir. Sahneye en yakın görseli seç.'), izgara),
+      dugum: el('div', {}, el('label', {}, etiket), el('p', { class: 'ipucu' }, 'Demoda gerçek fotoğraf yüklenmez: iş yeri fotoğrafında yüz, plaka ya da ticari bilgi olabilir. Sahneye en yakın görseli seç.'), izgara, not),
       al: async () => [...secili],
       dosyalar: () => [],
     };
   }
   const yuklenen = new WeakMap();   // kayıt reddedilip yeniden denenirse aynı dosya ikinci kez yüklenmez
-  const girdi = el('input', { type: 'file', accept: 'image/jpeg,image/png', multiple: true });
+  const girdi = el('input', { type: 'file', accept: 'image/jpeg,image/png', multiple: enCok > 1,
+    onchange: () => {   // fazlası sessizce atılmaz: hangi fotoğrafların gideceği seçince görünür
+      const f = [...girdi.files], fazla = f.length - enCok;
+      not.hidden = fazla <= 0;
+      not.textContent = fazla > 0 ? `En çok ${enCok} fotoğraf gönderilir. ${f.length} seçtin; yalnız şunlar gidecek: ${f.slice(0, enCok).map((x) => x.name.slice(0, 40)).join(', ')}. Başkasını istiyorsan yeniden seç.` : '';
+    } });
+  const not = el('p', { class: 'form-hata', role: 'alert', hidden: true });
   return {
-    dugum: el('div', {}, el('label', {}, etiket, girdi), el('p', { class: 'ipucu' }, 'JPEG ya da PNG, en çok 3 MB. Konum ve cihaz bilgisi sunucuda silinir. Yüz ve plaka çekmemeye özen gösterin.')),
+    dugum: el('div', {}, el('label', {}, etiket, girdi), not, el('p', { class: 'ipucu' }, `En çok ${enCok} fotoğraf. ` + 'JPEG ya da PNG, en çok 3 MB. Konum ve cihaz bilgisi sunucuda silinir. Yüz ve plaka çekmemeye özen gösterin.')),
     al: async () => {
       const idler = [];
       for (const f of [...girdi.files].slice(0, enCok)) {
@@ -394,7 +403,7 @@ SAYFALAR[''] = async (main) => {
     mudur: ['Depo müdürü', 'Karar gerektirenleri tek ekranda gör: esaslı riskler, geciken işler, eğilim.'],
   };
   main.append(el('div', { class: 'rol-kartlari' }, Object.entries(ROL_ACIKLAMA).map(([rol, [ad, ac]]) => el('button', {
-    class: 'rol-karti', type: 'button', onclick: async () => { await rolSec(rol); location.hash = ROL_ANASAYFA[rol]; },
+    class: 'rol-karti', type: 'button', onclick: () => soyleyerek(async () => { await rolSec(rol); location.hash = ROL_ANASAYFA[rol]; }),
   }, el('b', {}, ad), el('span', { class: 'soluk' }, ac)))));
   if (D.demo) {
     main.append(bolum('3 dakikalık deneme', 'Projenin özü bu zincir: bildirim → kanıt → puan → faaliyet → doğrulama.',
@@ -980,6 +989,17 @@ async function rolSec(rol) {
   await oturumYenile();
 }
 
+/** Üst çubuk ve rol kartı gibi formu olmayan düğmelerde hata: sayfanın başına yazılır, sessizce yutulmaz. */
+async function soyleyerek(is) {
+  document.getElementById('ust-hata')?.remove();
+  try { await is(); return true; } catch (err) {
+    const p = el('p', { class: 'form-hata', role: 'alert', id: 'ust-hata' }, err.ag ? 'Bağlantı yok, işlem yapılmadı. Bağlantı gelince tekrar dene.' : err.message);
+    document.querySelector('main').prepend(p);
+    p.scrollIntoView({ block: 'nearest' });
+    return false;
+  }
+}
+
 async function oturumYenile() {
   const o = await api('oturum', undefined, { sessiz: true });
   D.demo = o.demo; D.alan = o.alan; D.oturum = o.oturum; D.oidc = o.oidc;
@@ -998,11 +1018,11 @@ function ustBar() {
   }
   for (const [href, ad] of MENU[D.oturum.rol]) menu.append(el('a', { href }, ad));
   if (D.demo) {
-    const sec = el('select', { 'aria-label': 'Rol', onchange: async () => { await rolSec(sec.value); location.hash = ROL_ANASAYFA[sec.value]; } },
+    const sec = el('select', { 'aria-label': 'Rol', onchange: async () => { if (!await soyleyerek(async () => { await rolSec(sec.value); location.hash = ROL_ANASAYFA[sec.value]; })) sec.value = D.oturum?.rol ?? sec.value; } },
       Object.entries(D.katalog?.roller || {}).map(([k, a]) => el('option', { value: k, selected: k === D.oturum.rol }, a)));
     kutu.append(el('span', {}, 'Rol:'), sec);
   } else {
-    kutu.append(el('span', {}, D.oturum.ad), el('button', { type: 'button', onclick: async () => { await api('cikis', {}); await oturumYenile(); location.hash = '#/'; } }, 'Çıkış'));
+    kutu.append(el('span', {}, D.oturum.ad), el('button', { type: 'button', onclick: () => soyleyerek(async () => { await api('cikis', {}); await oturumYenile(); location.hash = '#/'; }) }, 'Çıkış'));
   }
   isaretle();
 }

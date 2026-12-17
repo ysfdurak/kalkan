@@ -48,7 +48,9 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--zemin); color: var(--yazi); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { margin: 0; background: var(--zemin); color: var(--yazi); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; /* boşluksuz uzun metin ekranı yana taşırmasın */ }
+th, td, button, .rozet { overflow-wrap: break-word; }   /* sütun ve düğme genişliği kelimeye göre kalsın */
+td.kucuk, td .kucuk { overflow-wrap: anywhere; }
 a { color: var(--ana); }
 h1, h2, h3 { line-height: 1.25; margin: 0 0 .4em; }
 h1 { font-size: 1.5rem; }
