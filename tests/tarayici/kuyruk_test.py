@@ -104,6 +104,15 @@ try:
         gelsin(s)
         denetle("b) fotoğraf reddedilince metin yine kaydedilir", vt("SELECT count(*) FROM bildirim WHERE aciklama LIKE 'Bozuk%'")[0][0] == 1, kuyruk(s))
 
+        # Hoyrat testi (Aralık 2026): 60 fotoğraf seçilince yalnız 3'ü gidiyor, kimseye söylenmiyordu
+        s.goto("about:blank")
+        s.goto(ADRES + "#/bildir")
+        s.wait_for_selector("main input[type=file]", state="attached")
+        s.set_input_files("main input[type=file]", [{**bozuk, "name": f"foto{i}.jpg"} for i in range(5)])
+        denetle("fazla fotoğraf seçilince hangilerinin gideceği yazar", "5 seçtin; yalnız şunlar gidecek: foto0.jpg, foto1.jpg, foto2.jpg" in s.inner_text("main"), s.inner_text("main")[-300:])
+        s.set_input_files("main input[type=file]", [bozuk])
+        denetle("sınırın altında uyarı kalkar", "gidecek" not in s.inner_text("main"))
+
         s.goto("about:blank")
         s.goto(ADRES + "#/bildir")
         s.wait_for_selector("main textarea")

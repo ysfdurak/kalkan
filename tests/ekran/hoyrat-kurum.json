@@ -1,0 +1,43 @@
+{
+ "diller": {
+  "tr": "#/"
+ },
+ "ortak_oturum": true,
+ "bekle_ms": 900,
+ "hazirla": [
+  {
+   "yaz": [
+    "input[type=email]",
+    "ayse@firma.test"
+   ]
+  },
+  {
+   "yaz": [
+    "input[type=password]",
+    "deneme-parolasi-1"
+   ]
+  },
+  {
+   "tikla": "button[type=submit]"
+  },
+  {
+   "bekle": 1500
+  }
+ ],
+ "duzen": [
+  {
+   "ad": "amir #/bildir",
+   "adimlar": [
+    {
+     "git": "#/bildir"
+    },
+    {
+     "bekle": 900
+    },
+    {
+     "js": "() => document.querySelector(\"main .cipler[aria-label='Ne oldu?'] button\")?.click()"
+    }
+   ]
+  }
+ ]
+}
