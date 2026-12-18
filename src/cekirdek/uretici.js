@@ -10,7 +10,7 @@
 //   F. Raf bloğu C'nin yıllık muayenesinin süresi geçti, dikme değişimi sürüyor (R-03).
 // Desenleri ben tasarladığım için "bulunan" şey önceden bilinen şeydir; arayüz ve dokümantasyon bunu açıkça söyler.
 // Aynı tohum aynı veriyi üretir; tarihler üretim anına göre kayar (demo her gün "canlı" görünür).
-import { AYARLAR, BASLANGIC_RISKLERI, BOLGELER, KISILER, VARLIKLAR, bolgeBul } from './katalog.js';
+import { AYARLAR, BASLANGIC_RISKLERI, BOLGELER, KISILER, VARLIKLAR, bolgeBul, evrenAd } from './katalog.js';
 import { uretec } from './rastgele.js';
 import { GUN, TAKIP_ALFABESI, gunBasi } from './kurallar.js';
 
@@ -286,10 +286,10 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
   return { bildirim: bildirimler.length, dof: doflar.length, kontrol: kontroller.length, puan: puanlar.length, bolge: BOLGELER.length };
 }
 
-/** Yıllık RD'nin ekibi (RD Yön. md. 6(1)); işyeri hekimi kurgusal, kişi kataloğunda yok. */
+/** Yıllık RD'nin ekibi (RD Yön. md. 6(1)); kişiler ortak evrenden (işyeri hekimi dış hizmet). */
 const ILK_EKIP = [
-  { rol: 'isveren', ad: 'Nihat Bozkurt' }, { rol: 'uzman', ad: 'Elif Şahin' }, { rol: 'hekim', ad: 'Dr. Deniz Aydın' },
-  { rol: 'temsilci', ad: 'Ali Yılmaz' }, { rol: 'calisan', ad: 'Ayşe Koç' },
+  { rol: 'isveren', ad: evrenAd('K-NBOZKURT') }, { rol: 'uzman', ad: evrenAd('K-ESAHIN') }, { rol: 'hekim', ad: 'Dr. ' + evrenAd('K-DAYDIN') },
+  { rol: 'temsilci', ad: evrenAd('K-O01') }, { rol: 'calisan', ad: evrenAd('K-AKOC') },
 ];
 
 function yapanBul(tur) {
