@@ -388,7 +388,9 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       // Ramak kala anonim olabilir: çalışan adını yazmayı seçmedikçe kimlik tutulmaz.
       const bildiren = oturum?.kisi && (tur === 'bulgu' || g.adimiYaz === true) ? oturum.kisi : null;
       // Telefonda beklemiş bildirim yazanın adını taşır: ortak telefonda sonra giren kişinin adıyla kaydedilmez.
-      if (bildiren && g.yazan != null && g.yazan !== bildiren) throw new KuralHatasi('Bu bildirimi başka biri yazdı; o kişi giriş yapınca gönderilir.', { durum: 403, kod: 'baska_kisi' });
+      // İstemci yazanı /api/oturum'daki kimlikle gönderir: kurumda e-posta (DÖF sorumlusu da e-postadır), oturumdaki kişi
+      // ise personel kodu olabilir. Yalnız koda bakınca kodlu her amirin bulgusu 403 alıyordu (gece yük testi, 18 Aralık 2026).
+      if (bildiren && g.yazan != null && g.yazan !== bildiren && g.yazan !== oturum.eposta) throw new KuralHatasi('Bu bildirimi başka biri yazdı; o kişi giriş yapınca gönderilir.', { durum: 403, kod: 'baska_kisi' });
       const yaz = () => store.islem(() => {
         const id = store.sonrakiId('bildirim', 'B-', 4);
         const takip = yeniTakip();

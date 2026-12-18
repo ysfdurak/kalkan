@@ -127,6 +127,21 @@ test('T18Y-N6 sunucu: bekleyen adlı bildirim başkasının oturumuyla yazılmaz
   assert.equal((await s.tarayici()('/api/fotograf', jpeg('x'))).veri.kod, 'bildirim_kodu');
 });
 
+test('T18Y-N6b personel kodu e-postasından farklı amir: kendi adlı bulgusu gider, başkasınınki gitmez', async (t) => {
+  const s = await kurum(t);
+  s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'mert@firma.test', 'Mert Aydın', 'amir', 'P-0042', s.app.parolaOzeti('cok-gizli-parola-1'));
+  const mert = s.tarayici();
+  assert.equal((await mert('/api/giris', { eposta: 'mert@firma.test', parola: 'cok-gizli-parola-1' })).durum, 200);
+  // İstemci yazan alanına bunu koyar. Kurumda e-posta kalır: DÖF sorumlusu (amirler()) ve "bana atananlar" e-postayla eşleşir.
+  const kisi = (await mert('/api/oturum')).veri.oturum.kisi;
+  assert.equal(kisi, 'mert@firma.test');
+  const bulgu = { tur: 'bulgu', etiket: ['isg'], kategori: 'kayma', bolge: 'TP', aciklama: 'Koridorda yağ lekesi var.', yazan: kisi, istemciId: 'kodlu-kisi-0001' };
+  const r = await mert('/api/bildirim', bulgu);
+  assert.equal(r.durum, 201, JSON.stringify(r.veri));
+  assert.equal(s.db.get("SELECT bildiren FROM bildirim WHERE istemci_id = 'kodlu-kisi-0001'").bildiren, 'P-0042');
+  assert.equal((await s.amir('/api/bildirim', { ...bulgu, istemciId: 'kodlu-kisi-0002' })).veri.kod, 'baska_kisi', 'başkasının oturumuyla yine gitmez');
+});
+
 test('T18Y-N7 yeni alınan çerezler ağ payının yarısında durur; önceden tanınan telefon yine gönderir', async (t) => {
   let an = Date.now();
   const s = await sunucu({ ...QR, SAATLIK_BILDIRIM: '3', SAATLIK_BILDIRIM_AG: '10' }, { simdi: () => an });
