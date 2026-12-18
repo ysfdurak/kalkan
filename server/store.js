@@ -3,10 +3,11 @@
 //
 //   risk           yaşayan risk kaydı (güncel O, F, Ş)
 //   puan_gecmisi   her puan değişikliği ve gözden geçirme: eski/yeni değerler, gerekçe, kanıt, onaylayan, değerlendirme ekibi. Yalnız eklenir.
-//   meta           ayarlar (eşikler), kurum (NACE, tehlike sınıfı, RD tarihi), olcek_tablosu / olcek_kurum / olcek_bekleyen (Fine-Kinney etiketleri)
+//   meta           ayarlar (eşikler), kurum (NACE, tehlike sınıfı, RD tarihi), olcek_tablosu / olcek_kurum / olcek_bekleyen (Fine-Kinney etiketleri),
+//                  kurum_bolgeler / kurum_varliklar (kurumun içe aktardığı bölge ve ekipman listesi; demoda katalog sabit)
 //   bildirim       ramak kala ve saha turu bulguları (İSG / 5S etiketli), takip koduyla
 //   fotograf       kanıt fotoğrafları: demoda hazır sahne kodu, kurumda diskteki dosyanın adı
-//   dof            düzeltici/önleyici faaliyet (önlem türüyle: eleme … KKD); dof_olay her durum değişikliği
+//   dof            düzeltici/önleyici faaliyet (önlem türüyle: eleme … KKD); dof_olay her durum ve sorumlu değişikliği
 //   kontrol        periyodik kontrol kayıtları
 //   kullanici, oturum   yalnız kurum kurulumunda (demoda rol seçilir)
 //   denetim        kim, ne zaman, neyi değiştirdi (yalnız eklenir)
@@ -108,6 +109,10 @@ export function openStore(dosya, { gecici = false } = {}) {
   // 17 Aralık 2026: puan kaydında "değerlendirme ekibinde kimler vardı" (RD Yön. md. 6; JSON [{rol, ad}]). Eski kayıtlarda boş kalır:
   // geçmişte ekip yazılmamıştı, sonradan uydurulmaz.
   if (!db.prepare('PRAGMA table_info(puan_gecmisi)').all().some((c) => c.name === 'ekip')) db.exec('ALTER TABLE puan_gecmisi ADD COLUMN ekip TEXT');
+  // 18 Aralık 2026: "aynı olay" (aynı olayın ikinci bildirimi ilkine bağlanır, sayımlara bir kez girer) ve DÖF olayının türü
+  // (NULL = durum değişikliği, 'sorumlu' = sorumlu değişikliği; dört göz ve geri çevirme yalnız durum olaylarına bakar).
+  if (!db.prepare('PRAGMA table_info(bildirim)').all().some((c) => c.name === 'ayni_olay')) db.exec('ALTER TABLE bildirim ADD COLUMN ayni_olay TEXT');
+  if (!db.prepare('PRAGMA table_info(dof_olay)').all().some((c) => c.name === 'tur')) db.exec('ALTER TABLE dof_olay ADD COLUMN tur TEXT');
   if (!gecici) eskiIzler(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   const hazir = new Map();

@@ -17,6 +17,7 @@ import { OidcHatasi, STATE_CEREZI, adrestenState, oidcOlustur, rolBul } from './
 import { kancaOlustur } from './kanca.js';
 import { openStore } from './store.js';
 import { FOTO_SINIRI, fotoTemizle } from './foto.js';
+import { ICE_AKTAR_SINIRI } from './ice-aktar.js';
 import { KISILER, ROLLER } from '../src/cekirdek/katalog.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
@@ -392,6 +393,14 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       res.setHeader('Cache-Control', 'private, max-age=3600');
       return res.end(readFileSync(join(fotoDir, f.dosya)));
     }
+    // Kurumun bölge ve ekipman listesi: şablon (CSV) ve içe aktarma (ham dosya gövdesi; CSV ya da .xlsx). Yetki serviste.
+    const liste = /^\/api\/katalog\/(bolgeler|varliklar)$/.exec(path);
+    if (liste && yontem === 'POST') return json(res, 200, servis.listeIceAktar(oturum, liste[1], await govdeOku(req, ICE_AKTAR_SINIRI)));
+    const sablonYolu = /^\/api\/katalog\/sablon\/(bolgeler|varliklar)\.csv$/.exec(path);
+    if (sablonYolu && yontem === 'GET') {
+      const { basliklar, satirlar } = servis.listeSablonu(sablonYolu[1]);
+      return csvGonder(res, `kalkan-${sablonYolu[1] === 'bolgeler' ? 'bolge' : 'ekipman'}-sablonu.csv`, csv(basliklar, satirlar));
+    }
     if (yontem === 'GET' || yontem === 'HEAD') {
       if (path === '/api/pano') return json(res, 200, servis.pano(oturum));
       if (path === '/api/harita') return json(res, 200, servis.harita(oturum));
@@ -425,6 +434,11 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       return json(res, 201, r);
     }
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/durum$/.exec(path))) return json(res, 200, servis.dofDurum(oturum, m[1], g));
+    if ((m = /^\/api\/dof\/(D-\d{3,4})\/sorumlu$/.exec(path))) {
+      const r = servis.dofSorumlu(oturum, m[1], g);
+      kanca.gonder('dof_sorumlu_degisti', { id: r.id, sorumlu: r.sorumlu, eski: r.eski });
+      return json(res, 200, r);
+    }
     if ((m = /^\/api\/dof\/(D-\d{3,4})\/kalicilik$/.exec(path))) return json(res, 200, servis.kalicilik(oturum, m[1], g));
     if (path === '/api/kontroller') return json(res, 201, servis.kontrolEkle(oturum, g));
     // Ayarlar (İSG uzmanı; rol denetimi serviste): eşikler, Fine-Kinney etiket tablosu, kurum (NACE, RD tarihi)
@@ -476,7 +490,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       return res.end(req.method === 'HEAD' ? undefined : dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
-      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod });
+      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.ayrinti !== undefined ? { ayrinti: err.ayrinti } : {}) });
       log(`Beklenmeyen hata: ${err?.stack || err}`);
       return json(res, 500, { hata: 'İstek işlenemedi.' });
     }
@@ -511,7 +525,8 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   }
   const kapat = () => { alanlar?.kapat(); kurumStore?.close(); };
 
-  return { handle, bakim, kapat, parolaOzeti, kurumStore };
+  // servisAl: kullanıcı aracı (tools/kullanici.js) kişi silinmeden açık DÖF'lerini devretmek için servisi kullanır.
+  return { handle, bakim, kapat, parolaOzeti, kurumStore, servis: () => (kurumStore ? servisAl(kurumStore) : null) };
 }
 
 /** <meta name="geri-bildirim"> etiketine kurum ayarını ekler; adres yalnız [A-Za-z0-9.@_+-] (config.js süzer). */

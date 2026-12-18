@@ -88,7 +88,7 @@ stateDiagram-v2
 
 | Dosya | Ne yapar, neden böyle |
 | --- | --- |
-| `src/cekirdek/katalog.js` | Bölgeler (plan koordinatları), Fine-Kinney ölçekleri, kontrol türleri ve periyotları, başlangıç riskleri, roller ve yetkileri, eşikler. **Yasal sayıların tek yeri**: değişirse yalnız burası değişir. |
+| `src/cekirdek/katalog.js` | Demo deposunun bölgeleri (plan koordinatları) ve ekipmanı (kurumda liste içe aktarılır: `server/ice-aktar.js`), Fine-Kinney ölçekleri, kontrol türleri ve periyotları, başlangıç riskleri, roller ve yetkileri, eşikler. **Yasal sayıların tek yeri**: değişirse yalnız burası değişir. |
 | `src/cekirdek/kurallar.js` | Saf işlevler: `puan`, `sinif`, `puanDegisikligi` (düşüş kanıt ister), `dofGecisi` (kim hangi durumdan hangisine), `kontrolDurumu`, `oneriler`. Veritabanı bilmez; bu yüzden testi kolay. |
 | `src/cekirdek/uretici.js` | Hikâyeli 12 aylık veri: altı tasarlanmış desen (bkz. §7) + sınırlı arka plan. Tohum sabit, tarihler üretim anına göre kayar. Arka plan bildirimleri, kapanmış DÖF'ün 30 günlük penceresine **düşmez** (düşseydi DÖF'ün yeniden açılması gerekirdi; test bunu denetler). |
 | `server/servis.js` | Tek iş kapısı: her işlem `yetki(oturum, '...')` ile başlar, kuralı çağırır, `store.islem()` içinde yazar, `denetim` kaydı bırakır. |
@@ -241,7 +241,7 @@ testi tasarımı). Kurulum komutları: `docs/SUNUCU_KURULUMU.md` → "Kuruma haz
 | Bağlantısız bildirim | `web/app.js` (IndexedDB kuyruğu), `server/servis.js` `bildirimEkle` | Telefon `istemciId` üretir; sunucuda benzersiz dizin. Aynı bildirim iki kez gelirse ikincisi ilk kaydı döner (`tekrar:true`). Saat, 24 saat içindeyse yazıldığı an |
 | Kurum girişi | `server/oidc.js`, `server/app.js` `/api/giris/oidc*` | Gruptan rol: BT gruptan çıkarınca Kalkan yetkisi de gider. Eşleme yoksa yalnız önceden eklenen kişi |
 | Excel'e aktarma | `server/csv.js`, `servis.disaRiskler/disaDoflar` | Okuma yetkisiyle aynı kural; çalışan 403 |
-| Web kancası | `server/kanca.js`, `bildirim_alindi`, `dof_acildi` | Bildiren adı gönderilmez: ramak kala bildirimi anonim olabilmeli |
+| Web kancası | `server/kanca.js`, `bildirim_alindi`, `dof_acildi`, `dof_sorumlu_degisti` | Bildiren adı gönderilmez: ramak kala bildirimi anonim olabilmeli |
 | Yedek, sürüm geçişi | `tools/yedek.mjs`, `tests/surum-gecisi.test.js` | 0.2.0'ın kendi koduyla üretilmiş veritabanı her commit'te açılır |
 
 **Yük testinin bulduğu hata (önemli):** 100 eşzamanlı ziyaretçide isteklerin %4'ü `database is not open` ile 500 aldı.
@@ -281,6 +281,19 @@ Bağlantısız bildirim kuyruğu (IndexedDB) ağ hatasını `agHatasi` ile tanı
 > `instanceof TypeError` ya da `durum === 0` ile bakıyorsa ve yeni hata bu işareti taşımıyorsa kayıt telefonda saklanmak yerine kaybolur.
 
 Doğrulama: ajan (5 persona) yerelde 0 bulgu; `npm test` geçti.
+
+## 9d. Ön test kararları (18 Aralık 2026)
+
+Kör test öncesi ön testin sorularına kullanıcının kararları ve neden böyle uygulandıkları:
+
+| Karar | Nasıl uygulandı | Neden böyle, alternatif neydi |
+| --- | --- | --- |
+| Amir yalnız kendine atanan DÖF'ü görür ve yürütür | `servis.dofGorur`/`dofSahibi`: liste, ayrıntı (403), CSV, pano (Bugün), risk kartındaki DÖF listesi, durum ve 30. gün fotoğrafı. Uzman ve müdür hepsini görür. MCP anahtarı kurumda yönetici okuyucusudur (kişiye bağlı değil). | Başka amirin işi ve gecikmesi kişiyi değerlendiren bilgidir. Eskiden "amirler birbirinin yerine iş yürütebilir" deniyordu; bu, işi kimin yaptığını belirsizleştiriyordu. Yerine: devir uzmandan geçer ve kayda girer. |
+| Sorumluyu yalnız uzman değiştirir | `POST /api/dof/:id/sorumlu`; `dof_olay.tur = 'sorumlu'` satırı ("Ayşe Koç → Tolga Öztürk. Gerekçe: …"), denetimde `{eski, yeni}`, kanca `dof_sorumlu_degisti`. Kapanmış DÖF devredilmez. | Olay tablosuna tür sütunu eklendi: dört göz ve geri çevirme yalnız durum olaylarına bakar; sorumlu değişikliği "doğrulamaya gönderen"i değiştirmesin. |
+| Kişi silinirken açık DÖF'ü varsa devret | `tools/kullanici.js sil … [--devret <amir>]`; rol amirlikten alınırken de. OIDC'de rol gruptan gelir, engellenemez: sorumlusu artık amir olmayan DÖF uzmana "Sorumlu yok: devret" diye görünür. | Silmek yerine pasife almak da seçenekti; devir, işi sahipsiz bırakmadan aynı kaydı sürdürür. |
+| Aynı olay | `islem: 'ayni_olay'` + `asil`: ikinci bildirim öncekinin durumunu ve riskini alır, `bildirim.ayni_olay` dolar. Ramak kala sayımı, 3/90 eğilim uyarısı, mevzuat gözden geçirme önerisi, pano ve harita bu satırları saymaz. Takipte yalnız "birleştirildi" yazar. | Önce asıl bildirim işlenir (yoksa 409); zincir kurulmaz. Mevzuat süreleri değişmedi: md. 12(2)(ç) önerisi olay başına yine gelir. Anonimlik: öbür bildirimin kodu, metni, bildireni bildirene gitmez. |
+| Kurum kendi bölge/ekipman listesini yükler | Kurumda katalog `meta.kurum_bolgeler / kurum_varliklar`; boş açılır. `server/ice-aktar.js`: UTF-8 ya da Windows-1254 CSV (; , sekme), .xlsx (ek paket yok: zip + XML), şablondaki `ÖRNEK` satırı reddedilir, tek hata = hiçbir şey yazılmaz, satır sınırı 2000 (sessiz kesme yok), kod silinmez, kontrol kaydı olan ekipmanın türü değişmez. Bölgeler plana ızgara olarak yerleşir. | Demo deposunun 29 ekipmanı kurumda ilk gün "29 kontrol sorunu" gösteriyordu. Yükseltilen kurum dosyası (kayıtları var, liste yok) kayıtlarının dayandığı eski listeyle açılır (`katalog_gecisi`): kodlar boşa düşmez. |
+| 5S kapanışı fotoğrafla | 5S etiketli bulgu (İSG+5S dahil) "sonra" fotoğrafı olmadan kapanmaz; kurumda yüklenen fotoğraf, demoda hazır sahne. Not boş açılır. | Hazır not ("Alan düzenlendi, teşekkürler.") kanıt yerine geçiyordu. |
 
 ## 10. Mülakat soruları
 
@@ -333,6 +346,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-18 | 0.5.0 | Ön test kararları (§9d): amir yalnız kendine atanan DÖF'ü görür ve yürütür; uzman DÖF sorumlusunu değiştirir (geçmişte eski/yeni); açık DÖF'ü olan amir silinmez, `--devret` ile devredilir; "aynı olay" birleştirme (sayımlara bir kez girer, bildirene ad/kod gitmez); kurum boş bölge/ekipman listesiyle açılır, içe aktarma (CSV UTF-8/Windows-1254, .xlsx, şablon, satır numaralı hata); 5S bulgusu "sonra" fotoğrafı olmadan kapanmaz, not boş açılır. `tests/on-test-18-kararlar.test.js` |
 | 2026-12-18 | 0.4.1 | Kör test ön testi: dört göz (DÖF'ü doğrulamaya gönderen kişi onu kapatamaz; uzman açıp kendi fotoğrafıyla gönderip kapatabiliyordu), uygunsuz çıkan ekipman kontrolü yapan ve onarım notu yazılmadan "uygun"a dönmez, 30 Şubat gibi takvimde olmayan gün kontrol, termin ve önlem tarihinde reddedilir (önceden sonraki aya kayıyordu), MCP talimatı serbest metinlerin veri olduğunu söyler (girişsiz QR metni istem enjeksiyonu). `tests/on-test-18.test.js` |
 | 2026-12-17 | 0.4.0 | Yöntem kararları: Fine-Kinney etiketleri Türkiye tablosu (Ankara ders notu), kurum kendi tablosunu yükler, anlamı değişen basamaktaki riskler uzmana bir kez listelenir (puan değişmez); eşikler için uzman yetkili Ayarlar ekranı (denetim kaydı, md. 12(2)(ç) kapatılamaz); esaslı riske 90 günden uzak termin uyarısı; puan kaydında değerlendirme ekibi (RD Yön. md. 6); NACE → tehlike sınıfı ve RD geçerlilik tarihi (md. 12(1)), panoda geri sayım. Demo verisi yeniden üretilir (üretici 3) |
 | 2026-12-17 | 0.3.3 | Yöntem uygunluğu denetimi: her ramak kala RD Yön. md. 12(2)(ç) gözden geçirme önerisi üretir (3/90 eğilim uyarısı olarak kalır); "tolerans gösterilemez" riske uzun terminli DÖF uyarı ve gerekçe ister, eylem metni K&W 1976'ya uygun; periyodik kontrol takvim ayıyla (artık yıl); kaza bildirimi dayanağı md. 14/2-a; eşiklerin ekrandan değiştirilebildiği iddiası kaldırıldı; şiddet etiketlerinin kaynağı düzeltildi (KIYAS.md §1b, §5). Demo verisi yeniden üretilir (üretici 2) |
