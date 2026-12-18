@@ -22,6 +22,16 @@ const metin = (v, ad, { min = 0, max = 600 } = {}) => {
 const sayiMi = (v) => typeof v === 'number' && Number.isFinite(v);
 const GECIKME_MS = 5 * 60_000; // telefon saati ile varış arasında bundan kısa fark bağlantısızlık sayılmaz
 const json = (s, varsayilan) => { try { return JSON.parse(s); } catch { return varsayilan; } };
+/**
+ * "YYYY-AA-GG" → o günün Türkiye saatiyle verilen saatindeki an; takvimde olmayan gün (30 Şubat, 31 Nisan) NaN.
+ * Date.parse taşan günü sessizce sonraki aya kaydırıyordu: 2026-02-30 kontrolü 02.03 diye yazılıyordu (ön test, 18 Aralık 2026).
+ */
+const gunOku = (v, saat) => {
+  const s = String(v ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return NaN;
+  const t = Date.parse(`${s}T${saat}+03:00`);
+  return Number.isFinite(t) && new Date(t + 3 * 3_600_000).toISOString().slice(0, 10) === s ? t : NaN;
+};
 
 /**
  * @param {object} o
@@ -548,7 +558,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const onlemGirdi = og ? {
         aciklama: String(og.aciklama || '').trim().slice(0, 300),
         sorumlu: amirler().find((k) => k.kod === og.sorumlu)?.kod || '',
-        uygulama: /^\d{4}-\d{2}-\d{2}$/.test(String(og.uygulama)) ? Date.parse(`${og.uygulama}T12:00:00+03:00`) : NaN,
+        uygulama: gunOku(og.uygulama, '12:00:00'),
         fotoSayisi: Array.isArray(og.fotolar) ? og.fotolar.length : 0, // ön denetim; asıl sayı bağlanan fotoğraflardan
         tur: onlemTuru(og.tur),
       } : null;
@@ -657,8 +667,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const tur = onlemTuru(g.onlemTuru);
       const sorumlu = amirler().find((k) => k.kod === g.sorumlu);
       if (!sorumlu) throw new KuralHatasi('Sorumlu bir vardiya amiri olmalı.');
-      const termin = Date.parse(`${g.termin}T00:00:00+03:00`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(g.termin)) || !Number.isFinite(termin)) throw new KuralHatasi('Termin GG.AA.YYYY biçiminde bir tarih olmalı.');
+      const termin = gunOku(g.termin, '00:00:00');
+      if (!Number.isFinite(termin)) throw new KuralHatasi('Termin GG.AA.YYYY biçiminde bir tarih olmalı.');
       if (termin < gunBasi(an)) throw new KuralHatasi('Termin geçmiş bir tarih olamaz.');
       if (termin > an + 366 * GUN) throw new KuralHatasi('Termin en çok bir yıl sonrası olabilir.');
       // B3: "Tolerans gösterilemez" riske uzak termin → uyarı; uzman gerekçe yazarak devam eder (puan uyarısıyla aynı 409 akışı).
@@ -686,6 +696,15 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const d = store.get('SELECT * FROM dof WHERE id = ?', id);
       if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
       const not = String(g.not || '').trim().slice(0, 300) || null;
+      // Dört göz (hata defteri: "onay gerektiren işte onaylayan, işi yapandan ayrıdır"): işi doğrulamaya gönderen kişi onu
+      // kendisi kapatamaz. Uzman da yürütebildiği için tek kişi açıp, kendi fotoğrafıyla gönderip kapatabiliyordu (ön test,
+      // 18 Aralık 2026). Kimlik iki biçimde karşılaştırılır: oturumdaki kişi kodu ya da e-posta.
+      if (d.durum === 'dogrulama' && g.durum === 'kapandi') {
+        const gonderen = store.get("SELECT kim FROM dof_olay WHERE dof = ? AND yeni = 'dogrulama' ORDER BY id DESC LIMIT 1", id)?.kim;
+        if (gonderen && (gonderen === oturum.kisi || (oturum.eposta && gonderen === oturum.eposta))) {
+          throw new KuralHatasi('Doğrulamaya bu işi sen gönderdin; kapatmayı başka biri onaylamalı. İşi sorumlu amir doğrulamaya göndermeli ya da başka bir İSG uzmanı onaylamalı.', { durum: 403, kod: 'dort_goz' });
+        }
+      }
       return store.islem(() => {
         const yeniFoto = fotoEkle(g.fotolar, 'dof', id, g.durum === 'dogrulama' ? 'sonra' : 'once', oturum.kisi, an);
         // Her tur kendi "sonra" fotoğrafını ister: geri çevrilen ya da yeniden açılan işin eski fotoğrafı yeni kanıt değildir.
@@ -744,16 +763,25 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const v = varlikBul(g.varlik);
       if (!v) throw new KuralHatasi('Kontrol edilen varlığı seçin.');
       if (!['uygun', 'kismen', 'uygunsuz'].includes(g.sonuc)) throw new KuralHatasi('Sonuç uygun, kısmen ya da uygunsuz olmalı.');
-      const tarih = Date.parse(`${g.tarih}T12:00:00+03:00`);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(g.tarih)) || !Number.isFinite(tarih)) throw new KuralHatasi('Kontrol tarihi geçerli değil.');
+      const tarih = gunOku(g.tarih, '12:00:00');
+      if (!Number.isFinite(tarih)) throw new KuralHatasi('Kontrol tarihi geçerli değil.');
       if (gunBasi(tarih) > gunBasi(an)) throw new KuralHatasi('Kontrol tarihi gelecekte olamaz.');
       if (tarih < an - 400 * GUN) throw new KuralHatasi('Bir yıldan eski kontrol girilemez.');
       const not = String(g.not || '').trim().slice(0, 300) || null;
       if (g.sonuc !== 'uygun' && !not) throw new KuralHatasi('Uygunsuz ya da kısmen uygun sonuçta bulguyu yazın.');
+      const yapan = String(g.yapan || '').trim().slice(0, 80) || null;
+      // Uygunsuz çıkan ekipman (ör. "fren tutmuyor") ancak onarılıp yeniden kontrol edilince kullanılır. Yalnız "uygun" seçen
+      // ikinci bir kayıt, kim kontrol ettiği ve ne onarıldığı yazmadan ekipmanı bir yıl "Zamanında" gösteriyordu (ön test, 18 Aralık 2026).
+      const onceki = varlikDurumu(v, an).durum;
+      if (g.sonuc !== 'uygunsuz' && onceki.durum === 'uygunsuz' && gunBasi(tarih) >= gunBasi(onceki.son.tarih)) {
+        if (!yapan || !not || not.length < 5) {
+          throw new KuralHatasi(`Bu ekipmanın son kontrolü uygunsuz${onceki.son.not_metni ? ` ("${onceki.son.not_metni}")` : ''}. Yeni sonucu kaydetmek için yeniden kontrolü kimin yaptığını ve notta neyin onarıldığını yazın.`, { kod: 'onarim_kaniti' });
+        }
+      }
       return store.islem(() => {
         const id = store.sonrakiId('kontrol', 'K-', 4);
         store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, kaydeden, kayit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          id, v.kod, v.tur, tarih, g.sonuc, not, String(g.yapan || '').trim().slice(0, 80) || null, oturum.kisi, an);
+          id, v.kod, v.tur, tarih, g.sonuc, not, yapan, oturum.kisi, an);
         fotoEkle(g.fotolar, 'kontrol', id, 'rapor', oturum.kisi, an);
         store.denetim(oturum.kisi, 'kontrol_eklendi', id, { varlik: v.kod, sonuc: g.sonuc, not: not ?? undefined }, an);
         return { id, durum: varlikDurumu(v, an).durum };
