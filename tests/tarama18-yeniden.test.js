@@ -203,6 +203,7 @@ test('T18Y-N10 sınır doluyken kaydedilmiş bildirimin tekrarı yanıtını al�
 
 test('T18Y-N11 DÖF dışa aktarması ekrandaki durum süzgecini uygular', () => {
   const { servis } = alan();
-  assert.equal(servis.disaDoflar(AMIR, { durum: 'dogrulama' }).satirlar.length, 1);
-  assert.equal(servis.disaDoflar(AMIR).satirlar.length, 8);
+  // 18 Aralık 2026: amir yalnız kendine atananları görür (on-test-18-kararlar.test.js › K1); süzgeç uzmanın tam listesinde sınanır.
+  assert.equal(servis.disaDoflar(UZMAN, { durum: 'dogrulama' }).satirlar.length, 1);
+  assert.equal(servis.disaDoflar(UZMAN).satirlar.length, 8);
 });

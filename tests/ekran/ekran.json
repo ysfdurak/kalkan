@@ -483,6 +483,41 @@
      "js": "() => 1"
     }
    ]
+  },
+  {
+   "ad": "Amir yalnız kendine atanan DÖF'leri görür: Bugün = API",
+   "kaynaklar": [
+    {
+     "ad": "Bugün",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'amir'}); location.hash = '#/bugun'; setTimeout(() => location.reload(), 80); }"
+      },
+      {
+       "bekle": 1200
+      }
+     ],
+     "js": "() => [...document.querySelectorAll('#icerik a[href^=\"#/dof/D-\"]')].map(a => a.getAttribute('href')).filter((v, i, l) => l.indexOf(v) === i).length"
+    },
+    {
+     "ad": "API (amire atanmış açık ve 30. gün bekleyen)",
+     "js": "async () => (await (await fetch('api/dof')).json()).doflar.filter(d => d.durum !== 'kapandi' || d.kalicilikBekliyor).length",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'amir'}); }"
+      }
+     ]
+    },
+    {
+     "ad": "Başka amire atanmış (API, amir oturumu)",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'amir'}); }"
+      }
+     ],
+     "js": "async () => { const l = (await (await fetch('api/dof')).json()).doflar; return l.filter(d => d.durum !== 'kapandi' || d.kalicilikBekliyor).length + l.filter(d => d.sorumlu !== 'K-AKOC').length; }"
+    }
+   ]
   }
  ],
  "gecersiz": [
@@ -578,6 +613,22 @@
    ],
    "gonder": "main li details .dugmeler button",
    "degismez": "async () => (await (await fetch('api/riskler')).json()).riskler.length"
+  },
+  {
+   "ad": "5S bulgusu \"sonra\" fotoğrafı ve not olmadan kapanmaz (not hazır dolu açılmaz)",
+   "adimlar": [
+    {
+     "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'amir'}); await g('bildirim', {tur: 'bulgu', etiket: ['5s'], kategori: 'duzen', bolge: 'TP', aciklama: 'Ekran testi: koridorda boş paletler.'}); location.hash = '#/bugun'; setTimeout(() => location.reload(), 80); }"
+    },
+    {
+     "bekle": 1200
+    },
+    {
+     "ac_hepsi": 1
+    }
+   ],
+   "gonder": "button.bes-s-kapat",
+   "degismez": "async () => (await (await fetch('api/bildirimler?durum=yeni&etiket=5s')).json()).bildirimler.length"
   }
  ],
  "dosya": [

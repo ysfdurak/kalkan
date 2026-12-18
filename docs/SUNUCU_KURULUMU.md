@@ -63,6 +63,11 @@ docker exec kalkan node tools/kullanici.js liste
 
 Parola en az 12 karakterdir, ekrana yazılmaz; veritabanına yalnız scrypt özeti yazılır.
 
+Açık DÖF'ü olan amir silinmez: `node tools/kullanici.js sil ayse@firma.com --devret tolga@firma.com` DÖF'leri devredip siler.
+
+**Bölge ve ekipman listesi:** kurum boş listeyle açılır; İSG uzmanı Ayarlar → Bölge ve ekipman listesinden yükler (CSV UTF-8 ya da
+Windows-1254, Excel .xlsx; şablon ekranda). Ayrıntı: `kurulum/KURULUM.md`.
+
 **QR bağlantısı:** `https://kalkan.firma.local/#/bildir?kod=<BILDIRIM_KODU>`. Bölge başına ayrı QR basmak isterseniz aynı bağlantı yeterli; bölge formda seçilir.
 
 **Fotoğraflar** `/data/foto/` altındadır. Konum ve cihaz bilgisi (EXIF, PNG metin parçaları) diske yazılmadan önce silinir. Bağlanmamış yüklemeler 1 gün, kapanmış kayıtların fotoğrafları `FOTO_SAKLAMA_GUN` (varsayılan 730) gün sonra silinir.
@@ -100,7 +105,7 @@ Risk kaydı (**Risk kaydı → Excel'e aktar**, `/api/disa/riskler.csv`) ve DÖF
 
 ### Web kancası
 
-`.env`: `KANCA_URL=https://…` ve `KANCA_SIRRI=$(openssl rand -hex 32)`. Olaylar: `bildirim_alindi` (`id, takip, tur, kategori, bolge`; bildiren adı **gönderilmez**) ve `dof_acildi` (`id, risk, onlemTuru, sorumlu, termin`). Biçim, imza doğrulama örneği ve teslim kuralları: kurum paketi README → "Web kancası".
+`.env`: `KANCA_URL=https://…` ve `KANCA_SIRRI=$(openssl rand -hex 32)`. Olaylar: `bildirim_alindi` (`id, takip, tur, kategori, bolge`; bildiren adı **gönderilmez**) , `dof_acildi` (`id, risk, onlemTuru, sorumlu, termin`) ve `dof_sorumlu_degisti` (`id, sorumlu, eski`). Biçim, imza doğrulama örneği ve teslim kuralları: kurum paketi README → "Web kancası".
 
 ### Yedek ve geri yükleme
 

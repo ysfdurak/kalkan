@@ -22,6 +22,9 @@ ortam = {**os.environ, "DATA_DIR": klasor, "PORT": kapi, "APP_URL": ADRES, "DEMO
 NODE = ["node", "--disable-warning=ExperimentalWarning"]
 for eposta, ad, rol in [("ayse@firma.test", "Ayşe Koç", "amir"), ("murat@firma.test", "Murat Özkan", "amir")]:
     subprocess.run([*NODE, "tools/kullanici.js", "ekle", eposta, ad, rol], cwd=KOK, env=ortam, check=True, stdout=subprocess.DEVNULL)
+# Kurumun bölge listesi (18 Aralık 2026'dan beri kurum boş katalogla açılır; liste Ayarlar'dan içe aktarılır).
+with sqlite3.connect(Path(klasor) / "kalkan.db") as _b:
+    _b.execute("INSERT INTO meta (anahtar, deger) VALUES ('kurum_bolgeler', ?)", ('[{"kod":"TP","ad":"Toplama alanı","kisa":"Toplama"}]',))
 sunucu = subprocess.Popen([*NODE, "server/index.js"], cwd=KOK, env=ortam, stdout=subprocess.DEVNULL)
 hatalar = []
 

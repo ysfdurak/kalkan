@@ -41,10 +41,11 @@ export function ayEkle(t, ay) {
 }
 
 export class KuralHatasi extends Error {
-  constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
+  constructor(mesaj, { durum = 400, kod = 'kural', ayrinti } = {}) {
     super(mesaj);
     this.durum = durum;
     this.kod = kod;
+    if (ayrinti !== undefined) this.ayrinti = ayrinti;   // ör. içe aktarmada hatalı satırlar [{satir, hata}]
   }
 }
 

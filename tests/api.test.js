@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { loadConfig } from '../server/config.js';
 import { createApp } from '../server/app.js';
 import { MCP_ARAC_ADLARI } from '../server/mcp.js';
+import { demoKatalogu } from './yardimci.mjs';
 
 const MCP_ANAHTAR = 'k'.repeat(40);
 
@@ -16,6 +17,7 @@ async function sunucu(env) {
   const config = loadConfig({ DATA_DIR: dataDir, APP_URL: 'http://127.0.0.1/', ...env });
   assert.deepEqual(config.errors, []);
   const app = createApp({ config });
+  if (app.kurumStore) demoKatalogu(app.kurumStore);
   const srv = createServer(app.handle);
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const kok = `http://127.0.0.1:${srv.address().port}`;

@@ -45,6 +45,20 @@ curl -s http://127.0.0.1:8080/healthz
 
 **Kullanıcılar:** `docker exec -it kalkan node tools/kullanici.js ekle elif@kurum.com "Elif Şahin" uzman` (roller: uzman, amir, mudur). Çalışanlar hesapsız, QR ile bildirir: `<APP_URL>#/bildir?kod=<BILDIRIM_KODU>`.
 
+**Bölge ve ekipman listesi (ilk iş):** Kalkan kurumda boş listeyle açılır (demo deposunun bölgeleri ve ekipmanı gelmez). İSG uzmanı
+**Ayarlar → Bölge ve ekipman listesi**'nden önce bölge, sonra ekipman listesini yükler: şablonu (CSV) indirip doldurun ya da kendi
+Excel dosyanızı (.xlsx, ilk sayfa) ya da Türkçe Excel'in "CSV (virgülle ayrılmış)" kaydını yükleyin. Şablondaki `ÖRNEK` satırı
+silinmeden yüklenirse reddedilir; bir satır hatalıysa hiçbiri yazılmaz, hatalı satırlar numarasıyla gösterilir. Kod silinmez
+(eski kayıtlar ona bağlı kalır). Liste yüklenene kadar QR bildirimi "bölge listesi yüklenmedi" der.
+
+**Kişi ayrılınca:** açık DÖF'ü olan vardiya amiri silinmez ve rolü amirlikten alınmaz; araç DÖF'leri listeler. Devretmek için:
+`docker exec -it kalkan node tools/kullanici.js sil ayse@kurum.com --devret tolga@kurum.com` (her DÖF'ün geçmişine ve denetim
+kaydına eski/yeni sorumlu yazılır). Tek DÖF'ü İSG uzmanı ekrandan da devreder (DÖF → Sorumluyu değiştir).
+
+**0.4.x'ten yükseltme:** kayıtları olan kurum dosyası ilk açılışta, kayıtlarının dayandığı (eski sürümde sabit olan) bölge ve
+ekipman listesiyle açılır; denetim kaydına `katalog_gecisi` yazılır. Sonra Ayarlar'dan kendi listenizi yükleyip adları
+güncelleyebilirsiniz (aynı kod = güncelleme).
+
 ## 4. HTTPS (ters vekil)
 
 ```caddy

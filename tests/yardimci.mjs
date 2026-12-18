@@ -9,6 +9,16 @@ import { createApp } from '../server/app.js';
 import { openStore } from '../server/store.js';
 import { servisOlustur } from '../server/servis.js';
 import { alaniDoldur } from '../src/cekirdek/uretici.js';
+import { BOLGELER, VARLIKLAR } from '../src/cekirdek/katalog.js';
+
+/**
+ * Kurum testlerinin bölge ve ekipman listesi: örnek deponunki (kurum kendi listesini içe aktarır; testler kodları MK, FL-07… kullanır).
+ * Boş kurum açılışı ve içe aktarma ayrıca sınanır (on-test-18-kararlar.test.js).
+ */
+export function demoKatalogu(store) {
+  store.meta('kurum_bolgeler', JSON.stringify(BOLGELER));
+  store.meta('kurum_varliklar', JSON.stringify(VARLIKLAR));
+}
 
 export const SAAT = 3_600_000;
 export const UZMAN = { rol: 'uzman', kisi: 'K-ESAHIN' };
@@ -30,6 +40,7 @@ export async function sunucu(env, { simdi } = {}) {
   assert.deepEqual(config.errors, []);
   const giden = [];
   const app = createApp({ config, ...(simdi ? { simdi } : {}), fetchFn: async (_u, o) => { giden.push(String(o.body)); return new Response(null, { status: 204 }); } });
+  if (app.kurumStore && env.BOS_KATALOG !== '1') demoKatalogu(app.kurumStore);
   const srv = createServer(app.handle);
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   /** Her tarayıcının kendi çerez kabı var; hepsi aynı IP'den gelir. */
