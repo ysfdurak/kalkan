@@ -110,7 +110,7 @@ export function openStore(dosya, { gecici = false } = {}) {
   // geçmişte ekip yazılmamıştı, sonradan uydurulmaz.
   if (!db.prepare('PRAGMA table_info(puan_gecmisi)').all().some((c) => c.name === 'ekip')) db.exec('ALTER TABLE puan_gecmisi ADD COLUMN ekip TEXT');
   // 18 Aralık 2026: "aynı olay" (aynı olayın ikinci bildirimi ilkine bağlanır, sayımlara bir kez girer) ve DÖF olayının türü
-  // (NULL = durum değişikliği, 'sorumlu' = sorumlu değişikliği; dört göz ve geri çevirme yalnız durum olaylarına bakar).
+  // (NULL = durum değişikliği, 'sorumlu' = sorumlu değişikliği; geri çevirme yalnız durum olaylarına bakar).
   if (!db.prepare('PRAGMA table_info(bildirim)').all().some((c) => c.name === 'ayni_olay')) db.exec('ALTER TABLE bildirim ADD COLUMN ayni_olay TEXT');
   if (!db.prepare('PRAGMA table_info(dof_olay)').all().some((c) => c.name === 'tur')) db.exec('ALTER TABLE dof_olay ADD COLUMN tur TEXT');
   if (!gecici) eskiIzler(db);

@@ -836,15 +836,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
       dofSahibi(oturum, d);   // amir yalnız kendine atananı yürütür
       const not = String(g.not || '').trim().slice(0, 300) || null;
-      // Dört göz (hata defteri: "onay gerektiren işte onaylayan, işi yapandan ayrıdır"): işi doğrulamaya gönderen kişi onu
-      // kendisi kapatamaz. Uzman da yürütebildiği için tek kişi açıp, kendi fotoğrafıyla gönderip kapatabiliyordu (ön test,
-      // 18 Aralık 2026). Kimlik iki biçimde karşılaştırılır: oturumdaki kişi kodu ya da e-posta.
-      if (d.durum === 'dogrulama' && g.durum === 'kapandi') {
-        const gonderen = store.get("SELECT kim FROM dof_olay WHERE dof = ? AND yeni = 'dogrulama' AND tur IS NULL ORDER BY id DESC LIMIT 1", id)?.kim;
-        if (gonderen && (gonderen === oturum.kisi || (oturum.eposta && gonderen === oturum.eposta))) {
-          throw new KuralHatasi('Doğrulamaya bu işi sen gönderdin; kapatmayı başka biri onaylamalı. İşi sorumlu amir doğrulamaya göndermeli ya da başka bir İSG uzmanı onaylamalı.', { durum: 403, kod: 'dort_goz' });
-        }
-      }
+      // Dört göz kuralı (gönderen kendi gönderdiğini kapatamaz, 0.4.1) kullanıcı kararıyla geri alındı (18 Aralık 2026, 0.5.1):
+      // DÖF'ü doğrulamaya gönderen uzman onu kendisi kapatabilir. Kim gönderdi, kim kapattı dof_olay ve denetimde kalır.
       return store.islem(() => {
         const yeniFoto = fotoEkle(g.fotolar, 'dof', id, g.durum === 'dogrulama' ? 'sonra' : 'once', oturum.kisi, an);
         // Her tur kendi "sonra" fotoğrafını ister: geri çevrilen ya da yeniden açılan işin eski fotoğrafı yeni kanıt değildir.
