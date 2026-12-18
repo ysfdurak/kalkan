@@ -508,6 +508,29 @@
     ""
    ],
    "gonder": "details.kart .dugmeler button"
+  },
+  {
+   "ad": "Uygunsuz çıkan forklift kanıtsız \"uygun\" olmaz",
+   "adimlar": [
+    {
+     "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'amir'}); await g('kontroller', {varlik: 'FL-05', sonuc: 'uygunsuz', tarih: new Date(Date.now() + 108e5).toISOString().slice(0, 10), not: 'Fren tutmuyor', yapan: 'Ekol Muayene'}); location.hash = '#/kontroller'; setTimeout(() => location.reload(), 80); }"
+    },
+    {
+     "bekle": 1200
+    },
+    {
+     "ac_hepsi": 1
+    },
+    {
+     "js": "() => { const s = document.querySelectorAll('details.kart select'); s[0].value = 'FL-05'; s[1].value = 'uygun'; }"
+    }
+   ],
+   "alan": "details.kart input[placeholder^=\"Kontrolü yapan\"]",
+   "degerler": [
+    "",
+    "Ekol Muayene"
+   ],
+   "gonder": "details.kart .dugmeler button"
   }
  ],
  "bos": [

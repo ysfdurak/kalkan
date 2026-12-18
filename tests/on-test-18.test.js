@@ -1,0 +1,73 @@
+// Ön test (kör test öncesi, 18 Aralık 2026) bulgularının testleri.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { AMIR, UZMAN, alan, gun, jpeg, kod, kurum } from './yardimci.mjs';
+
+const GUN_MS = 86_400_000;
+
+test('OT18-1 dört göz: DÖF\'ü doğrulamaya gönderen uzman onu kendisi kapatamaz; amir gönderince uzman kapatır', () => {
+  const { servis, saat } = alan();
+  const termin = gun(saat.an + 20 * GUN_MS);
+  const ac = () => servis.dofAc(UZMAN, { risk: 'R-06', aciklama: 'Elle taşıma için kaldırma aparatı', onlemTuru: 'muhendislik', sorumlu: AMIR.kisi, termin }).id;
+
+  const kendi = ac();
+  servis.dofDurum(UZMAN, kendi, { durum: 'dogrulama', fotolar: ['kablo-yeni'] });
+  assert.equal(kod(() => servis.dofDurum(UZMAN, kendi, { durum: 'kapandi' })), 'dort_goz');
+  assert.equal(servis.dofDetay(UZMAN, kendi).durum, 'dogrulama', 'ret işlemi yarım bırakmaz');
+  // Kendi gönderdiğini geri çevirebilir (sorumlu amir yeniden gönderir); amir gönderince aynı uzman onaylar.
+  servis.dofDurum(UZMAN, kendi, { durum: 'yapiliyor', not: 'Sorumlu amir göndersin' });
+  servis.dofDurum(AMIR, kendi, { durum: 'dogrulama', fotolar: ['kablo-yeni'] });
+  assert.equal(servis.dofDurum(UZMAN, kendi, { durum: 'kapandi' }).durum, 'kapandi');
+
+  const olagan = ac();
+  servis.dofDurum(AMIR, olagan, { durum: 'dogrulama', fotolar: ['kablo-yeni'] });
+  assert.equal(servis.dofDurum(UZMAN, olagan, { durum: 'kapandi' }).durum, 'kapandi');
+});
+
+test('OT18-1b dört göz kurumda: personel kodlu uzman (kodu e-postasından farklı) da kendi gönderdiğini kapatamaz; ikinci uzman kapatır', async (t) => {
+  const s = await kurum(t);
+  const ozet = s.app.parolaOzeti('cok-gizli-parola-1');
+  s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'can@firma.test', 'Can Demir', 'uzman', 'P-0077', ozet);
+  s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'deniz@firma.test', 'Deniz Ak', 'uzman', 'deniz@firma.test', ozet);
+  const giris = async (eposta) => { const b = s.tarayici(); assert.equal((await b('/api/giris', { eposta, parola: 'cok-gizli-parola-1' })).durum, 200); return b; };
+  const can = await giris('can@firma.test'), deniz = await giris('deniz@firma.test');
+  const r = await can('/api/riskler', { bolge: 'TP', tehlike: 'Koridorda yağ', risk: 'Kayma ve düşme', onlem: 'Yok', o: 3, f: 6, s: 7 });
+  assert.equal(r.durum, 201, JSON.stringify(r.veri));
+  const termin = new Date(Date.now() + 10 * GUN_MS + 3 * 3_600_000).toISOString().slice(0, 10);
+  const d = await can('/api/dof', { risk: r.veri.id, aciklama: 'Kaymaz zemin kaplaması', onlemTuru: 'muhendislik', sorumlu: 'ayse@firma.test', termin });
+  assert.equal(d.durum, 201, JSON.stringify(d.veri));
+  const foto = await can('/api/fotograf', jpeg('sonra'));
+  assert.equal(foto.durum, 201);
+  assert.equal((await can(`/api/dof/${d.veri.id}/durum`, { durum: 'dogrulama', fotolar: [foto.veri.id] })).durum, 200);
+  const kendi = await can(`/api/dof/${d.veri.id}/durum`, { durum: 'kapandi' });
+  assert.equal(kendi.durum, 403);
+  assert.equal(kendi.veri.kod, 'dort_goz');
+  assert.equal((await deniz(`/api/dof/${d.veri.id}/durum`, { durum: 'kapandi' })).durum, 200, 'başka uzman onaylar');
+});
+
+test('OT18-2 takvimde olmayan gün (30 Şubat, 31 Nisan) sessizce sonraki aya kaymaz: kontrol, DÖF termini ve önlem tarihi reddedilir', () => {
+  const { servis } = alan('2026-12-17T10:00:00+03:00');
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'RAF-A', sonuc: 'uygun', tarih: '2026-02-30', yapan: 'Raf firması' })), 'kural');
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'RAF-A', sonuc: 'uygun', tarih: '2026-04-31', yapan: 'Raf firması' })), 'kural');
+  assert.equal(kod(() => servis.dofAc(UZMAN, { risk: 'R-06', aciklama: 'Kaldırma aparatı alınacak', onlemTuru: 'muhendislik', sorumlu: AMIR.kisi, termin: '2027-02-30' })), 'kural');
+  const dogru = servis.dofAc(UZMAN, { risk: 'R-06', aciklama: 'Kaldırma aparatı alınacak', onlemTuru: 'muhendislik', sorumlu: AMIR.kisi, termin: '2027-02-28' });
+  assert.equal(gun(servis.dofDetay(UZMAN, dogru.id).termin), '2027-02-28');
+  assert.equal(kod(() => servis.puanGuncelle(UZMAN, 'R-06', { o: 1, f: 6, s: 7, gerekce: 'Kaldırma aparatı takıldı, elle taşıma bitti', uyariOkundu: true, onlem: { tur: 'muhendislik', aciklama: 'Kaldırma aparatı takıldı', sorumlu: AMIR.kisi, uygulama: '2026-11-31', fotolar: ['duzenli-alan'] } })), 'kanitsiz_dusus');
+});
+
+test('OT18-3 uygunsuz çıkan ekipman, kim kontrol ettiği ve ne onarıldığı yazılmadan "uygun" olmaz', () => {
+  const { servis, saat } = alan('2026-12-17T10:00:00+03:00');
+  const bugun = gun(saat.an);
+  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygunsuz', tarih: bugun, not: 'Fren tutmuyor', yapan: 'Ekol Muayene' });
+  const durum = () => servis.kontroller(UZMAN).kontroller.find((k) => k.varlik === 'FL-05').durum.durum;
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun })), 'onarim_kaniti');
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun, yapan: 'Ekol Muayene' })), 'onarim_kaniti');
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'kismen', tarih: bugun, not: 'Korna zayıf' })), 'onarim_kaniti');
+  assert.equal(durum(), 'uygunsuz', 'reddedilen kayıt durumu değiştirmez');
+  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun, yapan: 'Ekol Muayene', not: 'Fren balataları değişti, test edildi' });
+  assert.equal(durum(), 'zamaninda');
+  // Uygunsuzdan ÖNCEKİ bir güne girilen kayıt onu geçmez; kural ona bakmaz.
+  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygunsuz', tarih: bugun, not: 'Yine fren', yapan: 'Ekol Muayene' });
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: gun(saat.an - 3 * GUN_MS) })), 'kabul');
+  assert.equal(durum(), 'uygunsuz');
+});

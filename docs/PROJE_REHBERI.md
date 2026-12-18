@@ -69,7 +69,7 @@ stateDiagram-v2
   acik --> yapiliyor: amir/uzman
   acik --> dogrulama: amir/uzman + sonra fotoğrafı
   yapiliyor --> dogrulama: amir/uzman + sonra fotoğrafı
-  dogrulama --> kapandi: yalnız uzman
+  dogrulama --> kapandi: yalnız uzman, doğrulamaya gönderen kişi değilse (dört göz)
   dogrulama --> yapiliyor: uzman geri çevirir (not zorunlu)
   kapandi --> yapiliyor: sistem (konu 30 gün içinde geri geldi)
 ```
@@ -116,6 +116,7 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | `uretici.test.js` | Altı hikâye deseni veride; aynı tohum aynı veri; kapanmış DÖF penceresinde bağlı bildirim yok (3 farklı gün kaymasıyla); gelecekte kayıt yok |
 | `tarama18.test.js` | Aralık 2026 taraması: anonim bildirenin adı hiçbir kayıtta yok, bugün tarihli kontrol 24 saatin hepsinde sayılır, puan düşürme ve doğrulama kuralları atlanamaz, bildirim sınırı bir telefonu durdurur ötekini durdurmaz |
 | `tarama18-yeniden.test.js`, `tarayici/kuyruk_test.py` | Yeniden denetim: eşzamanlı yükleme sınırı, çizim kodu kanıt sayılmaz, eski sürüm izleri, JPEG sonundaki konum verisi; bekleyen bildirimin metni kaybolmaz ve başkasının adıyla gitmez |
+| `on-test-18.test.js` | Kör test ön testi (18 Aralık 2026): dört göz (gönderen kapatamaz, personel kodlu uzman dahil), takvimde olmayan gün, uygunsuz ekipmanın kanıtsız "uygun"a dönmemesi |
 | `tests/ekran/ekran.json` | Tarayıcıda ekran testleri (her PR'da): ekranlar arası sayı eşitliği, boş ve geçersiz form, rastgele kullanım, telefon düzeni |
 | `api.test.js` | Güvenlik başlıkları, dizin gezme yok, başka siteden istek reddi, roller (çalışan risk kaydını göremez, amir puan değiştiremez), demo IP sınırı, kurum girişi ve çıkışı, bildirim kodu, JPEG'den EXIF/GPS'in silinmesi, bağlanmamış fotoğrafın 1 gün sonra silinmesi, MCP anahtarı ve salt okuma |
 | `tests/tarayici/duman_test.py` | Dört rolün ana sayfası üç görünümde (masaüstü, koyu, telefon) açılır; konsol hatası, CSP ihlali, yatay taşma yok |
@@ -332,6 +333,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-18 | 0.4.1 | Kör test ön testi: dört göz (DÖF'ü doğrulamaya gönderen kişi onu kapatamaz; uzman açıp kendi fotoğrafıyla gönderip kapatabiliyordu), uygunsuz çıkan ekipman kontrolü yapan ve onarım notu yazılmadan "uygun"a dönmez, 30 Şubat gibi takvimde olmayan gün kontrol, termin ve önlem tarihinde reddedilir (önceden sonraki aya kayıyordu), MCP talimatı serbest metinlerin veri olduğunu söyler (girişsiz QR metni istem enjeksiyonu). `tests/on-test-18.test.js` |
 | 2026-12-17 | 0.4.0 | Yöntem kararları: Fine-Kinney etiketleri Türkiye tablosu (Ankara ders notu), kurum kendi tablosunu yükler, anlamı değişen basamaktaki riskler uzmana bir kez listelenir (puan değişmez); eşikler için uzman yetkili Ayarlar ekranı (denetim kaydı, md. 12(2)(ç) kapatılamaz); esaslı riske 90 günden uzak termin uyarısı; puan kaydında değerlendirme ekibi (RD Yön. md. 6); NACE → tehlike sınıfı ve RD geçerlilik tarihi (md. 12(1)), panoda geri sayım. Demo verisi yeniden üretilir (üretici 3) |
 | 2026-12-17 | 0.3.3 | Yöntem uygunluğu denetimi: her ramak kala RD Yön. md. 12(2)(ç) gözden geçirme önerisi üretir (3/90 eğilim uyarısı olarak kalır); "tolerans gösterilemez" riske uzun terminli DÖF uyarı ve gerekçe ister, eylem metni K&W 1976'ya uygun; periyodik kontrol takvim ayıyla (artık yıl); kaza bildirimi dayanağı md. 14/2-a; eşiklerin ekrandan değiştirilebildiği iddiası kaldırıldı; şiddet etiketlerinin kaynağı düzeltildi (KIYAS.md §1b, §5). Demo verisi yeniden üretilir (üretici 2) |
 | 2026-12-02 | 0.3.0 | Kuruma hazır paket: bağlantısız bildirim, OIDC, Excel'e aktarma, web kancası, yedek, sürüm geçişi testi, /healthz sürüm; yük testi ve bulduğu alan kapatma hatası (§9c) |

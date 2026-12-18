@@ -894,7 +894,7 @@ function kontrolFormu(kontroller) {
   const tarihG = el('input', { type: 'date', value: isoGun(), max: isoGun() });
   const sonuc = el('select', { required: true }, [['', 'Sonuç seç'], ['uygun', 'Uygun'], ['kismen', 'Kısmen uygun'], ['uygunsuz', 'Uygunsuz']].map(([v, a]) => el('option', { value: v }, a)));
   const yapan = el('input', { type: 'text', maxlength: 80, placeholder: 'Kontrolü yapan kişi / firma' });
-  const not = el('input', { type: 'text', maxlength: 300, placeholder: 'Bulgu (uygunsuz ya da kısmen uygunsa zorunlu)' });
+  const not = el('input', { type: 'text', maxlength: 300, placeholder: 'Bulgu ya da onarım (uygunsuz, kısmen ya da son kontrolü uygunsuz ekipmanda zorunlu)' });
   const foto = fotoSecici({ etiket: 'Rapor fotoğrafı (isteğe bağlı)', enCok: 1 });
   const hata = hataKutusu();
   const d = el('button', { class: 'dugme', type: 'button', onclick: () => islem(d, hata, async () => {
