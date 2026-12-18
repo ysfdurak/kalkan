@@ -39,7 +39,7 @@ test('K1 amir yalnız kendine atanan DÖF\'ü görür ve yürütür (liste, ayr�
   assert.equal(servis.dofDurum(AMIR, d, { durum: 'yapiliyor' }).durum, 'yapiliyor');
 });
 
-test('K1b uzman DÖF sorumlusunu değiştirir: olay geçmişi ve denetimde eski/yeni; amir ve müdür değiştiremez; dört göz bozulmaz', () => {
+test('K1b uzman DÖF sorumlusunu değiştirir: olay geçmişi ve denetimde eski/yeni; amir ve müdür değiştiremez', () => {
   const { servis, store, saat } = alan();
   const termin = gun(saat.an + 20 * GUN_MS);
   const d = servis.dofAc(UZMAN, { risk: 'R-06', aciklama: 'Kaldırma aparatı takılacak', onlemTuru: 'muhendislik', sorumlu: AMIR.kisi, termin }).id;
@@ -58,7 +58,7 @@ test('K1b uzman DÖF sorumlusunu değiştirir: olay geçmişi ve denetimde eski/
   assert.deepEqual(JSON.parse(den.ayrinti), { eski: AMIR.kisi, yeni: AMIR2.kisi, gerekce: 'Ayşe yıllık izinde' });
   assert.equal(kod(() => servis.dofDetay(AMIR, d)), 'yetki', 'eski sorumlu artık görmez');
   assert.equal(servis.dofDetay(AMIR2, d).sorumlu, AMIR2.kisi);
-  // Sorumlu değişikliği "doğrulamaya gönderen"i değiştirmez: devreden uzman göndermediği işi onaylar.
+  // Devirden sonra uzman doğrulamadaki işi onaylar.
   assert.equal(servis.dofDurum(UZMAN, d, { durum: 'kapandi' }).durum, 'kapandi');
   assert.equal(kod(() => servis.dofSorumlu(UZMAN, d, { sorumlu: AMIR.kisi })), 'kural', 'kapanmış DÖF devredilmez');
 });

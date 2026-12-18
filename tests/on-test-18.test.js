@@ -5,26 +5,25 @@ import { AMIR, UZMAN, alan, gun, jpeg, kod, kurum } from './yardimci.mjs';
 
 const GUN_MS = 86_400_000;
 
-test('OT18-1 dört göz: DÖF\'ü doğrulamaya gönderen uzman onu kendisi kapatamaz; amir gönderince uzman kapatır', () => {
-  const { servis, saat } = alan();
+test('OT18-1 dört göz kullanıcı kararıyla geri alındı (0.5.1): DÖF\'ü doğrulamaya gönderen uzman onu kendisi kapatır; kim gönderdi, kim kapattı geçmişte kalır', () => {
+  const { servis, store, saat } = alan();
   const termin = gun(saat.an + 20 * GUN_MS);
   const ac = () => servis.dofAc(UZMAN, { risk: 'R-06', aciklama: 'Elle taşıma için kaldırma aparatı', onlemTuru: 'muhendislik', sorumlu: AMIR.kisi, termin }).id;
 
   const kendi = ac();
   servis.dofDurum(UZMAN, kendi, { durum: 'dogrulama', fotolar: ['kablo-yeni'] });
-  assert.equal(kod(() => servis.dofDurum(UZMAN, kendi, { durum: 'kapandi' })), 'dort_goz');
-  assert.equal(servis.dofDetay(UZMAN, kendi).durum, 'dogrulama', 'ret işlemi yarım bırakmaz');
-  // Kendi gönderdiğini geri çevirebilir (sorumlu amir yeniden gönderir); amir gönderince aynı uzman onaylar.
-  servis.dofDurum(UZMAN, kendi, { durum: 'yapiliyor', not: 'Sorumlu amir göndersin' });
-  servis.dofDurum(AMIR, kendi, { durum: 'dogrulama', fotolar: ['kablo-yeni'] });
-  assert.equal(servis.dofDurum(UZMAN, kendi, { durum: 'kapandi' }).durum, 'kapandi');
+  assert.equal(servis.dofDurum(UZMAN, kendi, { durum: 'kapandi' }).durum, 'kapandi', 'gönderen uzman kapatır');
+  const olaylar = store.all("SELECT kim, yeni FROM dof_olay WHERE dof = ? AND yeni IN ('dogrulama', 'kapandi') ORDER BY id", kendi);
+  assert.deepEqual(olaylar.map((o) => ({ ...o })), [{ kim: UZMAN.kisi, yeni: 'dogrulama' }, { kim: UZMAN.kisi, yeni: 'kapandi' }], 'kim gönderdi, kim kapattı geçmişte');
 
+  // Olağan akış değişmedi: amir gönderir, uzman kapatır; amir kapatamaz.
   const olagan = ac();
   servis.dofDurum(AMIR, olagan, { durum: 'dogrulama', fotolar: ['kablo-yeni'] });
+  assert.notEqual(kod(() => servis.dofDurum(AMIR, olagan, { durum: 'kapandi' })), 'kabul', 'amir kapatamaz');
   assert.equal(servis.dofDurum(UZMAN, olagan, { durum: 'kapandi' }).durum, 'kapandi');
 });
 
-test('OT18-1b dört göz kurumda: personel kodlu uzman (kodu e-postasından farklı) da kendi gönderdiğini kapatamaz; ikinci uzman kapatır', async (t) => {
+test('OT18-1b kurumda (dört göz geri alındı): personel kodlu uzman (kodu e-postasından farklı) kendi gönderdiğini API\'den kapatır', async (t) => {
   const s = await kurum(t);
   const ozet = s.app.parolaOzeti('cok-gizli-parola-1');
   s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'can@firma.test', 'Can Demir', 'uzman', 'P-0077', ozet);
@@ -40,9 +39,8 @@ test('OT18-1b dört göz kurumda: personel kodlu uzman (kodu e-postasından fark
   assert.equal(foto.durum, 201);
   assert.equal((await can(`/api/dof/${d.veri.id}/durum`, { durum: 'dogrulama', fotolar: [foto.veri.id] })).durum, 200);
   const kendi = await can(`/api/dof/${d.veri.id}/durum`, { durum: 'kapandi' });
-  assert.equal(kendi.durum, 403);
-  assert.equal(kendi.veri.kod, 'dort_goz');
-  assert.equal((await deniz(`/api/dof/${d.veri.id}/durum`, { durum: 'kapandi' })).durum, 200, 'başka uzman onaylar');
+  assert.equal(kendi.durum, 200, JSON.stringify(kendi.veri));
+  assert.equal((await deniz(`/api/dof/${d.veri.id}`)).veri.durum, 'kapandi', 'öbür uzman kapanmış görür');
 });
 
 test('OT18-2 takvimde olmayan gün (30 Şubat, 31 Nisan) sessizce sonraki aya kaymaz: kontrol, DÖF termini ve önlem tarihi reddedilir', () => {
