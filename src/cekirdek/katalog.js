@@ -5,6 +5,7 @@
 // YASAL SAYILAR: Kontrol periyotları ve Fine-Kinney sınırları Türkiye'de yaygın kullanılan değerlerdir, ama mevzuat ve
 // iş yerinin kendi risk değerlendirmesi esastır. Hepsi bu dosyada, kaynak notuyla durur; yayından önce bir İSG uzmanı
 // onaylamalıdır (docs/PROJE_REHBERI.md → "Doğrulanacaklar").
+import evren from '../evren/evren.json' with { type: 'json' };
 
 /**
  * Yerleşim planı: 1000 × 600 birimlik çizim (SVG viewBox). Her bölge bir dikdörtgendir.
@@ -175,15 +176,17 @@ export const KATEGORILER = [
 ];
 
 /** Kişiler. Arıza Defteri'nin şefleri burada vardiya amiri; İSG uzmanı ve depo müdürü Kalkan'a özgü. */
+// Kişiler ortak evrenden gelir (src/evren/evren.json, kaynak ysfdurak.com/sablonlar/evren): Gebze'nin vardiya amirleri,
+// İSG uzmanı, depo müdürü ve operatörleri. Kodlar ve unvanlar bütün projelerde aynıdır.
+const kisi = (kod) => evren.kisiler.find((k) => k.kod === kod);
 export const KISILER = [
-  { kod: 'K-AKOC', ad: 'Ayşe Koç', rol: 'amir', vardiya: 1 },
-  { kod: 'K-TOZTURK', ad: 'Tolga Öztürk', rol: 'amir', vardiya: 2 },
-  { kod: 'K-SARSLAN', ad: 'Selin Arslan', rol: 'amir', vardiya: 3 },
-  { kod: 'K-ESAHIN', ad: 'Elif Şahin', rol: 'uzman', unvan: 'İSG uzmanı (B sınıfı)' },
-  { kod: 'K-NBOZKURT', ad: 'Nihat Bozkurt', rol: 'mudur', unvan: 'Depo müdürü (işveren vekili)' },
-  ...['Ali Yılmaz', 'Mehmet Kurt', 'Fatma Doğan', 'Kemal Aksoy', 'Cem Öz', 'Gülay Erdem', 'İsmail Uçar', 'Sibel Avcı']
-    .map((ad, i) => ({ kod: `K-O${String(i + 1).padStart(2, '0')}`, ad, rol: 'calisan' })),
+  ...evren.kisiler.filter((k) => k.depo === 'GBZ' && k.rol === 'vardiya_amiri').map((k) => ({ kod: k.kod, ad: k.ad, rol: 'amir', vardiya: k.vardiya })),
+  { kod: 'K-ESAHIN', ad: kisi('K-ESAHIN').ad, rol: 'uzman', unvan: kisi('K-ESAHIN').unvan },
+  { kod: 'K-NBOZKURT', ad: kisi('K-NBOZKURT').ad, rol: 'mudur', unvan: kisi('K-NBOZKURT').unvan },
+  ...evren.kisiler.filter((k) => k.depo === 'GBZ' && k.rol === 'operator').map((k) => ({ kod: k.kod, ad: k.ad, rol: 'calisan' })),
 ];
+/** Evrendeki bir kişinin adı (örnek veride geçen işveren, temsilci, hekim). */
+export const evrenAd = (kod) => kisi(kod).ad;
 
 /** Roller ve yapabildikleri. Sunucu her istekte buna bakar (arayüzdeki gizleme güvenlik sayılmaz). */
 export const ROLLER = {
