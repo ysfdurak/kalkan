@@ -481,7 +481,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if (yontem !== 'POST') return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
     const g = await readJson(req);
     let m;
-    if ((m = /^\/api\/bildirimler\/(B-\d{4,5})\/isle$/.exec(path))) return json(res, 200, servis.bildirimIsle(oturum, m[1], g));
+    if ((m = /^\/api\/bildirimler\/([AB]-\d{4,5})\/isle$/.exec(path))) return json(res, 200, servis.bildirimIsle(oturum, m[1], g));
     if (path === '/api/riskler') return json(res, 201, servis.riskEkle(oturum, g));
     if ((m = /^\/api\/riskler\/(R-\d{2,3})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
     if ((m = /^\/api\/riskler\/(R-\d{2,3})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
