@@ -70,7 +70,7 @@ Windows-1254, Excel .xlsx; şablon ekranda). Ayrıntı: `kurulum/KURULUM.md`.
 
 **QR bağlantısı:** `https://kalkan.firma.local/#/bildir?kod=<BILDIRIM_KODU>`. Bölge başına ayrı QR basmak isterseniz aynı bağlantı yeterli; bölge formda seçilir. **Ortak cihaz** (vardiyanın ortak tableti, kiosk): bağlantının sonuna `&ortak=1` ekleyin; o cihazda takip kodu saklanmaz, yalnız gönderince bir kez görünür ve "Durumuna bak" kodu adres çubuğuna yazmaz.
 
-**Giriş sınırı:** 15 dakikada hesap başına 10, dış IP başına 100 yanlış parola. Depoda herkes aynı dış IP'den çıktığı için IP sınırı yalnız toplu taramaya karşıdır; tek hesaba kaba kuvveti hesap sınırı durdurur. Hesap kilitlenince ileti "bu hesap için" der ve denetim kaydına `Hesap kilitlendi` satırı düşer (hesap varsa). **Anonim ramak kala saati:** amir, müdür ve MCP 15 dakikaya yuvarlanmış saati görür; tam saati İSG uzmanı görür.
+**Giriş sınırı:** 15 dakikada hesap başına 10, dış IP başına 100 yanlış parola. Depoda herkes aynı dış IP'den çıktığı için IP sınırı yalnız toplu taramaya karşıdır; tek hesaba kaba kuvveti hesap sınırı durdurur. Hesap kilitlenince ileti "bu hesap için" der ve denetim kaydına `Hesap kilitlendi` satırı düşer (hesap varsa). Ağ sınırı dolduğunda doğru parola yine girer; yalnız yanlış parola bekler (ve hesap sayacına sayılır). İSG uzmanı kilidi **Ayarlar → Kilitli hesaplar**'dan açabilir (kendi kilidini açamaz); açma denetim kaydına `Hesap kilidi açıldı` diye yazılır. Kilit sayaçları bellektedir: sunucu yeniden başlarsa bütün kilitler açılır. **Anonim ramak kala saati:** amir, müdür ve MCP 15 dakikaya yuvarlanmış saati görür; tam saati İSG uzmanı görür.
 
 **Fotoğraflar** `/data/foto/` altındadır. Konum ve cihaz bilgisi (EXIF, PNG metin parçaları) diske yazılmadan önce silinir. Bağlanmamış yüklemeler 1 gün, kapanmış kayıtların fotoğrafları `FOTO_SAKLAMA_GUN` (varsayılan 730) gün sonra silinir.
 
@@ -107,7 +107,7 @@ Risk kaydı (**Risk kaydı → Excel'e aktar**, `/api/disa/riskler.csv`) ve DÖF
 
 ### Web kancası
 
-`.env`: `KANCA_URL=https://…` ve `KANCA_SIRRI=$(openssl rand -hex 32)`. Olaylar: `bildirim_alindi` (`id, takip, tur, kategori, bolge`; bildiren adı **gönderilmez**) , `dof_acildi` (`id, risk, onlemTuru, sorumlu, termin`) ve `dof_sorumlu_degisti` (`id, sorumlu, eski`). Biçim, imza doğrulama örneği ve teslim kuralları: kurum paketi README → "Web kancası".
+`.env`: `KANCA_URL=https://…` ve `KANCA_SIRRI=$(openssl rand -hex 32)`. Olaylar: `bildirim_alindi` (`id, takip, tur, kategori, bolge`; bildiren adı **gönderilmez**) , `dof_acildi` (`id, risk, onlemTuru, sorumlu, termin`) ve `dof_sorumlu_degisti` (`id, sorumlu, eski`). **Anonim ramak kala** (ad yazılmamış) olayı anında değil, 15 dakikalık dilimin sonunda (ör. 14:37'deki bildirim 14:45'te) o dilimin öteki anonim bildirimleriyle birlikte gider; gövdedeki `zaman` da dilim sonudur. Böylece kurumun kanalında varış saati, amire gösterilen yuvarlanmış saatten fazlasını vermez. Bekleyen olay veritabanında durur; sunucu yeniden başlarsa vadesi gelince gönderilir. Adlı bildirimler ve DÖF olayları hemen gider. Biçim, imza doğrulama örneği ve teslim kuralları: kurum paketi README → "Web kancası".
 
 ### Yedek ve geri yükleme
 

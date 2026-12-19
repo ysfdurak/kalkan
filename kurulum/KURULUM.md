@@ -77,7 +77,7 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 |---|---|
 | Veri nerede? | `/data` Docker biriminde (kalkan.db ve fotoğraflar; fotoğraflarda konum/cihaz bilgisi silinir). |
 | Yedek | Birimi yedekleyin: `docker run --rm -v kalkan_kalkan-data:/v -v $PWD:/y alpine tar czf /y/kalkan-yedek.tgz -C /v .` |
-| Dışarıya ne gider? | Hiçbir şey. İsteğe bağlı web kancası (`KANCA_URL`) tanımlanırsa yalnız oraya olay gönderilir. |
+| Dışarıya ne gider? | Hiçbir şey. İsteğe bağlı web kancası (`KANCA_URL`) tanımlanırsa yalnız oraya olay gönderilir (anonim ramak kala 15 dakikalık dilim sonunda toplu). |
 | Kap güvenliği | Kök dosya sistemi salt okunur, Linux yetkileri kapalı, yetki yükseltme yok, bellek ve süreç sınırlı (`compose.yml`). |
 | Güncelleme | `.env`'de `SURUM`'u yeni sürüme yazın → `docker compose pull && docker compose up -d` (internetsiz: yeni imaj arşivini `docker load`). Veri birimi korunur. |
 | Claude bağlantısı (MCP) | Varsayılan **kapalı** (`MCP_ENABLED=false`). Açılırsa erişim anahtarla; ayrıntı depodaki `docs/MCP.md`. |
