@@ -21,6 +21,8 @@ const metin = (v, ad, { min = 0, max = 600 } = {}) => {
   return s;
 };
 const sayiMi = (v) => typeof v === 'number' && Number.isFinite(v);
+/** Bildirim numarası: adlı bildirim ve bulgu B-0001…, anonim ramak kala A-0001… (19 Aralık 2026'dan önceki anonimler B- kalır). */
+export const BILDIRIM_NO = /^[AB]-\d{4,5}$/;
 const GECIKME_MS = 5 * 60_000; // telefon saati ile varış arasında bundan kısa fark bağlantısızlık sayılmaz
 const json = (s, varsayilan) => { try { return JSON.parse(s); } catch { return varsayilan; } };
 /**
@@ -219,6 +221,13 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   const ANONIM_SAAT_MS = 15 * 60_000;
   const anonimMi = (b) => b.tur === 'ramak_kala' && !b.bildiren;
   const bildirimSaati = (oturum, b, t = b.tarih) => (anonimMi(b) && oturum?.rol !== 'uzman' && t != null ? Math.floor(t / ANONIM_SAAT_MS) * ANONIM_SAAT_MS : t);
+  /**
+   * Uzman dışındakilere giden liste ekranda görünen saate göre sıralanır (yeniden eskiye; artan = true eskiden yeniye). Tam saate
+   * göre sıra, yuvarlanmış anonim satırı adlıların tam saatleri arasına yerleştirip 15 dakikalık yuvarlamayı deliyordu
+   * (karar 19 Aralık 2026, "anonime ayrı seri" ile birlikte). Eşitlikte numara: sıra tam saatten bilgi taşımaz.
+   */
+  const gorunenSira = (oturum, liste, { artan = false } = {}) => (oturum?.rol === 'uzman' ? liste
+    : [...liste].sort((a, b) => (artan ? 1 : -1) * ((a.tarih - b.tarih) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))));
   const bildirimOzet = (b, oturum, { kisiler = true } = {}) => ({
     id: b.id, tur: b.tur, etiket: b.etiket.split(','), kategori: b.kategori, kategoriAd: KATEGORILER.find((k) => k.kod === b.kategori)?.ad,
     bolge: b.bolge, bolgeAd: bolgeAl(b.bolge)?.ad ?? b.bolge, x: b.x, y: b.y, aciklama: b.aciklama, tarih: bildirimSaati(oturum, b), durum: b.durum, risk: b.risk,
@@ -287,7 +296,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
    */
   function ayniOlay(oturum, b, g, an) {
     const asilId = String(g.asil ?? '').trim().toUpperCase();
-    if (!/^B-\d{4,5}$/.test(asilId)) throw new KuralHatasi('Aynı olayın önceki bildirimini seçin (B-0000).');
+    if (!BILDIRIM_NO.test(asilId)) throw new KuralHatasi('Aynı olayın önceki bildirimini seçin (B-0000 ya da anonimse A-0000).');
     if (asilId === b.id) throw new KuralHatasi('Bildirim kendisiyle birleştirilemez.');
     const asil = store.get('SELECT * FROM bildirim WHERE id = ?', asilId);
     if (!asil) throw new KuralHatasi(`${asilId} bulunamadı.`, { durum: 404 });
@@ -521,7 +530,9 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       // ise personel kodu olabilir. Yalnız koda bakınca kodlu her amirin bulgusu 403 alıyordu (gece yük testi, 18 Aralık 2026).
       if (bildiren && g.yazan != null && g.yazan !== bildiren && g.yazan !== oturum.eposta) throw new KuralHatasi('Bu bildirimi başka biri yazdı; o kişi giriş yapınca gönderilir.', { durum: 403, kod: 'baska_kisi' });
       const yaz = () => store.islem(() => {
-        const id = store.sonrakiId('bildirim', 'B-', 4);
+        // Anonim ramak kala kendi serisini alır (A-0001…; karar 19 Aralık 2026): tek seride numarası, öncesindeki ve sonrasındaki
+        // adlı bildirimlerin tam saatleri arasına sıkışıp 15 dakikalık yuvarlamayı deliyordu. Eski kayıtlar numarasını korur.
+        const id = store.sonrakiId('bildirim', anonimMi({ tur, bildiren }) ? 'A-' : 'B-', 4);
         const takip = yeniTakip();
         store.run(`INSERT INTO bildirim (id, takip, tur, etiket, kategori, bolge, x, y, aciklama, bildiren, tarih, durum, istemci_id)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'yeni', ?)`, id, takip, tur, etiket, g.kategori, bolge.kod, x, y, aciklama, bildiren, an, istemciId);
@@ -573,7 +584,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (q.risk) { kosul.push('risk = ?'); p.push(String(q.risk)); }
       const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
       const satirlar = store.all(`SELECT * FROM bildirim ${kosul.length ? 'WHERE ' + kosul.join(' AND ') : ''} ORDER BY tarih DESC LIMIT ?`, ...p, limit);
-      return { bildirimler: satirlar.map((b) => bildirimOzet(b, oturum)) };
+      return { bildirimler: gorunenSira(oturum, satirlar.map((b) => bildirimOzet(b, oturum))) };
     },
 
     /**
@@ -635,7 +646,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           yeni: { o: p.yeni_o, f: p.yeni_f, s: p.yeni_s, R: puan(p.yeni_o, p.yeni_f, p.yeni_s) }, gerekce: p.gerekce, dof: p.dof, yeniOnlem: p.yeni_onlem,
           kanitlar: json(p.kanitlar, []), onaylayan: kisiAdi(p.onaylayan), ekip: ekipOzet(json(p.ekip, []) || []),
         })),
-        bildirimler: store.all('SELECT * FROM bildirim WHERE risk = ? ORDER BY tarih DESC LIMIT 30', id).map((b) => bildirimOzet(b, oturum)),
+        bildirimler: gorunenSira(oturum, store.all('SELECT * FROM bildirim WHERE risk = ? ORDER BY tarih DESC LIMIT 30', id).map((b) => bildirimOzet(b, oturum))),
         doflar: store.all('SELECT * FROM dof WHERE risk = ? ORDER BY olusturma DESC', id).filter((d) => dofGorur(oturum, d)).map((d) => ({ ...dofOzet(d, an), dayanakNedeni: d.durum === 'kapandi' ? dayanakNedeni(d, an) : undefined })),
         kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
       };
@@ -955,8 +966,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           const enYuksek = br.reduce((m, r) => (r.R > (m?.R ?? -1) ? r : m), null);
           return { ...b, enYuksekR: enYuksek?.R ?? 0, sinif: enYuksek ? sinif(enYuksek.R).kod : 'onemsiz', riskSayisi: br.length };
         }),
-        noktalar: store.all("SELECT id, tur, etiket, x, y, bolge, tarih, durum, aciklama, bildiren FROM bildirim WHERE x IS NOT NULL AND ayni_olay IS NULL AND (tarih >= ? OR durum = 'yeni') ORDER BY tarih", an - 30 * GUN)
-          .map(({ bildiren, ...b }) => ({ ...b, etiket: b.etiket.split(','), tarih: bildirimSaati(oturum, { ...b, bildiren }) })),
+        noktalar: gorunenSira(oturum, store.all("SELECT id, tur, etiket, x, y, bolge, tarih, durum, aciklama, bildiren FROM bildirim WHERE x IS NOT NULL AND ayni_olay IS NULL AND (tarih >= ? OR durum = 'yeni') ORDER BY tarih", an - 30 * GUN)
+          .map(({ bildiren, ...b }) => ({ ...b, etiket: b.etiket.split(','), tarih: bildirimSaati(oturum, { ...b, bildiren }) })), { artan: true }),
         varliklar: kat().varliklar.filter((v) => v.x != null).map((v) => ({ kod: v.kod, ad: v.ad, x: v.x, y: v.y, tur: v.tur, durum: varlikDurumu(v, an).durum.durum })),
         isaretler: kat().isaretler,
       };
@@ -1015,9 +1026,13 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
       // Anonim bildirimin denetim satırı da saati ele verir: müdür için aynı 15 dakikalık yuvarlama (uzman tam saati görür).
       const anonimSatir = (d) => d.eylem === 'bildirim_eklendi' && d.kim === 'anonim' && oturum.rol !== 'uzman';
-      return { kayitlar: store.all('SELECT * FROM denetim ORDER BY tarih DESC, id DESC LIMIT ?', limit).map((d) => ({
-        ...d, kim: kisiAdi(d.kim) || d.kim, ayrinti: json(d.ayrinti, null), ...(anonimSatir(d) ? { tarih: Math.floor(d.tarih / ANONIM_SAAT_MS) * ANONIM_SAAT_MS, saatYaklasik: true } : {}),
-      })) };
+      // Müdüre satır numarası (id) gitmez ve satırlar görünen saate göre sıralanır: ardışık numara ya da tam saat sırası,
+      // anonim satırın adlı satırlar arasındaki yerini, dolayısıyla tam saatini verirdi (karar 19 Aralık 2026).
+      const uzman = oturum.rol === 'uzman';
+      const kayitlar = store.all('SELECT * FROM denetim ORDER BY tarih DESC, id DESC LIMIT ?', limit).map(({ id, ...d }) => ({
+        ...(uzman ? { id } : {}), ...d, kim: kisiAdi(d.kim) || d.kim, ayrinti: json(d.ayrinti, null), ...(anonimSatir(d) ? { tarih: Math.floor(d.tarih / ANONIM_SAAT_MS) * ANONIM_SAAT_MS, saatYaklasik: true } : {}),
+      }));
+      return { kayitlar: uzman ? kayitlar : kayitlar.sort((a, b) => b.tarih - a.tarih) };
     },
   };
 }

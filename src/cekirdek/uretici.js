@@ -242,8 +242,11 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
       store.run('INSERT INTO risk (id, bolge, tehlike, risk, onlem, o, f, s, kontrol, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         x.kod, x.bolge, x.tehlike, x.risk, x.onlem, g.o, g.f, g.s, JSON.stringify(x.kontrol), t(365, 9));
     }
-    bildirimler.forEach((b, i) => {
-      b.id = `B-${String(i + 1).padStart(4, '0')}`;
+    // Anonim ramak kala kendi serisini alır (A-0001…), adlılar B- (karar 19 Aralık 2026; sunucudaki bildirimEkle ile aynı).
+    const no = { A: 0, B: 0 };
+    bildirimler.forEach((b) => {
+      const seri = b.tur === 'ramak_kala' && !b.bildiren ? 'A' : 'B';
+      b.id = `${seri}-${String(++no[seri]).padStart(4, '0')}`;
       store.run(`INSERT INTO bildirim (id, takip, tur, etiket, kategori, bolge, x, y, aciklama, bildiren, tarih, durum, risk, uzman_notu, islem_tarihi, isleyen)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       b.id, takip(), b.tur, b.etiket, b.kategori, b.bolge, b.x, b.y, b.aciklama, b.bildiren, b.tarih, b.durum, b.risk, b.not ?? null, b.islem ?? null, b.isleyen ?? null);
