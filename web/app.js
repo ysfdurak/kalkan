@@ -410,7 +410,7 @@ SAYFALAR[''] = async (main) => {
   main.append(sayfaBasi('Kimin gözünden bakmak istersin?', 'Rolü istediğin an üstteki menüden değiştirebilirsin. Aynı veriye dört farklı iş açısından bakılır.'));
   const ROL_ACIKLAMA = {
     calisan: ['Çalışan', 'Telefondan ramak kala bildir, takip koduyla ne olduğunu gör. Risk kaydını görmez.'],
-    amir: ['Vardiya amiri', 'Saha turunda bulgu aç, sana atanan DÖF\'leri yürüt, periyodik kontrol gir.'],
+    amir: ['Operasyon yöneticisi', 'Saha turunda bulgu aç, sana atanan DÖF\'leri yürüt, periyodik kontrol gir.'],
     uzman: ['İSG uzmanı', 'Bildirimleri riske bağla, puanı kanıtla güncelle, DÖF aç ve doğrula.'],
     mudur: ['Depo müdürü', 'Karar gerektirenleri tek ekranda gör: esaslı riskler, geciken işler, eğilim.'],
   };
@@ -583,7 +583,7 @@ SAYFALAR.bugun = async (main) => {
   const [p, b5] = await Promise.all([api('pano'), api('bildirimler?durum=yeni&etiket=5s')]);
   const benim = p.doflar.filter((d) => d.sorumlu === kisiKodu() && d.durum !== 'kapandi');
   const digerleri = p.doflar.filter((d) => d.sorumlu !== kisiKodu() && d.durum !== 'kapandi');
-  main.append(sayfaBasi(`Bugün · ${D.oturum.ad}`, 'Sana atanmış işler. Başka bir amire verilmesi gereken iş için İSG uzmanına söyle; sorumluyu o değiştirir.', el('a', { class: 'dugme', href: '#/bildir' }, 'Saha turu bulgusu aç')));
+  main.append(sayfaBasi(`Bugün · ${D.oturum.ad}`, 'Sana atanmış işler. Başka bir yöneticiye verilmesi gereken iş için İSG uzmanına söyle; sorumluyu o değiştirir.', el('a', { class: 'dugme', href: '#/bildir' }, 'Saha turu bulgusu aç')));
   main.append(bolum('Sana atanmış faaliyetler', 'DÖF "yapıldı" demekle kapanmaz: "sonra" fotoğrafıyla doğrulamaya gönderirsin, uzman onaylar.',
     benim.length ? el('ul', { class: 'liste' }, benim.map((d) => dofSatiri(d, true))) : el('p', { class: 'bos' }, 'Sana atanmış açık iş yok.')));
   const kalicilik = p.doflar.filter((d) => d.kalicilikBekliyor);
@@ -618,7 +618,7 @@ SAYFALAR.masa = async (main) => {
     dogrulama.length ? el('ul', { class: 'liste' }, dogrulama.map((d) => dofSatiri(d, true))) : el('p', { class: 'bos' }, 'Onay bekleyen faaliyet yok.')));
 };
 
-function kisiKodu() { return D.demo ? { amir: 'K-AKOC', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT', calisan: 'K-O01' }[D.oturum.rol] : D.oturum.kisi; }
+function kisiKodu() { return D.demo ? { amir: 'K-SKARA', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT', calisan: 'K-O01' }[D.oturum.rol] : D.oturum.kisi; }
 
 /** Bir bildirimin satırı; isle: uzman işlem formu; kapat5S: amir kapatma. */
 function bildirimSatiri(b, { isle = false, riskler = [], kapat5S = false, oncekiler = [] } = {}) {
@@ -736,7 +736,7 @@ function dofSatiri(d, eylem) {
     el('div', { class: 'satir-bas' }, el('a', { href: `#/dof/${d.id}` }, el('b', {}, d.id)), dofRozet(d), el('span', { class: 'soluk kucuk' }, `${d.risk} · ${d.sorumluAd} · termin ${tarih(d.termin)}`),
       d.onlemTuruAd ? el('span', { class: `rozet ${['idari', 'kkd'].includes(d.onlemTuru) ? 'uyari' : 'ana'}`, title: 'Kontrol hiyerarşisindeki yeri' }, d.onlemTuruAd) : null,
       d.yenidenAcilma ? el('span', { class: 'rozet kotu' }, `${d.yenidenAcilma} kez yeniden açıldı`) : null,
-      d.sorumluGecersiz ? el('span', { class: 'rozet kotu', title: 'Sorumlu artık vardiya amiri değil' }, 'Sorumlu yok: devret') : null),
+      d.sorumluGecersiz ? el('span', { class: 'rozet kotu', title: 'Sorumlu artık operasyon yöneticisi değil' }, 'Sorumlu yok: devret') : null),
     el('p', {}, d.aciklama), geriCevirmeNotu(d), d.durum === 'dogrulama' ? fotoSira(d.fotolar) : null);
   if (eylem) li.append(dofEylemleri(d));
   return li;
@@ -833,7 +833,7 @@ function puanFormu(r) {
   // Önlem kaydı (GH-016): metin yetmez; sorumlu, uygulama tarihi ve "sonra" fotoğrafı zorunlu.
   const onlemMetin = el('input', { type: 'text', maxlength: 300, placeholder: 'Ne yapıldı, nereye? Ör. Rampa 3\'e yaya bariyeri takıldı' });
   const onlemTur = onlemTuruSecici();
-  const onlemSorumlu = el('select', {}, el('option', { value: '' }, 'Uygulayan amir'), D.katalog.amirler.map((a) => el('option', { value: a.kod }, a.ad)));
+  const onlemSorumlu = el('select', {}, el('option', { value: '' }, 'Uygulayan yönetici'), D.katalog.amirler.map((a) => el('option', { value: a.kod }, a.ad)));
   const onlemTarih = el('input', { type: 'date', value: isoGun(), max: isoGun(), min: isoGun(Date.now() - D.katalog.ayarlar.dayanakGun * GUN) });
   const onlemFoto = fotoSecici({ etiket: 'Önlemin "sonra" fotoğrafı (zorunlu)', enCok: 2 });
   const onlemKutu = el('div', { class: 'izgara' }, el('label', {}, 'Uygulanan önlem', onlemMetin), el('label', {}, 'Önlem türü', onlemTur), el('label', {}, 'Sorumlu', onlemSorumlu), el('label', {}, 'Uygulama tarihi', onlemTarih));
@@ -906,7 +906,7 @@ function dofAcFormu(r) {
     el('p', { class: 'ipucu' }, 'Sıra 6331 sayılı Kanun md. 5 ve ISO 45001\'e göredir: üstteki önlem alttakinden etkilidir. Yüksek bir risk yalnız talimat ya da KKD ile düşürülürse Kalkan uyarır.'),
     toleransYok ? el('p', { class: 'oneri' }, `Bu risk "Tolerans gösterilemez" bandında. Ankara ders notu "hemen önlem alınmalı ya da kapatılması düşünülmeli", Kinney ve Wiruth (1976) "consider discontinuing operation" der. ${A.toleransYokTerminGun} günden uzak termin gerekçe ister (sınır Kalkan'ın varsayılanıdır, mevzuat gün vermez; Ayarlar'dan değişir).`) : null,
     esasli ? el('p', { class: 'ipucu' }, `Bu risk "Esaslı" bandında. Kaynaklar farklı söylüyor: Ankara ders notu "kısa dönemde (birkaç ay içinde)", Birgören (2017, Tablo 4) "hemen önlem alınmalıdır" der; mevzuat gün vermez. Kalkan ${A.esasliTerminGun} günden uzak termine uyarır, engellemez (sınır Kalkan'ın varsayılanıdır; Ayarlar'dan değişir).`) : null,
-    el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (vardiya amiri)', sorumlu), el('label', {}, 'Termin', termin)), terminUyari, gerekceKutu, el('div', { class: 'dugmeler' }, d), hata);
+    el('div', { class: 'izgara' }, el('label', {}, 'Sorumlu (operasyon yöneticisi)', sorumlu), el('label', {}, 'Termin', termin)), terminUyari, gerekceKutu, el('div', { class: 'dugmeler' }, d), hata);
 }
 
 SAYFALAR.dof = async (main, [id]) => {
@@ -923,14 +923,14 @@ SAYFALAR.dof = async (main, [id]) => {
 function sorumluFormu(d) {
   if (!d.sorumluSecenekleri?.length) return null;
   const sec = el('select', { 'aria-label': 'Yeni sorumlu' }, el('option', { value: '' }, 'Yeni sorumlu seç'), d.sorumluSecenekleri.map((k) => el('option', { value: k.kod }, k.ad)));
-  const gerekce = el('input', { type: 'text', maxlength: 300, placeholder: 'Neden? Ör. Ayşe Koç yıllık izinde, iş vardiya 2\'ye geçti.' });
+  const gerekce = el('input', { type: 'text', maxlength: 300, placeholder: 'Neden? Ör. Sevgi Kara yıllık izinde, iş vardiya 2\'ye geçti.' });
   const hata = hataKutusu();
   const b = el('button', { class: 'dugme kucuk ikincil', type: 'button', onclick: () => islem(b, hata, async () => {
     if (!sec.value) throw new Error('Yeni sorumluyu seç.');
     const r = await api(`dof/${d.id}/sorumlu`, { sorumlu: sec.value, gerekce: gerekce.value });
     toast(`${d.id}: sorumlu ${r.sorumluAd}.`); yonlendir();
   }) }, 'Sorumluyu değiştir');
-  return el('details', { open: d.sorumluGecersiz || undefined }, el('summary', {}, d.sorumluGecersiz ? 'Sorumlu artık vardiya amiri değil: başkasına ver' : 'Sorumluyu değiştir'),
+  return el('details', { open: d.sorumluGecersiz || undefined }, el('summary', {}, d.sorumluGecersiz ? 'Sorumlu artık operasyon yöneticisi değil: başkasına ver' : 'Sorumluyu değiştir'),
     el('label', {}, 'Yeni sorumlu', sec), el('label', {}, 'Gerekçe (isteğe bağlı)', gerekce), el('div', { class: 'dugmeler' }, b), hata,
     el('p', { class: 'ipucu' }, 'Eski ve yeni sorumlu DÖF\'ün olay geçmişine ve denetim kaydına yazılır.'));
 }

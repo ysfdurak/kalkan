@@ -35,12 +35,12 @@ test('T18-A2 eski sürümün denetime yazdığı ad, dosya açılınca silinir; 
   const s = openStore(yol);
   alaniDoldur(s, Date.parse('2026-12-17T01:30:00+03:00'));
   const anonim = s.get('SELECT id FROM bildirim WHERE bildiren IS NULL').id, adli = s.get('SELECT id FROM bildirim WHERE bildiren IS NOT NULL').id;
-  s.denetim('K-AKOC', 'bildirim_eklendi', anonim, null);
-  s.denetim('K-TOZTURK', 'bildirim_eklendi', adli, null);
+  s.denetim('K-SKARA', 'bildirim_eklendi', anonim, null);
+  s.denetim('K-HEKINCI', 'bildirim_eklendi', adli, null);
   s.close();
   const y = openStore(yol);
   assert.equal(y.get("SELECT kim FROM denetim WHERE nesne = ? AND eylem = 'bildirim_eklendi'", anonim).kim, 'anonim');
-  assert.equal(y.get("SELECT kim FROM denetim WHERE nesne = ? AND eylem = 'bildirim_eklendi'", adli).kim, 'K-TOZTURK');
+  assert.equal(y.get("SELECT kim FROM denetim WHERE nesne = ? AND eylem = 'bildirim_eklendi'", adli).kim, 'K-HEKINCI');
   assert.equal(y.get("SELECT count(*) n FROM denetim WHERE eylem = 'anonimlik_duzeltmesi'").n, 1);
   y.close();
 });
@@ -62,7 +62,7 @@ test('T18-G2 önlemin uygulama tarihi: bugün ve 90 gün öncesi geçerli, yarı
   for (const sa of ['00', '11', '13', '23']) {
     for (const [fark, beklenen] of [[0, 'kabul'], [90, 'kabul'], [-1, 'kanitsiz_dusus'], [91, 'kanitsiz_dusus']]) {
       const { servis, saat } = alan(`2026-12-17T${sa}:30:00+03:00`);
-      const onlem = { aciklama: 'Rampa 3 yaya bariyeri takıldı', tur: 'muhendislik', sorumlu: 'K-AKOC', uygulama: gun(saat.an - fark * GUN), fotolar: ['rampa-yaya'] };
+      const onlem = { aciklama: 'Rampa 3 yaya bariyeri takıldı', tur: 'muhendislik', sorumlu: 'K-SKARA', uygulama: gun(saat.an - fark * GUN), fotolar: ['rampa-yaya'] };
       assert.equal(kod(() => servis.puanGuncelle(UZMAN, 'R-01', { o: 1, f: 6, s: 15, gerekce: 'Bariyer takıldı, yol ayrıldı', onlem })), beklenen, `saat ${sa}, ${fark} gün önce`);
     }
   }
@@ -96,7 +96,7 @@ test('T18-P1 dayandığı kontrol uygunsuz ya da süresi geçmişken puan düşm
   servis.dofDurum(UZMAN, dof.id, { durum: 'kapandi' });
   const dusur = () => servis.puanGuncelle(UZMAN, 'R-14', { o: 0.2, f: 6, s: 15, gerekce: 'Fren ve korna onarıldı', dof: dof.id });
   assert.equal(kod(dusur), 'kontrol_sorunlu');
-  const onlem = { aciklama: 'Üst seviye palet düzeltildi', tur: 'muhendislik', sorumlu: 'K-AKOC', uygulama: gun(saat.an), fotolar: ['raf-darbe'] };
+  const onlem = { aciklama: 'Üst seviye palet düzeltildi', tur: 'muhendislik', sorumlu: 'K-SKARA', uygulama: gun(saat.an), fotolar: ['raf-darbe'] };
   assert.equal(kod(() => servis.puanGuncelle(UZMAN, 'R-04', { o: 0.5, f: 6, s: 15, gerekce: 'Paletler düzeltildi', onlem })), 'kontrol_sorunlu', 'raf C muayenesinin süresi geçti');
   assert.ok(servis.puanGuncelle(UZMAN, 'R-14', { o: 3, f: 6, s: 15, gerekce: 'Fren yine tutmadı, artış' }).yeniR > 90, 'artış serbest');
   servis.kontrolEkle(AMIR, { varlik: 'FL-07', sonuc: 'uygun', tarih: gun(saat.an), yapan: 'Ekol Muayene', not: 'Fren ve korna onarıldı, yeniden muayene' });
@@ -116,7 +116,7 @@ test('T18-P2 aynı DÖF ikinci kez, 90 günden eski DÖF hiç dayanak olmaz', ()
 
 test('T18-P3 kontrol hiyerarşisi uyarısı kayıttan önce gelir; okundu denmeden puan yazılmaz', () => {
   const { servis, saat } = alan();
-  const g = { o: 1, f: 6, s: 15, gerekce: 'Yaya yeleği dağıtıldı', onlem: { aciklama: 'Yaya yeleği dağıtıldı herkese', tur: 'kkd', sorumlu: 'K-AKOC', uygulama: gun(saat.an), fotolar: ['rampa-yaya'] } };
+  const g = { o: 1, f: 6, s: 15, gerekce: 'Yaya yeleği dağıtıldı', onlem: { aciklama: 'Yaya yeleği dağıtıldı herkese', tur: 'kkd', sorumlu: 'K-SKARA', uygulama: gun(saat.an), fotolar: ['rampa-yaya'] } };
   assert.equal(kod(() => servis.puanGuncelle(UZMAN, 'R-01', g)), 'uyari');
   assert.equal(servis.riskDetay(UZMAN, 'R-01').R, 270);
   assert.equal(servis.puanGuncelle(UZMAN, 'R-01', { ...g, uyariOkundu: true }).uyarilar.length, 1);

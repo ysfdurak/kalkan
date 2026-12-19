@@ -1,7 +1,7 @@
 """Kalkan yük senaryosu: bir vardiyada ekranların gerçek kullanımı.
 
 Ağırlıklar (alan uzmanı gözüyle, 300 kişilik bir depo): çalışanlar telefondan ramak kala bildirir ve takip eder;
-vardiya amirleri günün bildirimlerine bakar; İSG uzmanı masasında DÖF açar; müdür panoya arada bir bakar.
+operasyon yöneticileri günün bildirimlerine bakar; İSG uzmanı masasında DÖF açar; müdür panoya arada bir bakar.
 Çalıştırma: python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --senaryo tests/yuk/senaryo.py ...
 Kurum kipi (tek veritabanı, girişli): YUK_KURUM_PAROLA ve YUK_BILDIRIM_KODU verilirse çalışan QR bağlantısıyla (?kod=)
 bildirir, diğer roller yuk-<rol>@firma.test ile giriş yapar (hesaplar: tools/yuk-kurum-tohum.mjs).
@@ -34,7 +34,7 @@ def basla(sayfa, adres, rol):
     sayfa.goto(adres)
     sayfa.click("text=Deneme alanını aç")
     sayfa.wait_for_selector("button.rol-karti")
-    sayfa.locator("button.rol-karti").filter(has_text={"calisan": "Çalışan", "amir": "Vardiya amiri", "uzman": "İSG uzmanı", "mudur": "Depo müdürü"}[rol]).first.click()
+    sayfa.locator("button.rol-karti").filter(has_text={"calisan": "Çalışan", "amir": "Operasyon yöneticisi", "uzman": "İSG uzmanı", "mudur": "Depo müdürü"}[rol]).first.click()
     # Rol kartları sayfasında da main h1 var: rolün ana sayfası açılana (çerez yazılıp oturum yenilenene) kadar bekle,
     # yoksa sonraki ekran varsayılan rolle çizilir ve sunucu 403 döner.
     sayfa.wait_for_url("**" + ANA[rol])

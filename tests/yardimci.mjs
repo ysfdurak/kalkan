@@ -22,7 +22,7 @@ export function demoKatalogu(store) {
 
 export const SAAT = 3_600_000;
 export const UZMAN = { rol: 'uzman', kisi: 'K-ESAHIN' };
-export const AMIR = { rol: 'amir', kisi: 'K-AKOC' };
+export const AMIR = { rol: 'amir', kisi: 'K-SKARA' };
 export const CALISAN = { rol: 'calisan', kisi: 'K-O01' };
 export const gun = (t) => new Date(t + 3 * SAAT).toISOString().slice(0, 10);
 
