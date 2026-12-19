@@ -31,7 +31,7 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = globalThis.fetch }) {
   const BASLANGIC = simdi();
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
-  const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
+  const mcpAnahtarlari = config.mcpAnahtarlari.map((a) => ({ kisi: a.kisi, ozet: ozet(a.anahtar) }));
   const appOrigin = new URL(config.appUrl).origin;
   const tuz = randomBytes(16).toString('hex'); // IP özeti için; yeniden başlatınca değişir (IP hiçbir yere yazılmaz)
   const alanlar = config.demo ? alanYoneticisi({ config, simdi, log }) : null;
@@ -60,6 +60,15 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     let s = servisler.get(store);
     if (!s) servisler.set(store, (s = servisOlustur({ store, simdi, demo: config.demo, fotoTazele })));
     return s;
+  };
+  // MCP okuyucusu: anahtarın bağlı olduğu kişinin rolü (web oturumunun aynısı; kapsamı servis uygular). Bağsız anahtar
+  // yalnız demoda (müdür gözü). Okuma yetkisi olmayan rol (çalışan) ve silinen kullanıcı reddedilir.
+  const mcpOkuyucu = (kim) => {
+    if (!kim) return config.demo ? { rol: 'mudur', kisi: 'mcp', ad: 'MCP' } : null;
+    const k = config.demo ? KISILER.find((x) => x.kod.toLowerCase() === kim)
+      : kurumStore.get('SELECT eposta, ad, rol, kisi FROM kullanici WHERE eposta = ?', kim);
+    if (!k || !ROLLER[k.rol]?.yetki.includes('oku')) return null;
+    return config.demo ? { rol: k.rol, kisi: k.kod, ad: k.ad } : { rol: k.rol, kisi: k.kisi || k.eposta, ad: k.ad, eposta: k.eposta };
   };
   const mcp = config.mcpEnabled ? createMcpHandler({ servis: () => servisAl(config.demo ? alanlar.vitrin() : kurumStore), demo: config.demo, log }) : null;
 
@@ -535,9 +544,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
         if (!mcp) return json(res, 404, { hata: 'MCP kapısı bu kurulumda kapalı.' });
         const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
         const sunulan = m?.[1] || path.slice('/mcp/'.length);
-        if (!sunulan || !mcpAnahtarlari.some((a) => timingSafeEqual(a, ozet(sunulan)))) return json(res, 401, { hata: 'Geçerli bir MCP erişim anahtarı gerekli.' });
+        const eslesen = sunulan ? mcpAnahtarlari.find((a) => timingSafeEqual(a.ozet, ozet(sunulan))) : null;
+        if (!eslesen) return json(res, 401, { hata: 'Geçerli bir MCP erişim anahtarı gerekli.' });
         if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { hata: 'Yöntem desteklenmiyor.' }); }
-        return await mcp.handle(req, res, await readJson(req));
+        const okuyucu = mcpOkuyucu(eslesen.kisi);
+        if (!okuyucu) return json(res, 403, { hata: 'Bu MCP anahtarının bağlı olduğu kullanıcı yok ya da okuma yetkisi yok (çalışan rolü).' });
+        return await mcp.handle(req, res, await readJson(req), okuyucu);
       }
       if (path.startsWith('/api/')) return await api(req, res, path, url.searchParams);
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });

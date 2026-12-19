@@ -33,7 +33,17 @@ export function loadConfig(env = process.env) {
   // Kurum kurulumunda giriş yapmadan ramak kala bildirmek QR'daki bu kodla olur; kod yoksa internetten herkes bildirebilirdi.
   if (!demo && !/^[A-Za-z0-9]{8,64}$/.test(bildirimKodu)) errors.push('DEMO_MODE=false için BILDIRIM_KODU gerekli: 8-64 harf/rakam (QR bağlantısına girer).');
   const mcpEnabled = env.MCP_ENABLED === 'true';
-  const mcpAnahtarlari = anahtarlar(env.MCP_ANAHTARLARI, 'MCP_ANAHTARLARI', errors);
+  // MCP anahtarı bir kişiye bağlanır: "<e-posta>=<anahtar>" (demoda kişi kodu, ör. K-AKOC=<anahtar>). Araçlar o kişinin
+  // rolüyle okur: amir yalnız kendine atanan DÖF'ü görür, çalışan okuyamaz. 19 Aralık 2026 MCP turu: bağsız anahtar her
+  // zaman müdür kapsamında okuyordu. Bağsız anahtar yalnız demoda kabul edilir (vitrin verisi, müdür gözü).
+  const mcpAnahtarlari = String(env.MCP_ANAHTARLARI || '').split(',').map((x) => x.trim()).filter(Boolean).map((g) => {
+    const i = g.lastIndexOf('=');
+    return i < 0 ? { kisi: null, anahtar: g } : { kisi: g.slice(0, i).trim().toLowerCase(), anahtar: g.slice(i + 1).trim() };
+  });
+  anahtarlar(mcpAnahtarlari.map((a) => a.anahtar).join(','), 'MCP_ANAHTARLARI', errors);
+  if (!demo && mcpAnahtarlari.some((a) => !a.kisi)) {
+    errors.push('MCP_ANAHTARLARI: kurum kurulumunda her anahtar bir kullanıcıya bağlı olmalı, ör. MCP_ANAHTARLARI=isg@firma.com=<anahtar>. Araçlar o kişinin rolüyle okur.');
+  }
   if (mcpEnabled && !mcpAnahtarlari.length) errors.push('MCP_ENABLED=true için MCP_ANAHTARLARI gerekli (anahtarsız MCP kapısı açılmaz).');
 
   // Kurum girişi (OpenID Connect: Entra ID, Google Workspace, Keycloak...). Boşsa yalnız e-posta + parola.

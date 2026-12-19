@@ -214,6 +214,20 @@ test('MCP: anahtar ister, araçlar salt okuma, vitrin verisi döner', async (t) 
   assert.equal(tum.donen, tum.bildirimler.length);
 });
 
+test('MCP anahtarı kişiye bağlı: amir yalnız kendine atanan DÖF\'ü görür, çalışan okuyamaz, kurumda bağsız anahtar reddedilir', async (t) => {
+  // 19 Aralık 2026 MCP turu: MCP her zaman müdür kapsamında okuyordu.
+  const AMIR = 'a'.repeat(40), MUDUR = 'b'.repeat(40), ISCI = 'c'.repeat(40);
+  const s = await sunucu({ MCP_ENABLED: 'true', MCP_ANAHTARLARI: `K-AKOC=${AMIR},K-NBOZKURT=${MUDUR},K-O01=${ISCI}` });
+  t.after(s.kapat);
+  const mcp = (govde, anahtar) => s.istek('/mcp', { govde, basliklar: { accept: 'application/json, text/event-stream', authorization: `Bearer ${anahtar}` } });
+  const cagir = async (anahtar, name, args = {}) => JSON.parse((await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }, anahtar)).veri.result.content[0].text);
+  const amirDof = (await cagir(AMIR, 'dof_listesi')).doflar, mudurDof = (await cagir(MUDUR, 'dof_listesi')).doflar;
+  assert.ok(amirDof.length < mudurDof.length, `amir ${amirDof.length}, müdür ${mudurDof.length}`);
+  assert.equal((await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, ISCI)).durum, 403);
+  assert.match(loadConfig({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026', MCP_ENABLED: 'true', MCP_ANAHTARLARI: MUDUR }).errors.join(), /bağlı olmalı/);
+  assert.deepEqual(loadConfig({ DEMO_MODE: 'false', BILDIRIM_KODU: 'depoqr2026', MCP_ENABLED: 'true', MCP_ANAHTARLARI: `isg@firma.test=${MUDUR}` }).errors, []);
+});
+
 test('kurum: bağlanmamış fotoğraf bir gün sonra silinir', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'kalkan-foto-'));
   let an = Date.now();

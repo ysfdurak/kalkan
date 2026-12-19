@@ -64,7 +64,7 @@ test('K1b uzman DÖF sorumlusunu değiştirir: olay geçmişi ve denetimde eski/
 });
 
 test('K1c kurum: personel kodlu amir de kendi DÖF\'ünü görür; başka amirinkini API\'den alamaz; MCP okuyucusu (yönetici) hepsini görür', async (t) => {
-  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: 'mcp-anahtar-1234567890abcdef0123456789', KANCA_URL: 'https://kanca.firma.test/k', KANCA_SIRRI: 'k'.repeat(40) });
+  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: 'elif@firma.test=mcp-anahtar-1234567890abcdef0123456789', KANCA_URL: 'https://kanca.firma.test/k', KANCA_SIRRI: 'k'.repeat(40) });
   s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'tolga@firma.test', 'Tolga Öztürk', 'amir', 'P-0091', s.app.parolaOzeti('cok-gizli-parola-1'));
   const tolga = s.tarayici();
   assert.equal((await tolga('/api/giris', { eposta: 'tolga@firma.test', parola: 'cok-gizli-parola-1' })).durum, 200);

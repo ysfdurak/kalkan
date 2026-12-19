@@ -57,7 +57,7 @@ test('K19-2 anonim ramak kalanın saati amir, müdür ve MCP için 15 dakikaya y
   const AN = Date.parse('2026-12-17T14:37:12.345+03:00');
   const YUVARLAK = Date.parse('2026-12-17T14:30:00+03:00');
   const ANAHTAR = 'k'.repeat(40);
-  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: ANAHTAR }, { simdi: () => AN });
+  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: `nur@firma.test=${ANAHTAR}` }, { simdi: () => AN });
   s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'nur@firma.test', 'Nur Bozkurt', 'mudur', 'nur@firma.test', s.app.parolaOzeti(PAROLA));
   const mudur = s.tarayici();
   assert.equal((await mudur('/api/giris', { eposta: 'nur@firma.test', parola: PAROLA })).durum, 200);
