@@ -9,7 +9,7 @@ import { createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqua
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { gercekIp } from './gercek-ip.js';
-import { KuralHatasi, servisOlustur } from './servis.js';
+import { KuralHatasi, servisOlustur, yeniYuklemeAnahtari } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { alanYoneticisi } from './alanlar.js';
 import { csv, csvGonder } from './csv.js';
@@ -415,7 +415,9 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       let temiz;
       try { temiz = fotoTemizle(await govdeOku(req, FOTO_SINIRI)); } catch (err) { sinir.geriVer(); throw err; }
       const { tur, veri } = temiz;
-      const id = store.sonrakiId('fotograf', 'F-', 5);
+      // Sıralı numara yüklemede değil kayda bağlanırken verilir (anonim ramak kala FA-, adlılar F-; karar 19 Aralık 2026):
+      // yükleme anında bildirimin anonim olacağı bilinmez. Geçici anahtar rastgeledir; başkasının yüklemesi tahmin edilemez.
+      const id = yeniYuklemeAnahtari();
       writeFileSync(join(fotoDir, `${id}.${tur}`), veri, { mode: 0o600 });
       store.run("INSERT INTO fotograf (id, sahip_tur, sahip_id, asama, sahne, dosya, tarih, yukleyen, ozet) VALUES (?, 'bekleyen', 'bekleyen', 'kanit', NULL, ?, ?, ?, ?)", id, `${id}.${tur}`, simdi(), oturum?.kisi ?? null, ozet(veri).toString('hex'));
       return json(res, 201, { id });
@@ -441,7 +443,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       }
       return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
     }
-    const foto = /^\/api\/fotograf\/(F-\d{5})$/.exec(path);
+    const foto = /^\/api\/fotograf\/(FA?-\d{5})$/.exec(path);   // adlı F-, anonim ramak kala FA- (bağlanmamış FG- okunmaz)
     if (foto && yontem === 'GET') {
       const f = store.get("SELECT dosya, sahip_tur, sahip_id FROM fotograf WHERE id = ? AND dosya IS NOT NULL AND sahip_tur != 'bekleyen'", foto[1]);
       if (!f || !servis.fotografGorur(oturum, f) || !existsSync(join(fotoDir, f.dosya))) return json(res, 404, { hata: 'Bulunamadı.' });

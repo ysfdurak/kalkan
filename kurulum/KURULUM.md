@@ -80,6 +80,7 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 | Dışarıya ne gider? | Hiçbir şey. İsteğe bağlı web kancası (`KANCA_URL`) tanımlanırsa yalnız oraya olay gönderilir (anonim ramak kala 15 dakikalık dilim sonunda toplu). |
 | Kap güvenliği | Kök dosya sistemi salt okunur, Linux yetkileri kapalı, yetki yükseltme yok, bellek ve süreç sınırlı (`compose.yml`). |
 | 0.6.2'ye geçerken | Anonim ramak kala bildirimleri bundan sonra kendi serisini alır (A-0001…); adlı bildirimler ve bulgular B- serisinde sürer. Var olan kayıtların numarası değişmez, göç ya da ayar yoktur. Kurumun web kancası alıcısı bildirim numarasını `B-` diye denetliyorsa `A-` de kabul edecek biçimde güncellenmeli. |
+| 0.6.3'e geçerken | Anonim ramak kalanın fotoğrafları kendi serisini alır (FA-00001…); `POST /api/fotograf` artık sıralı numara değil rastgele geçici anahtar (`FG-…`) döner, sıralı numara fotoğraf kayda bağlanınca verilir. Arayüz için değişiklik yok; fotoğrafı API ile yükleyip numarasını saklayan bir kurum entegrasyonu numarayı kaydın fotoğraf listesinden okumalı. Var olan fotoğrafların numarası değişmez. DÖF termini API'de `YYYY-AA-GG` ya da `GG.AA.YYYY` ile verilebilir. |
 | Güncelleme | `.env`'de `SURUM`'u yeni sürüme yazın → `docker compose pull && docker compose up -d` (internetsiz: yeni imaj arşivini `docker load`). Veri birimi korunur. |
 | Claude bağlantısı (MCP) | Varsayılan **kapalı** (`MCP_ENABLED=false`). Açılırsa erişim anahtarla; ayrıntı depodaki `docs/MCP.md`. |
 
