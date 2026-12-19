@@ -21,7 +21,7 @@ if (db.get('SELECT COUNT(*) AS n FROM kullanici').n > 0) {
 }
 alaniDoldur(db, Date.now());
 // Rol başına hesap; kişi kodu sentetik verideki kişiyle eşlenir (ekranlarda "sana atanmış" dolu gelsin)
-for (const [rol, ad, kisi] of [['amir', 'Yük Testi Amir', 'K-AKOC'], ['uzman', 'Yük Testi Uzman', 'K-ESAHIN'], ['mudur', 'Yük Testi Müdür', 'K-NBOZKURT']]) {
+for (const [rol, ad, kisi] of [['amir', 'Yük Testi Amir', 'K-SKARA'], ['uzman', 'Yük Testi Uzman', 'K-ESAHIN'], ['mudur', 'Yük Testi Müdür', 'K-NBOZKURT']]) {
   db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, ?)', `yuk-${rol}@firma.test`, ad, rol, kisi, app.parolaOzeti(parola), Date.now());
 }
 console.log('Kurum yük testi verisi hazır: 3 hesap (yuk-amir/uzman/mudur@firma.test).');

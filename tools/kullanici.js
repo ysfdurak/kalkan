@@ -7,7 +7,7 @@
 //   node tools/kullanici.js sil ayse@firma.com --devret tolga@firma.com (açık DÖF'leri devreder, sonra siler)
 // Docker'da: sudo docker exec -it kalkan node tools/kullanici.js ekle …
 //
-// Açık DÖF'ü olan vardiya amiri silinmez ve rolü amirlikten alınmaz: önce DÖF'ler --devret ile başka bir amire verilir
+// Açık DÖF'ü olan operasyon yöneticisi silinmez ve rolü amirlikten alınmaz: önce DÖF'ler --devret ile başka bir amire verilir
 // (karar 18 Aralık 2026). Her devir DÖF'ün olay geçmişine ve denetim kaydına eski/yeni sorumluyla yazılır.
 import { mkdirSync } from 'node:fs';
 import { loadConfig } from '../server/config.js';
@@ -33,12 +33,12 @@ function acikDofIsi(k, eylem) {
   if (!devret) {
     console.error(`${k.eposta} ${eylem}: ${acik.length} açık DÖF'ün sorumlusu.`);
     for (const d of acik) console.error(`  ${d.id}  ${d.risk}  termin ${new Date(d.termin + 3 * 3_600_000).toISOString().slice(0, 10)}  ${d.aciklama.slice(0, 70)}`);
-    console.error(`Önce başka bir vardiya amirine devredin: node tools/kullanici.js ${komut} ${k.eposta}${komut === 'ekle' ? ` "${ad}" ${rol}` : ''} --devret <amir-e-postası>`);
+    console.error(`Önce başka bir operasyon yöneticisine devredin: node tools/kullanici.js ${komut} ${k.eposta}${komut === 'ekle' ? ` "${ad}" ${rol}` : ''} --devret <amir-e-postası>`);
     return false;
   }
   if (devret === k.eposta) { console.error('Kişi kendisine devredilemez.'); return false; }
   const hedef = db.get("SELECT eposta, ad FROM kullanici WHERE eposta = ? AND rol = 'amir'", devret);
-  if (!hedef) { console.error(`${devret} bir vardiya amiri değil (önce ekleyin).`); return false; }
+  if (!hedef) { console.error(`${devret} bir operasyon yöneticisi değil (önce ekleyin).`); return false; }
   for (const d of acik) servis.dofSorumlu(ARAC, d.id, { sorumlu: hedef.eposta, gerekce: `${k.eposta} ${eylem === 'silinemedi' ? 'silindiği için' : 'amirlikten alındığı için'}` });
   console.log(`${acik.length} açık DÖF ${hedef.ad} (${hedef.eposta}) kişisine devredildi: ${acik.map((d) => d.id).join(', ')}.`);
   return true;

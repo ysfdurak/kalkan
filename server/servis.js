@@ -65,7 +65,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   /** Oturumdaki kişi bu kodla anılan kişi mi? Kurumda kişi kodu (personel kodu) ya da e-posta olabilir. */
   const benMi = (oturum, kod) => !!kod && (kod === oturum?.kisi || (!!oturum?.eposta && kod === oturum.eposta));
   /**
-   * DÖF görünürlüğü (karar 18 Aralık 2026): vardiya amiri yalnız kendine atanan DÖF'ü görür ve yürütür (liste, ayrıntı, CSV,
+   * DÖF görünürlüğü (karar 18 Aralık 2026): operasyon yöneticisi yalnız kendine atanan DÖF'ü görür ve yürütür (liste, ayrıntı, CSV,
    * pano, risk kartı); İSG uzmanı ve müdür hepsini. Başka amirin işi ve gecikmesi kişiyi değerlendiren bilgidir.
    */
   const dofGorur = (oturum, d) => oturum?.rol !== 'amir' || benMi(oturum, d.sorumlu);
@@ -211,7 +211,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   const dofOzet = (d, an = simdi()) => ({
     id: d.id, risk: d.risk, aciklama: d.aciklama, onlemTuru: d.onlem_turu, onlemTuruAd: ONLEM_TURLERI.find((t) => t.kod === d.onlem_turu)?.ad ?? null,
     sorumlu: d.sorumlu, sorumluAd: kisiAdi(d.sorumlu), termin: d.termin,
-    // Sorumlu artık vardiya amiri değil (kurumda silinmiş ya da rolü değişmiş): iş sahipsiz kalmasın, uzman devretsin.
+    // Sorumlu artık operasyon yöneticisi değil (kurumda silinmiş ya da rolü değişmiş): iş sahipsiz kalmasın, uzman devretsin.
     sorumluGecersiz: d.durum !== 'kapandi' && !amirler().some((k) => k.kod === d.sorumlu) || undefined,
     durum: d.durum, durumAd: DOF_DURUMLARI[d.durum], olusturma: d.olusturma, kapanis: d.kapanis,
     gecikti: d.durum !== 'kapandi' && d.durum !== 'dogrulama' && d.termin < gunBasi(an),
@@ -719,7 +719,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         fotoSayisi: Array.isArray(og.fotolar) ? og.fotolar.length : 0, // ön denetim; asıl sayı bağlanan fotoğraflardan
         tur: onlemTuru(og.tur),
       } : null;
-      if (og && og.sorumlu && !onlemGirdi.sorumlu) throw new KuralHatasi('Önlem sorumlusu bir vardiya amiri olmalı.', { kod: 'kanitsiz_dusus' });
+      if (og && og.sorumlu && !onlemGirdi.sorumlu) throw new KuralHatasi('Önlem sorumlusu bir operasyon yöneticisi olmalı.', { kod: 'kanitsiz_dusus' });
       // Ön denetim (yazmadan önce): ölçek, gerekçe, kanıt alanları.
       const sonuc = puanDegisikligi({ eski: [r.o, r.f, r.s], yeni, gerekce: g.gerekce, dof, onlem: onlemGirdi, kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)), simdi: an, ayar: A });
       const dofTamam = dof && dof.durum === 'kapandi';
@@ -785,7 +785,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
       if (d.durum === 'kapandi') throw new KuralHatasi('Kapanmış DÖF\'ün sorumlusu değiştirilemez.', { durum: 409 });
       const yeni = amirler().find((k) => k.kod === g?.sorumlu);
-      if (!yeni) throw new KuralHatasi('Yeni sorumlu bir vardiya amiri olmalı.');
+      if (!yeni) throw new KuralHatasi('Yeni sorumlu bir operasyon yöneticisi olmalı.');
       if (yeni.kod === d.sorumlu) throw new KuralHatasi('DÖF zaten bu kişide.');
       const gerekce = String(g?.gerekce ?? '').trim().slice(0, 300);
       const eskiAd = kisiAdi(d.sorumlu);
@@ -856,7 +856,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const aciklama = metin(g.aciklama, 'Faaliyet', { min: 10, max: 400 });
       const tur = onlemTuru(g.onlemTuru);
       const sorumlu = amirler().find((k) => k.kod === g.sorumlu);
-      if (!sorumlu) throw new KuralHatasi('Sorumlu bir vardiya amiri olmalı.');
+      if (!sorumlu) throw new KuralHatasi('Sorumlu bir operasyon yöneticisi olmalı.');
       const termin = gunOku(g.termin, '00:00:00');
       if (!Number.isFinite(termin)) throw new KuralHatasi(`Termin takvimde olan bir gün olmalı, biçimi ${TARIH_BICIMI}.`);
       if (termin < gunBasi(an)) throw new KuralHatasi('Termin geçmiş bir tarih olamaz.');

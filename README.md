@@ -11,12 +11,12 @@ Demo, kurgusal Yıldız Ev & Yaşam deposunun son 12 ayının **sentetik** veris
 ## Ne yapar
 
 - **Ramak kala, 30 saniyede:** Çalışan QR'dan açar, ne olduğunu ve nerede olduğunu (plana dokunarak) seçer, fotoğraf ekler. İsterse adını yazmaz; takip koduyla ne olduğunu görür.
-- **Saha turu:** Vardiya amiri bulguyu İSG ya da 5S olarak etiketler. İSG bulgusu risk kaydına, 5S bulgusu bölgenin düzen göstergesine gider.
+- **Saha turu:** Operasyon yöneticisi bulguyu İSG ya da 5S olarak etiketler. İSG bulgusu risk kaydına, 5S bulgusu bölgenin düzen göstergesine gider.
 - **Yaşayan risk kaydı (Fine-Kinney):** R = O × F × Ş. Kanıt geldiğinde Kalkan "gözden geçir" önerisi üretir: riske bağlanan her ramak kala (Risk Değerlendirmesi Yönetmeliği md. 12(2)(ç)), süresi geçen ya da uygunsuz kontrol, geri gelen DÖF. Son 90 günde 3 ramak kala ayrıca "olasılığı yükselt" eğilim uyarısı verir (Kalkan'ın eşiği, mevzuat değil). "Tolerans gösterilemez" riske 7 günden uzak terminli DÖF gerekçe ister, "esaslı" riske 90 günden uzak termin uyarı verir. Puanı uzman kaydeder, puan kaydına değerlendirme ekibini yazar; **puan düşürmek doğrulanmış bir DÖF'e ya da kanıtlı yeni bir önleme bağlı olmalıdır.** Aynı DÖF bir kez ve kapanışından sonraki 90 gün içinde dayanak olur; riskin dayandığı kontrol uygunsuzken ya da süresi geçmişken puan düşmez.
 - **Bağlantısız bildirim (0.3.0):** Saha ağı koparsa bildirim (fotoğrafıyla) telefonda bekler, bağlantı gelince bir kez gönderilir; saat yazıldığı an olarak kaydedilir.
 - **Kuruma hazır (0.3.0):** Kurum hesabıyla giriş (OIDC: Entra ID, Google Workspace, Keycloak; gruptan rol), risk kaydı ve DÖF'ü Excel'e aktarma, olayları kurumun sistemine gönderen web kancası, yedek aracı. 500 kullanıcılık yük testiyle ölçüldü (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
 - **Kontrol hiyerarşisi (0.2.0):** Her DÖF ortadan kaldırma, ikame, mühendislik, idari ya da KKD olarak işaretlenir. Yüksek risk yalnız talimat ya da KKD ile düşürülürse Kalkan uyarır (6331 md. 5, ISO 45001 8.1.2).
-- **DÖF ve doğrulama:** "Yapıldı" demek DÖF'ü kapatmaz. Amir "sonra" fotoğrafıyla doğrulamaya gönderir, uzman onaylar ya da gerekçeyle geri çevirir; 30. gün kalıcılık fotoğrafı istenir. Kapanan işin konusu 30 gün içinde yeniden bildirilirse DÖF kendiliğinden yeniden açılır.
+- **DÖF ve doğrulama:** "Yapıldı" demek DÖF'ü kapatmaz. Operasyon yöneticisi "sonra" fotoğrafıyla doğrulamaya gönderir, uzman onaylar ya da gerekçeyle geri çevirir; 30. gün kalıcılık fotoğrafı istenir. Kapanan işin konusu 30 gün içinde yeniden bildirilirse DÖF kendiliğinden yeniden açılır.
 - **Periyodik kontroller:** Raf, kaldırma ekipmanı, yangın söndürücü, elektrik tesisatı. Süresi geçen ya da uygunsuz kontrol, ona dayanan riskleri gözden geçirme kuyruğuna alır.
 - **Risk haritası ve pano:** Bölgeler en yüksek riskin sınıfına göre renkli; müdür için "bu hafta karar gerektirenler" tek cümle.
 - **Denetim kaydı:** Kim, ne zaman, neyi değiştirdi. Yalnız eklenir.

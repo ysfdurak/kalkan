@@ -33,7 +33,7 @@ export function loadConfig(env = process.env) {
   // Kurum kurulumunda giriş yapmadan ramak kala bildirmek QR'daki bu kodla olur; kod yoksa internetten herkes bildirebilirdi.
   if (!demo && !/^[A-Za-z0-9]{8,64}$/.test(bildirimKodu)) errors.push('DEMO_MODE=false için BILDIRIM_KODU gerekli: 8-64 harf/rakam (QR bağlantısına girer).');
   const mcpEnabled = env.MCP_ENABLED === 'true';
-  // MCP anahtarı bir kişiye bağlanır: "<e-posta>=<anahtar>" (demoda kişi kodu, ör. K-AKOC=<anahtar>). Araçlar o kişinin
+  // MCP anahtarı bir kişiye bağlanır: "<e-posta>=<anahtar>" (demoda kişi kodu, ör. K-SKARA=<anahtar>). Araçlar o kişinin
   // rolüyle okur: amir yalnız kendine atanan DÖF'ü görür, çalışan okuyamaz. 19 Aralık 2026 MCP turu: bağsız anahtar her
   // zaman müdür kapsamında okuyordu. Bağsız anahtar yalnız demoda kabul edilir (vitrin verisi, müdür gözü).
   const mcpAnahtarlari = String(env.MCP_ANAHTARLARI || '').split(',').map((x) => x.trim()).filter(Boolean).map((g) => {

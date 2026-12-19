@@ -51,7 +51,7 @@ Excel dosyanızı (.xlsx, ilk sayfa) ya da Türkçe Excel'in "CSV (virgülle ayr
 silinmeden yüklenirse reddedilir; bir satır hatalıysa hiçbiri yazılmaz, hatalı satırlar numarasıyla gösterilir. Kod silinmez
 (eski kayıtlar ona bağlı kalır). Liste yüklenene kadar QR bildirimi "bölge listesi yüklenmedi" der.
 
-**Kişi ayrılınca:** açık DÖF'ü olan vardiya amiri silinmez ve rolü amirlikten alınmaz; araç DÖF'leri listeler. Devretmek için:
+**Kişi ayrılınca:** açık DÖF'ü olan operasyon yöneticisi silinmez ve rolü amirlikten alınmaz; araç DÖF'leri listeler. Devretmek için:
 `docker exec -it kalkan node tools/kullanici.js sil ayse@kurum.com --devret tolga@kurum.com` (her DÖF'ün geçmişine ve denetim
 kaydına eski/yeni sorumlu yazılır). Tek DÖF'ü İSG uzmanı ekrandan da devreder (DÖF → Sorumluyu değiştir).
 

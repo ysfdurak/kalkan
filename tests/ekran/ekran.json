@@ -242,7 +242,7 @@
        "bekle": 1200
       },
       {
-       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; const k = [...document.querySelectorAll('section.kart')].find(x => x.querySelector('h2').textContent === 'Puanı güncelle'), b = x => k.querySelector(x), sec = (e, v) => { e.value = v; e.dispatchEvent(new Event('change', {bubbles: true})); }; sec(b('select[aria-label=Olasılık]'), '1'); const kutu = [...k.querySelectorAll('label')]; const al = ad => kutu.find(x => x.firstChild.textContent === ad).querySelector('input,select,textarea'); al('Uygulanan önlem').value = 'Yaya yeleği dağıtıldı herkese'; sec(al('Önlem türü'), 'kkd'); sec(al('Sorumlu'), 'K-AKOC'); al('Gerekçe').value = 'Yelek dağıtıldı, görünürlük arttı'; k.querySelector('.sahne-sec button').click(); const d = [...k.querySelectorAll('.dugmeler button')][0]; d.click(); await new Promise(r => setTimeout(r, 700)); window.__uyari = /Üst basamak uygulanamıyorsa/.test(k.innerText); window.__once = (await g('riskler/R-01')).R; d.click(); await new Promise(r => setTimeout(r, 700)); }"
+       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; const k = [...document.querySelectorAll('section.kart')].find(x => x.querySelector('h2').textContent === 'Puanı güncelle'), b = x => k.querySelector(x), sec = (e, v) => { e.value = v; e.dispatchEvent(new Event('change', {bubbles: true})); }; sec(b('select[aria-label=Olasılık]'), '1'); const kutu = [...k.querySelectorAll('label')]; const al = ad => kutu.find(x => x.firstChild.textContent === ad).querySelector('input,select,textarea'); al('Uygulanan önlem').value = 'Yaya yeleği dağıtıldı herkese'; sec(al('Önlem türü'), 'kkd'); sec(al('Sorumlu'), 'K-SKARA'); al('Gerekçe').value = 'Yelek dağıtıldı, görünürlük arttı'; k.querySelector('.sahne-sec button').click(); const d = [...k.querySelectorAll('.dugmeler button')][0]; d.click(); await new Promise(r => setTimeout(r, 700)); window.__uyari = /Üst basamak uygulanamıyorsa/.test(k.innerText); window.__once = (await g('riskler/R-01')).R; d.click(); await new Promise(r => setTimeout(r, 700)); }"
       }
      ],
      "js": "async () => { await new Promise(r => setTimeout(r, 700)); const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; return (window.__uyari && window.__once === 270 && (await g('riskler/R-01')).R === 90) ? 1 : 0; }"
@@ -467,7 +467,7 @@
      "ad": "ekran",
      "adimlar": [
       {
-       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'uzman'}); await g('dof', {risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', onlemTuru: 'muhendislik', sorumlu: 'K-TOZTURK', termin: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10)}); }"
+       "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'uzman'}); await g('dof', {risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', onlemTuru: 'muhendislik', sorumlu: 'K-HEKINCI', termin: new Date(Date.now() + 9 * 864e5).toISOString().slice(0, 10)}); }"
       },
       {
        "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'uzman'}); location.hash = '#/denetim'; setTimeout(() => location.reload(), 80); }"
@@ -476,7 +476,7 @@
        "bekle": 1200
       }
      ],
-     "js": "async () => { await new Promise(r => setTimeout(r, 700)); const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; return (!/islem:|K-TOZTURK|muhendislik|yeni_risk/.test(document.getElementById('icerik').innerText) && /Tolga Öztürk/.test(document.getElementById('icerik').innerText) && /\\d{2}\\.\\d{2}\\.\\d{4}/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+     "js": "async () => { await new Promise(r => setTimeout(r, 700)); const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; return (!/islem:|K-HEKINCI|muhendislik|yeni_risk/.test(document.getElementById('icerik').innerText) && /Tolga Öztürk/.test(document.getElementById('icerik').innerText) && /\\d{2}\\.\\d{2}\\.\\d{4}/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
     },
     {
      "ad": "beklenen",
@@ -515,7 +515,7 @@
        "js": "async () => { const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; await g('rol', {rol: 'amir'}); }"
       }
      ],
-     "js": "async () => { const l = (await (await fetch('api/dof')).json()).doflar; return l.filter(d => d.durum !== 'kapandi' || d.kalicilikBekliyor).length + l.filter(d => d.sorumlu !== 'K-AKOC').length; }"
+     "js": "async () => { const l = (await (await fetch('api/dof')).json()).doflar; return l.filter(d => d.durum !== 'kapandi' || d.kalicilikBekliyor).length + l.filter(d => d.sorumlu !== 'K-SKARA').length; }"
     }
    ]
   }
