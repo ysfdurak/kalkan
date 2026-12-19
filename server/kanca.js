@@ -10,6 +10,12 @@
 // açılışta ve 30 sn'de bir vadesi gelenler yeniden denenir. 5 denemeden sonra 1 saatte bir, 24 saat boyunca denenir;
 // sonra "olu" işaretlenir (silinmez, `kanca.bekleyen()` ile görülür; 30 gün sonra temizlenir). depo verilmezse eski
 // davranış: kuyruk bellektedir. Kişisel veri: veriye yalnız işin gerektirdiği alanlar konur.
+//
+// Kalkan eki (19 Aralık 2026, anonimlik kararı): `gonder(tur, veri, { dilimMs })` olayı hemen değil, içinde bulunulan
+// zaman diliminin SONUNDA gönderir (ör. 15 dk: 14:37'deki olay 14:45'te, o dilimin öteki olaylarıyla birlikte). Gövdedeki
+// `zaman` da dilim sonudur; alıcı sistem olayın dilim içindeki anını ne gövdeden ne varış saatinden okuyabilir. Kalıcı
+// kuyrukta olay `sonraki = dilim sonu` ile yazılır: sunucu dilim dolmadan yeniden başlarsa açılış taraması vadesi gelince
+// gönderir, olay kaybolmaz. Dilim sonunda ayrıca bir zamanlayıcı kurulur (30 sn'lik taramayı beklemesin).
 import { createHmac, randomUUID } from 'node:crypto';
 
 const BEKLEME_SN = [1, 5, 15, 60];
@@ -30,6 +36,9 @@ export function kancaAyari(env, onek = '') {
 export function imza(sir, govde) {
   return 'sha256=' + createHmac('sha256', sir).update(govde).digest('hex');
 }
+
+/** `an` içinde bulunulan dilimin bitişi (dilim sonu): 14:37 → 14:45 (15 dk). Tam sınırdaki an bir sonraki dilime düşer. */
+export const dilimSonu = (an, dilimMs) => (Math.floor(an / dilimMs) + 1) * dilimMs;
 
 export function kancaOlustur({ url, sir, proje, surum, depo = null, fetchFn = globalThis.fetch, zamanla = setTimeout, gunluk = console.error, simdi = Date.now }) {
   if (!url) return { acik: false, gonder: () => null, bekleyen: () => [], kapat: () => {} };
@@ -57,10 +66,12 @@ export function kancaOlustur({ url, sir, proje, surum, depo = null, fetchFn = gl
     };
     return {
       acik: true,
-      gonder(tur, veri) {
-        const olay = { id: randomUUID(), tur, zaman: new Date(simdi()).toISOString(), proje, surum, veri };
+      gonder(tur, veri, { dilimMs } = {}) {
+        const vade = dilimMs ? dilimSonu(simdi(), dilimMs) : null;
+        const olay = { id: randomUUID(), tur, zaman: new Date(vade ?? simdi()).toISOString(), proje, surum, veri };
         const govde = JSON.stringify(olay);
-        queueMicrotask(() => dene(olay, govde, 0));
+        if (vade) { const t = zamanla(() => dene(olay, govde, 0), vade - simdi()); t?.unref?.(); }
+        else queueMicrotask(() => dene(olay, govde, 0));
         return olay.id;
       },
       bekleyen: () => [],
@@ -78,6 +89,7 @@ export function kancaOlustur({ url, sir, proje, surum, depo = null, fetchFn = gl
   const vadeli = depo.prepare('SELECT id, tur, govde, olusma, deneme FROM kanca_kuyruk WHERE olu = 0 AND sonraki <= ? ORDER BY sonraki LIMIT 50');
   const temizle = depo.prepare('DELETE FROM kanca_kuyruk WHERE olu = 1 AND olusma < ?');
   const surende = new Set();
+  const zamanlayicilar = new Set();   // dilim sonu zamanlayıcıları: kapatınca kapalı veritabanına dokunmasınlar
 
   const dene = async (satir) => {
     if (surende.has(satir.id)) return;
@@ -108,15 +120,20 @@ export function kancaOlustur({ url, sir, proje, surum, depo = null, fetchFn = gl
   return {
     acik: true,
     /** Olayı kalıcı kuyruğa yazar ve hemen döner; isteği yavaşlatmaz. */
-    gonder(tur, veri) {
-      const olay = { id: randomUUID(), tur, zaman: new Date(simdi()).toISOString(), proje, surum, veri };
+    gonder(tur, veri, { dilimMs } = {}) {
+      const vade = dilimMs ? dilimSonu(simdi(), dilimMs) : null;
+      const olay = { id: randomUUID(), tur, zaman: new Date(vade ?? simdi()).toISOString(), proje, surum, veri };
       const govde = JSON.stringify(olay);
-      ekle.run(olay.id, tur, govde, simdi(), simdi());
-      queueMicrotask(() => dene({ id: olay.id, tur, govde, olusma: simdi(), deneme: 0 }));
+      // Dilimli olayın `olusma`sı da dilim sonudur: tablodaki satır bile dilim içindeki anı tutmaz.
+      ekle.run(olay.id, tur, govde, vade ?? simdi(), vade ?? simdi());
+      if (vade) {
+        const t = zamanla(() => { zamanlayicilar.delete(t); tara(); }, vade - simdi());
+        t?.unref?.(); zamanlayicilar.add(t);
+      } else queueMicrotask(() => dene({ id: olay.id, tur, govde, olusma: simdi(), deneme: 0 }));
       return olay.id;
     },
     /** Teslim edilmemiş olaylar (yönetim ekranı ya da denetim için). */
     bekleyen: () => depo.prepare('SELECT id, tur, olusma, deneme, son_hata, olu FROM kanca_kuyruk ORDER BY olusma').all(),
-    kapat: () => clearInterval(dongu),
+    kapat: () => { clearInterval(dongu); for (const t of zamanlayicilar) clearTimeout(t); zamanlayicilar.clear(); },
   };
 }

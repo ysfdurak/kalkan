@@ -1123,8 +1123,32 @@ SAYFALAR.ayarlar = async (main) => {
   main.append(sayfaBasi('Ayarlar', yaz ? 'Kurum bilgisi, Kalkan\'ın eşikleri ve Fine-Kinney etiket tablosu. Her değişiklik gerekçesiyle denetim kaydına yazılır.' : 'Yalnız İSG uzmanı değiştirebilir; burada güncel değerleri görürsün.'));
   if (D.demo) main.append(el('p', { class: 'ipucu' }, 'Demoda ayarlar yalnız senin deneme alanında geçerlidir; alan silinince (24 saat) varsayılana döner.'));
   if (a.olcekGecisi) main.append(olcekGecisiKarti(a.olcekGecisi));
-  main.append(listeBolumu(a, yaz), kurumBolumu(a, yaz), esikBolumu(a, yaz), olcekBolumu(a, yaz));
+  // Kurumda İSG uzmanı yanlış parola kilidini görür ve açar (ek karar 19 Aralık 2026); demoda giriş yoktur.
+  const kilit = yaz && !D.demo ? await kilitBolumu() : null;
+  main.append(...[kilit, listeBolumu(a, yaz), kurumBolumu(a, yaz), esikBolumu(a, yaz), olcekBolumu(a, yaz)].filter(Boolean));
 };
+
+/** Kilitli hesaplar: 15 dakikada 10 yanlış parola. Açma denetim kaydına yazılır; kendi hesabının kilidi açılmaz. */
+async function kilitBolumu() {
+  const { kilitler } = await api('kilitler');
+  const hata = hataKutusu();
+  const ben = D.oturum?.kisi;
+  const satirlar = kilitler.map((k) => {
+    const ac = el('button', { class: 'dugme kucuk', type: 'button', onclick: () => islem(ac, hata, async () => {
+      await api('kilitler/ac', { eposta: k.eposta });
+      toast(`${k.ad} hesabının kilidi açıldı; denetim kaydına yazıldı.`); yonlendir();
+    }) }, 'Kilidi aç');
+    return el('tr', {}, el('td', {}, el('b', {}, k.ad), el('br'), el('span', { class: 'kucuk soluk' }, k.eposta)),
+      el('td', { 'data-ad': 'Rol' }, k.rolAd), el('td', { 'data-ad': 'Yanlış deneme' }, String(k.deneme)),
+      el('td', { 'data-ad': 'Kendiliğinden açılır' }, tarihSaat(k.bitis)),
+      el('td', {}, k.eposta === ben ? el('span', { class: 'kucuk soluk' }, 'Kendi hesabın: başka bir uzman açar') : ac));
+  });
+  return bolum('Kilitli hesaplar', '15 dakikada 10 yanlış parola girilen hesap kilitlenir ve 15 dakika sonra kendiliğinden açılır. Kişinin kendisinin denediğini doğruladıysan kilidi buradan açabilirsin; açma denetim kaydına yazılır.',
+    kilitler.length
+      ? el('div', { class: 'tablo-sar' }, el('table', { class: 'kartli' }, el('thead', {}, el('tr', {}, ['Hesap', 'Rol', 'Yanlış deneme', 'Kendiliğinden açılır', ''].map((b) => el('th', {}, b)))), el('tbody', {}, satirlar)))
+      : el('p', { class: 'soluk' }, 'Şu an kilitli hesap yok.'),
+    hata);
+}
 
 /** Kurumun bölge ve ekipman listesi: şablon, içe aktarma (CSV / Excel .xlsx). Demoda liste örnek depoya aittir. */
 function listeBolumu(a, yaz) {
@@ -1276,7 +1300,7 @@ function olcekBolumu(a, yaz) {
 SAYFALAR.denetim = async (main) => {
   const { kayitlar } = await api('denetim?limit=150');
   const EYLEM = { bildirim_eklendi: 'Bildirim geldi', bildirim_islendi: 'Bildirim işlendi', puan_degisti: 'Puan değişti', gozden_gecirildi: 'Gözden geçirildi', risk_eklendi: 'Risk eklendi',
-    dof_acildi: 'DÖF açıldı', dof_durum: 'DÖF durumu', dof_yeniden_acildi: 'DÖF yeniden açıldı', dof_kalicilik: '30. gün fotoğrafı', kontrol_eklendi: 'Kontrol girildi', sentetik_veri: 'Sentetik veri üretildi', giris: 'Giriş', hesap_kilitlendi: 'Hesap kilitlendi (çok yanlış parola)', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_silindi: 'Kullanıcı silindi', kullanici_rolu: 'Kullanıcı rolü değişti', foto_silindi: 'Fotoğraf silindi', anonimlik_duzeltmesi: 'Anonim kayıttan ad silindi',
+    dof_acildi: 'DÖF açıldı', dof_durum: 'DÖF durumu', dof_yeniden_acildi: 'DÖF yeniden açıldı', dof_kalicilik: '30. gün fotoğrafı', kontrol_eklendi: 'Kontrol girildi', sentetik_veri: 'Sentetik veri üretildi', giris: 'Giriş', hesap_kilitlendi: 'Hesap kilitlendi (çok yanlış parola)', hesap_kilidi_acildi: 'Hesap kilidi açıldı', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_silindi: 'Kullanıcı silindi', kullanici_rolu: 'Kullanıcı rolü değişti', foto_silindi: 'Fotoğraf silindi', anonimlik_duzeltmesi: 'Anonim kayıttan ad silindi',
     ayar_degisti: 'Eşik değişti', kurum_degisti: 'Kurum bilgisi değişti', olcek_tablosu_degisti: 'Fine-Kinney tablosu değişti', olcek_gecisi: 'Etiketi değişen riskler listelendi', olcek_gecisi_goruldu: 'Etiket listesi görüldü' };
   main.append(sayfaBasi('Denetim kaydı', 'Kim, ne zaman, neyi değiştirdi. Yalnız eklenir; düzenlenemez, silinemez. Son 150 kayıt.'),
     el('div', { class: 'kart tablo-sar' }, el('table', { class: 'kartli' }, el('thead', {}, el('tr', {}, ['Zaman', 'Kim', 'Eylem', 'Kayıt', 'Ayrıntı'].map((b) => el('th', {}, b)))),
@@ -1293,6 +1317,7 @@ function ayrintiMetni(k) {
   const ekipYaz = (e) => e.map((u) => `${u.ad} (${D.katalog.ekipRolleri?.find((r) => r.kod === u.rol)?.ad || u.rol})`).join(', ');
   const kurumYaz = (x) => (x ? `${x.nace} · ${({ az: 'Az tehlikeli', tehlikeli: 'Tehlikeli', cok: 'Çok tehlikeli' })[x.sinif] || x.sinif}${x.kaynak === 'elle' ? ' (elle)' : ''} · RD ${x.rdTarihi}` : 'yok');
   if (k.eylem === 'hesap_kilitlendi') return `15 dakikada ${a.deneme} yanlış parola; hesap ${a.dakika} dakika kilitli`;
+  if (k.eylem === 'hesap_kilidi_acildi') return `${a.deneme} yanlış denemeden sonra kilit İSG uzmanınca açıldı`;
   if (k.eylem === 'ayar_degisti') return [a.varsayilana ? 'varsayılana döndü' : null, ...(a.degisen || []).map((d) => `${esikAd(d.kod)}: ${d.eski} → ${d.yeni}`), a.gerekce ? `gerekçe: ${a.gerekce}` : null].filter(Boolean).join(' · ');
   if (k.eylem === 'kurum_degisti') return `${kurumYaz(a.eski)} → ${kurumYaz(a.yeni)}${a.yeni?.gerekce ? ` · gerekçe: ${a.yeni.gerekce}` : ''}`;
   if (/^olcek_/.test(k.eylem)) return [a.eski && a.yeni ? `${a.eski} → ${a.yeni}` : null, a.kaynak ? `kaynak: ${a.kaynak}` : null, a.degisen?.length ? `basamak: ${a.degisen.join(', ').replace(/olasilik/g, 'O').replace(/frekans/g, 'F').replace(/siddet/g, 'Ş')}` : null,

@@ -235,8 +235,10 @@ test('T18-A3 kurum: giriş yapmış amirin anonim bildirimi fotoğrafıyla gelir
   const b = (await s.uzman('/api/bildirimler?durum=yeni')).veri.bildirimler[0];
   assert.equal(b.bildiren, 'Anonim');
   assert.equal(b.fotolar.length, 1, 'fotoğraf bildirime bağlandı');
-  for (let i = 0; i < 100 && !s.giden.length; i++) await new Promise((x) => setTimeout(x, 10));
-  assert.equal(s.giden.length, 1, 'kanca olayı gitti');
+  // Anonim ramak kala kancaya 15 dakikalık dilimin sonunda gider (karar 19 Aralık 2026): olay kalıcı kuyrukta bekler.
+  const kuyruk = s.db.all('SELECT govde FROM kanca_kuyruk');
+  assert.equal(kuyruk.length, 1, 'kanca olayı dilim sonunu bekliyor');
+  s.giden.push(...kuyruk.map((x) => x.govde));
   const denetim = (await s.uzman('/api/denetim')).veri.kayitlar.filter((k) => k.nesne === r.veri.id);
   assert.equal(denetim.length, 1);
   const hepsi = JSON.stringify([b, denetim, s.giden, s.db.all('SELECT * FROM bildirim'), s.db.all('SELECT * FROM fotograf')]);

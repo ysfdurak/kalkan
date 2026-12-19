@@ -16,7 +16,9 @@ test('K19-1 depoda tek dış IP: 10 yanlış deneme artık herkesi dışarıda b
   assert.equal((await s.tarayici()('/api/giris', { eposta: 'ayse@firma.test', parola: PAROLA })).durum, 200, 'amir aynı ağdan girebilir');
   // Toplu tarama yine durur: ağdan 100 yanlış denemeden sonra ağ kilidi.
   for (let i = 10; i < 100; i++) assert.equal((await kotu('/api/giris', { eposta: `yok${i}@firma.test`, parola: 'x' })).durum, 401, `${i + 1}. deneme`);
-  const ag = await s.tarayici()('/api/giris', { eposta: 'elif@firma.test', parola: PAROLA });
+  // Ek karar (19 Aralık 2026): ağ kilidinde doğru parola girer, yanlış parola 429 alır (tests/ek-kararlar-19.test.js).
+  assert.equal((await s.tarayici()('/api/giris', { eposta: 'elif@firma.test', parola: PAROLA })).durum, 200);
+  const ag = await s.tarayici()('/api/giris', { eposta: 'elif@firma.test', parola: 'yanlis' });
   assert.equal(ag.durum, 429);
   assert.equal(ag.veri.kod, 'ag_kilitli');
 });

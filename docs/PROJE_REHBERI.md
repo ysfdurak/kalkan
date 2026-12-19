@@ -259,8 +259,8 @@ ilerlemesi bir ara "ürün hatası" (403) gibi göründü: önce senaryoyu şüp
 **Burada bir test daha yapalım:** yük testi **demo kipinde** yapıldı (her sanal kullanıcı ayrı deneme alanı = en kötü bellek durumu).
 Kurum kipinde (tek veritabanı, girişli oturumlar, eşzamanlı yazma) ölçülmedi: SQLite'ın tek yazar kilidi orada belirleyici olur.
 Pilot verisiyle `DEMO_MODE=false` + oturum açan senaryoyla bir tur önerilir.
-**Şöyle daha iyi olur:** web kancası kuyruğu bellekte; sunucu yeniden başlarsa bekleyen olay kaybolur. Kurum kayıp kabul etmiyorsa
-veritabanında "giden kutusu" (outbox) tablosu + yeniden deneme. OIDC şu an sahte ve sertifikalı sağlayıcıyla denendi; gerçek Entra/Keycloak
+**Web kancası kuyruğu** kurum kipinde veritabanındadır (`kanca_kuyruk`, kurum paketi kanca sürüm 2): sunucu yeniden başlarsa
+bekleyen olay açılışta gönderilir. Anonim ramak kala bu kuyrukta 15 dakikalık dilimin sonunu bekler (0.6.1). OIDC şu an sahte ve sertifikalı sağlayıcıyla denendi; gerçek Entra/Keycloak
 ile CI testi (Docker'da Keycloak) bir sonraki adım.
 
 **Mülakatta sorulabilir:**
@@ -347,6 +347,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-19 | 0.6.1 | Ek kararlar ("kişi başı kilit" tam): ağ sınırı dolunca doğru parola girer, yanlışlar 429 alır ve hesap sayacına yazılır (yoksa ağ kilidi altında 429/200 farkı sınırsız tahmin olurdu); İSG uzmanı Ayarlar → Kilitli hesaplar'dan kilidi açar (`GET /api/kilitler`, `POST /api/kilitler/ac`; amir ve müdür 403, kendi kilidi 403), `hesap_kilidi_acildi` denetim satırı. Web kancası: anonim ramak kala `gonder(…, { dilimMs: 15 dk })` ile dilim sonunda toplu gider; kalıcı kuyrukta `sonraki = dilim sonu`, gövde `zaman` ve tablo `olusma` da dilim sonu. `tests/ek-kararlar-19.test.js`, `tests/tarayici/kilit_test.py` |
 | 2026-12-19 | 0.6.0 | Kullanıcı kararları: giriş sınırı hesap başına 10, ağ başına 100 yanlış (tek NAT IP'sinde 10 denemeyle bütün amir ve uzmanlar kilitlenmiyordu), hesap kilidinde "bu hesap için" iletisi ve `hesap_kilitlendi` denetim satırı; anonim ramak kalanın saati uzman dışındaki herkese (amir, müdür, MCP) 15 dakikaya yuvarlanır (`saatYaklasik`), harita ve fotoğraf saati dahil; ortak cihaz: `#/bildir?kod=…&ortak=1` ile açılan cihaz takip kodunu saklamaz, eski listeyi siler, "Durumuna bak" kodu adrese yazmaz. `tests/kararlar-19.test.js`, `tests/tarayici/ortak_cihaz_test.py` |
 | 2026-12-18 | 0.5.1 | Dört göz kuralı kullanıcı kararıyla geri alındı (§9d): DÖF'ü doğrulamaya gönderen uzman onu kendisi kapatabilir; geçmişte kim gönderdi, kim kapattı kalır. 0.4.1'in öteki düzeltmeleri ve 0.5.0 kararları değişmedi. `tests/on-test-18.test.js` (OT18-1, OT18-1b) |
 | 2026-12-18 | 0.5.0 | Ön test kararları (§9d): amir yalnız kendine atanan DÖF'ü görür ve yürütür; uzman DÖF sorumlusunu değiştirir (geçmişte eski/yeni); açık DÖF'ü olan amir silinmez, `--devret` ile devredilir; "aynı olay" birleştirme (sayımlara bir kez girer, bildirene ad/kod gitmez); kurum boş bölge/ekipman listesiyle açılır, içe aktarma (CSV UTF-8/Windows-1254, .xlsx, şablon, satır numaralı hata); 5S bulgusu "sonra" fotoğrafı olmadan kapanmaz, not boş açılır. `tests/on-test-18-kararlar.test.js` |

@@ -37,7 +37,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   const alanlar = config.demo ? alanYoneticisi({ config, simdi, log }) : null;
   const kurumStore = config.demo ? null : openStore(join(config.dataDir, 'kalkan.db'));
   // Web kancası (KANCA_URL): bildirim ve DÖF olayları kurumun sistemine. Kişisel veri: bildiren gönderilmez.
-  const kanca = kancaOlustur({ ...config.kanca, proje: 'kalkan', surum: SURUM, depo: kurumStore?.db, fetchFn, gunluk: log }); // kalıcı kuyruk: kurum veritabanında
+  const kanca = kancaOlustur({ ...config.kanca, proje: 'kalkan', surum: SURUM, depo: kurumStore?.db, fetchFn, gunluk: log, simdi }); // kalıcı kuyruk: kurum veritabanında
   const fotoDir = join(config.dataDir, 'foto');
   if (!config.demo) mkdirSync(fotoDir, { recursive: true });
   /**
@@ -132,6 +132,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
    * Yük testi isteği de sayılır: tek IP'den 1000 sanal kullanıcı NAT arkasındaki bir şirketi taklit eder (4 Aralık 2026).
    */
   const hatalar = new Map();
+  const ANONIM_KANCA_DILIMI = 15 * 60_000;   // anonim ramak kalanın kanca dilimi (amire gösterilen yuvarlama ile aynı)
   const GIRIS_HESAP_SINIRI = 10, GIRIS_AG_SINIRI = 100;   // 15 dakikada yanlış parola (karar 19 Aralık 2026)
   const hataDolu = (anahtar, sinir, pencere) => {
     const k = hatalar.get(anahtar);
@@ -141,6 +142,16 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     const an = simdi(), k = hatalar.get(anahtar);
     if (!k || an - k.bas > pencere) hatalar.set(anahtar, { bas: an, n: 1, pencere });
     else k.n++;
+  };
+  /** Şu an kilitli kurum hesapları (yalnız var olan kullanıcılar; olmayan e-postaya denemeler listelenmez). */
+  const kilitliHesaplar = () => {
+    const sonuc = [];
+    for (const [anahtar, v] of hatalar) {
+      if (!anahtar.startsWith('giris-hesap:') || !hataDolu(anahtar, GIRIS_HESAP_SINIRI, 15 * 60_000)) continue;
+      const k = kurumStore?.get('SELECT eposta, ad, rol FROM kullanici WHERE eposta = ?', anahtar.slice(12));
+      if (k) sonuc.push({ eposta: k.eposta, ad: k.ad, rol: k.rol, rolAd: ROLLER[k.rol]?.ad ?? k.rol, deneme: v.n, bitis: v.bas + 15 * 60_000 });
+    }
+    return sonuc.sort((a, b) => a.bitis - b.bitis);
   };
 
   function basliklar(res) {
@@ -276,25 +287,31 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       // IP sınırı 10 iken kötü niyetli biri 10 denemeyle bütün amir ve uzmanları 15 dakika dışarıda bırakabiliyordu. Kaba
       // kuvveti hesap sınırı durdurur; IP sınırı yalnız toplu taramaya (çok hesaba püskürtme) karşıdır. Hesap kilitlenince
       // ileti bunu söyler ve (hesap varsa) denetim kaydına bir satır yazılır: uzman, kimin hesabına deneme yapıldığını görür.
+      // Ek karar (19 Aralık 2026, "kişi başı kilit" tam): ağ sınırı dolduğunda DOĞRU parola yine girer; yalnız yanlış parola
+      // 429 alır. Ağ kilidindeki yanlışlar da hesap sayacına yazılır: yoksa ağ kilidi altında "429 = yanlış, 200 = doğru"
+      // farkı sınırsız tahmin olurdu. Hesap kilidini İSG uzmanı Ayarlar'dan açar (POST /api/kilitler/ac, denetime yazılır).
       // Parola özeti arka planda hesaplandığı için sınır doğrulamadan SONRA bir daha sorulur: aynı anda gönderilen onlarca
       // denemenin hepsi ilk soruda sayacı boş görüyordu (güvenlik turu, 17 Aralık 2026).
       const g = await readJson(req);
       const eposta = String(g.eposta || '').trim().toLowerCase().slice(0, 254);
       const hesap = `giris-hesap:${eposta}`;
       const PENCERE = 15 * 60_000;
-      const dolu = () => (hataDolu(hesap, GIRIS_HESAP_SINIRI, PENCERE) ? 'hesap' : hataDolu(`giris:${kim}`, GIRIS_AG_SINIRI, PENCERE) ? 'ag' : null);
+      const hesapDolu = () => hataDolu(hesap, GIRIS_HESAP_SINIRI, PENCERE);
+      const agDolu = () => hataDolu(`giris:${kim}`, GIRIS_AG_SINIRI, PENCERE);
       const cokDeneme = (neden) => json(res, 429, neden === 'hesap'
-        ? { hata: 'Bu hesap için çok fazla yanlış parola denendi; hesap 15 dakika kilitli. Sen denemediysen İSG uzmanına haber ver.', kod: 'hesap_kilitli' }
-        : { hata: 'Bu ağdan çok fazla yanlış deneme yapıldı. 15 dakika sonra tekrar deneyin.', kod: 'ag_kilitli' });
-      if (dolu()) return cokDeneme(dolu());
+        ? { hata: 'Bu hesap için çok fazla yanlış parola denendi; hesap 15 dakika kilitli. Sen denemediysen İSG uzmanına haber ver; uzman kilidi Ayarlar\'dan açabilir.', kod: 'hesap_kilitli' }
+        : { hata: 'Bu ağdan çok fazla yanlış deneme yapıldı. Doğru parolayla girebilirsin; yanlış denemeler 15 dakika sayılır.', kod: 'ag_kilitli' });
+      if (hesapDolu()) return cokDeneme('hesap');
       const k = kurumStore.get('SELECT * FROM kullanici WHERE eposta = ?', eposta);
       // Kullanıcı yoksa da aynı süreyi harca (var olan e-postaları zamanlamayla ayırt etmek zorlaşsın).
       const dogru = k ? await parolaDogru(g.parola, k.parola) : (await parolaDogru(String(g.parola), SAHTE_OZET), false);
-      if (dolu()) return cokDeneme(dolu());
+      if (hesapDolu()) return cokDeneme('hesap');
       if (!dogru) {
+        const agKilitli = agDolu();
         hataSay(`giris:${kim}`, PENCERE); hataSay(hesap, PENCERE);
         // Kilit bu denemeyle başladıysa bir kez denetime yazılır (yalnız var olan hesap: olmayan e-postalar kaydı doldurmasın).
         if (k && hatalar.get(hesap)?.n === GIRIS_HESAP_SINIRI) kurumStore.denetim('sistem', 'hesap_kilitlendi', k.eposta, { deneme: GIRIS_HESAP_SINIRI, dakika: 15 }, simdi());
+        if (agKilitli) return cokDeneme('ag');
         return json(res, 401, { hata: 'E-posta ya da parola hatalı.' });
       }
       oturumAc(res, k, 'parola');
@@ -378,7 +395,13 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       if (sinir?.dolu) return json(res, 429, { hata: 'Bu saat içinde çok sayıda bildirim gönderildi. Acil bir durumsa amirine hemen haber ver.', kod: 'sinir' });
       const r = servis.bildirimEkle(oturum, g);
       if (!r.tekrar) sinir?.say();
-      if (!r.tekrar) kanca.gonder('bildirim_alindi', { id: r.id, takip: r.takip, tur: r.tur, kategori: g.kategori, bolge: g.bolge });
+      // Anonim ramak kala (ad yazılmamış) kancaya 15 dakikalık dilimin sonunda, o dilimin öteki anonim bildirimleriyle birlikte
+      // gider (karar 19 Aralık 2026): anında gönderim, alıcı sistemde (ör. amirlerin okuduğu kanal) tam saati verirdi ve amire
+      // gösterilen 15 dakikalık yuvarlamayı delerdi. Adlı bildirim ve bulgu bugünkü gibi hemen gider.
+      if (!r.tekrar) {
+        const anonim = r.tur === 'ramak_kala' && !store.get('SELECT bildiren FROM bildirim WHERE id = ?', r.id)?.bildiren;
+        kanca.gonder('bildirim_alindi', { id: r.id, takip: r.takip, tur: r.tur, kategori: g.kategori, bolge: g.bolge }, anonim ? { dilimMs: ANONIM_KANCA_DILIMI } : undefined);
+      }
       return json(res, 201, r);
     }
     if (path === '/api/fotograf' && yontem === 'POST') {
@@ -400,6 +423,24 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
 
     // --- Oturum gerektirenler (rol denetimi serviste) -------------------------
     if (!oturum) return json(res, 401, { hata: 'Giriş yapmalısınız.', kod: 'giris' });
+    // Kilitli hesaplar (ek karar 19 Aralık 2026): İSG uzmanı (Ayarlar yetkisi) yanlış parola kilidini görür ve açar; açma
+    // denetim kaydına yazılır. Vardiya amiri ve müdür açamaz (hesap yönetimi uzmanda); kimse kendi kilidini açamaz.
+    if (path === '/api/kilitler' || path === '/api/kilitler/ac') {
+      if (config.demo) return json(res, 404, { hata: 'Bulunamadı.' });
+      if (!ROLLER[oturum.rol]?.yetki.includes('ayar')) return json(res, 403, { hata: 'Hesap kilidini yalnız İSG uzmanı açar.', kod: 'yetki' });
+      if (path === '/api/kilitler' && yontem === 'GET') return json(res, 200, { kilitler: kilitliHesaplar() });
+      if (path === '/api/kilitler/ac' && yontem === 'POST') {
+        const g = await readJson(req);
+        const eposta = String(g.eposta || '').trim().toLowerCase().slice(0, 254);
+        if (eposta === oturum.eposta) return json(res, 403, { hata: 'Kendi hesabının kilidini açamazsın; başka bir İSG uzmanı açar ya da 15 dakika bekle.', kod: 'kendi' });
+        const kilit = kilitliHesaplar().find((x) => x.eposta === eposta);
+        if (!kilit) return json(res, 404, { hata: 'Bu hesap kilitli değil (süresi dolmuş ya da başka biri açmış olabilir).', kod: 'kilitli_degil' });
+        hatalar.delete(`giris-hesap:${eposta}`);
+        kurumStore.denetim(oturum.eposta, 'hesap_kilidi_acildi', eposta, { deneme: kilit.deneme }, simdi());
+        return json(res, 200, { tamam: true, eposta });
+      }
+      return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
+    }
     const foto = /^\/api\/fotograf\/(F-\d{5})$/.exec(path);
     if (foto && yontem === 'GET') {
       const f = store.get("SELECT dosya, sahip_tur, sahip_id FROM fotograf WHERE id = ? AND dosya IS NOT NULL AND sahip_tur != 'bekleyen'", foto[1]);
@@ -539,7 +580,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
         OR f.sahip_tur = 'kontrol')`, sinir), 'saklama süresi');
     }
   }
-  const kapat = () => { alanlar?.kapat(); kurumStore?.close(); };
+  const kapat = () => { kanca.kapat(); alanlar?.kapat(); kurumStore?.close(); };
 
   // servisAl: kullanıcı aracı (tools/kullanici.js) kişi silinmeden açık DÖF'lerini devretmek için servisi kullanır.
   return { handle, bakim, kapat, parolaOzeti, kurumStore, servis: () => (kurumStore ? servisAl(kurumStore) : null) };
