@@ -73,7 +73,7 @@ try:
             kart = s.locator("section.kart", has=s.locator("h2:has-text('Kilitli hesaplar')"))
             metin = kart.inner_text()
             if genislik == 1280:
-                denetle("kilitli hesap listede", "Ayşe Koç" in metin and UZUN in metin and "Vardiya amiri" in metin, metin[:300])
+                denetle("kilitli hesap listede", "Ayşe Koç" in metin and UZUN in metin and "Operasyon yöneticisi" in metin, metin[:300])
             denetle(f"{genislik} px: undefined yok", "undefined" not in s.inner_text("main"))
             denetle(f"{genislik} px: yana taşma yok", tasma(s) <= 0, tasma(s))
             s.screenshot(path=str(Path(klasor).parent / f"kalkan-kilit-{genislik}.png"), full_page=False)

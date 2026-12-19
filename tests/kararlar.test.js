@@ -111,7 +111,7 @@ test('K2: eşik değişince öneriler yeniden hesaplanır (R-09\'a 90 günde 2 r
 
 test('K2: dayanak süresi ayardan gelir (R-09 önlemi 60 gün önce: ayar 30 red, varsayılan 90 kabul)', () => {
   const { servis, saat } = alan();
-  const g = { o: 0.5, f: 6, s: 15, gerekce: 'Kilitli kapak takıldı, fotoğraflı.', onlem: { aciklama: 'Sorter çıkışına kilitli koruyucu kapak takıldı', tur: 'muhendislik', sorumlu: 'K-AKOC', uygulama: gun(saat.an - 60 * GUN_MS), fotolar: ['duzenli-alan'] } };
+  const g = { o: 0.5, f: 6, s: 15, gerekce: 'Kilitli kapak takıldı, fotoğraflı.', onlem: { aciklama: 'Sorter çıkışına kilitli koruyucu kapak takıldı', tur: 'muhendislik', sorumlu: 'K-SKARA', uygulama: gun(saat.an - 60 * GUN_MS), fotolar: ['duzenli-alan'] } };
   servis.ayarKaydet(UZMAN, { esikler: { dayanakGun: 30 }, gerekce: 'Kurum prosedürü 30 gün diyor.' });
   assert.match(hata(() => servis.puanGuncelle(UZMAN, 'R-09', g)).message, /30 günden eski/);
   servis.ayarSifirla(UZMAN, { gerekce: 'Varsayılana dönüldü, 90 gün.' });
@@ -138,7 +138,7 @@ test('K2: demoda ayar ziyaretçinin kendi alanındadır; başka alan ve yeni ala
 test('K3: Esaslı riske (R-02 = 240) 120 gün terminli DÖF açılır ama uyarı döner; 90 gün uyarısız; sınır ayardan değişir', () => {
   const { servis, saat, store } = alan();
   assert.equal(servis.riskDetay(UZMAN, 'R-02').R, 240);
-  const g = { risk: 'R-02', aciklama: 'Rampa takozu ve trafik ışığı konacak', onlemTuru: 'muhendislik', sorumlu: 'K-AKOC' };
+  const g = { risk: 'R-02', aciklama: 'Rampa takozu ve trafik ışığı konacak', onlemTuru: 'muhendislik', sorumlu: 'K-SKARA' };
   const d = servis.dofAc(UZMAN, { ...g, termin: gun(saat.an + 120 * GUN_MS) });
   assert.equal(d.uyarilar.length, 1, 'engel değil, uyarı');
   assert.match(d.uyarilar[0], /Esaslı/);
@@ -157,7 +157,7 @@ test('K3: Esaslı riske (R-02 = 240) 120 gün terminli DÖF açılır ama uyarı
 test('K3: tolerans gösterilemez sınırı ayardan gelir (R-01 = 540; sınır 14 gün → 10 gün gerekçesiz açılır)', () => {
   const { servis, saat } = alan();
   servis.puanGuncelle(UZMAN, 'R-01', { o: 6, f: 6, s: 15, gerekce: 'Rampa 3 te art arda ramak kala var' });
-  const g = { risk: 'R-01', aciklama: 'Rampa önüne yaya bariyeri konacak', onlemTuru: 'muhendislik', sorumlu: 'K-AKOC', termin: gun(saat.an + 10 * GUN_MS) };
+  const g = { risk: 'R-01', aciklama: 'Rampa önüne yaya bariyeri konacak', onlemTuru: 'muhendislik', sorumlu: 'K-SKARA', termin: gun(saat.an + 10 * GUN_MS) };
   assert.equal(kod(() => servis.dofAc(UZMAN, g)), 'uyari', 'varsayılan 7 gün');
   servis.ayarKaydet(UZMAN, { esikler: { toleransYokTerminGun: 14 }, gerekce: 'Bariyer tedariki 2 hafta sürüyor.' });
   assert.equal(kod(() => servis.dofAc(UZMAN, g)), 'kabul');

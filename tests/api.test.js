@@ -217,7 +217,7 @@ test('MCP: anahtar ister, araçlar salt okuma, vitrin verisi döner', async (t) 
 test('MCP anahtarı kişiye bağlı: amir yalnız kendine atanan DÖF\'ü görür, çalışan okuyamaz, kurumda bağsız anahtar reddedilir', async (t) => {
   // 19 Aralık 2026 MCP turu: MCP her zaman müdür kapsamında okuyordu.
   const AMIR = 'a'.repeat(40), MUDUR = 'b'.repeat(40), ISCI = 'c'.repeat(40);
-  const s = await sunucu({ MCP_ENABLED: 'true', MCP_ANAHTARLARI: `K-AKOC=${AMIR},K-NBOZKURT=${MUDUR},K-O01=${ISCI}` });
+  const s = await sunucu({ MCP_ENABLED: 'true', MCP_ANAHTARLARI: `K-SKARA=${AMIR},K-NBOZKURT=${MUDUR},K-O01=${ISCI}` });
   t.after(s.kapat);
   const mcp = (govde, anahtar) => s.istek('/mcp', { govde, basliklar: { accept: 'application/json, text/event-stream', authorization: `Bearer ${anahtar}` } });
   const cagir = async (anahtar, name, args = {}) => JSON.parse((await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }, anahtar)).veri.result.content[0].text);
@@ -347,7 +347,7 @@ test('web kancası: bildirim ve DÖF olayı imzalı gider; bildiren adı gönder
   await s.istek('/api/rol', { govde: { rol: 'uzman' } });
   const b = await s.istek('/api/bildirim', { govde: { tur: 'ramak_kala', kategori: 'carpma', bolge: 'TP', aciklama: 'Forklift yayaya çok yaklaştı', adimiYaz: true } });
   assert.equal(b.durum, 201);
-  const d = await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', onlemTuru: 'muhendislik', sorumlu: 'K-AKOC', termin: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } });
+  const d = await s.istek('/api/dof', { govde: { risk: 'R-01', aciklama: 'Kör nokta aynası takılacak.', onlemTuru: 'muhendislik', sorumlu: 'K-SKARA', termin: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10) } });
   assert.equal(d.durum, 201);
   const olaylar = await alici.bekle(2);
   assert.deepEqual(olaylar.map((o) => o.tur), ['bildirim_alindi', 'dof_acildi']);

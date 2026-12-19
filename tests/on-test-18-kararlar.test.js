@@ -16,7 +16,7 @@ import { servisOlustur } from '../server/servis.js';
 import { AMIR, UZMAN, alan, gun, jpeg, kod, kurum, ramakKala } from './yardimci.mjs';
 
 const GUN_MS = 86_400_000;
-const AMIR2 = { rol: 'amir', kisi: 'K-TOZTURK' };
+const AMIR2 = { rol: 'amir', kisi: 'K-HEKINCI' };
 const MUDUR = { rol: 'mudur', kisi: 'K-NBOZKURT' };
 
 test('K1 amir yalnız kendine atanan DÖF\'ü görür ve yürütür (liste, ayrıntı, CSV, pano, risk kartı); uzman ve müdür hepsini', () => {
@@ -49,13 +49,13 @@ test('K1b uzman DÖF sorumlusunu değiştirir: olay geçmişi ve denetimde eski/
   assert.equal(kod(() => servis.dofSorumlu(UZMAN, d, { sorumlu: 'K-O01' })), 'kural', 'çalışana atanmaz');
   assert.equal(kod(() => servis.dofSorumlu(UZMAN, d, { sorumlu: AMIR.kisi })), 'kural', 'aynı kişi');
   servis.dofDurum(AMIR, d, { durum: 'dogrulama', fotolar: ['kablo-yeni'] });
-  const r = servis.dofSorumlu(UZMAN, d, { sorumlu: AMIR2.kisi, gerekce: 'Ayşe yıllık izinde' });
+  const r = servis.dofSorumlu(UZMAN, d, { sorumlu: AMIR2.kisi, gerekce: 'Sevgi yıllık izinde' });
   assert.equal(r.sorumlu, AMIR2.kisi);
   const olay = servis.dofDetay(UZMAN, d).olaylar.at(-1);
   assert.equal(olay.tur, 'sorumlu');
-  assert.match(olay.not, /Ayşe Koç → Tolga Öztürk.*yıllık izinde/);
+  assert.match(olay.not, /Sevgi Kara → Halil Ekinci.*yıllık izinde/);
   const den = store.get("SELECT ayrinti FROM denetim WHERE eylem = 'dof_sorumlu' AND nesne = ?", d);
-  assert.deepEqual(JSON.parse(den.ayrinti), { eski: AMIR.kisi, yeni: AMIR2.kisi, gerekce: 'Ayşe yıllık izinde' });
+  assert.deepEqual(JSON.parse(den.ayrinti), { eski: AMIR.kisi, yeni: AMIR2.kisi, gerekce: 'Sevgi yıllık izinde' });
   assert.equal(kod(() => servis.dofDetay(AMIR, d)), 'yetki', 'eski sorumlu artık görmez');
   assert.equal(servis.dofDetay(AMIR2, d).sorumlu, AMIR2.kisi);
   // Devirden sonra uzman doğrulamadaki işi onaylar.

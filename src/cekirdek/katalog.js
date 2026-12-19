@@ -1,5 +1,5 @@
 // Ana veriler: Yıldız Ev & Yaşam deposunun bölgeleri, risk kaydının başlangıcı, kontrol türleri ve kişiler.
-// Hepsi kurgusaldır. Ekipman ve kişi kodları Arıza Defteri'nin kataloğuyla aynıdır (FL-01, K-AKOC…): iki uygulama aynı
+// Hepsi kurgusaldır. Ekipman ve kişi kodları Arıza Defteri'nin kataloğuyla aynıdır (FL-01, K-SKARA…): iki uygulama aynı
 // depoyu anlatır. Bir kod değişirse eski kayıtlar o koda bağlı kalır: kod silmek yerine yeni kod eklenir.
 //
 // YASAL SAYILAR: Kontrol periyotları ve Fine-Kinney sınırları Türkiye'de yaygın kullanılan değerlerdir, ama mevzuat ve
@@ -175,12 +175,14 @@ export const KATEGORILER = [
   { kod: 'makine', ad: 'Makine, ekipman' }, { kod: 'duzen', ad: 'Düzen ve temizlik (5S)' }, { kod: 'diger', ad: 'Diğer' },
 ];
 
-/** Kişiler. Arıza Defteri'nin şefleri burada vardiya amiri; İSG uzmanı ve depo müdürü Kalkan'a özgü. */
-// Kişiler ortak evrenden gelir (src/evren/evren.json, kaynak ysfdurak.com/sablonlar/evren): Gebze'nin vardiya amirleri,
+/** Kişiler. DÖF'ü İSG uzmanıyla birlikte bölümün operasyon yöneticisi yürütür (karar 19 Aralık 2026: vardiya amiri idari
+ * hattadır, DÖF yürütmez). Rol anahtarı geriye uyum için "amir" kaldı (kurum veritabanı ve OIDC_ROLLER eşlemesi bu adı
+ * taşır); ekranda ve belgede adı "Operasyon yöneticisi"dir. */
+// Kişiler ortak evrenden gelir (src/evren/evren.json, kaynak ysfdurak.com/sablonlar/evren): Gebze'nin operasyon yöneticileri,
 // İSG uzmanı, depo müdürü ve operatörleri. Kodlar ve unvanlar bütün projelerde aynıdır.
 const kisi = (kod) => evren.kisiler.find((k) => k.kod === kod);
 export const KISILER = [
-  ...evren.kisiler.filter((k) => k.depo === 'GBZ' && k.rol === 'vardiya_amiri').map((k) => ({ kod: k.kod, ad: k.ad, rol: 'amir', vardiya: k.vardiya })),
+  ...evren.kisiler.filter((k) => k.depo === 'GBZ' && k.rol === 'yonetici').map((k) => ({ kod: k.kod, ad: k.ad, rol: 'amir', vardiya: k.vardiya })),
   { kod: 'K-ESAHIN', ad: kisi('K-ESAHIN').ad, rol: 'uzman', unvan: kisi('K-ESAHIN').unvan },
   { kod: 'K-NBOZKURT', ad: kisi('K-NBOZKURT').ad, rol: 'mudur', unvan: kisi('K-NBOZKURT').unvan },
   ...evren.kisiler.filter((k) => k.depo === 'GBZ' && k.rol === 'operator').map((k) => ({ kod: k.kod, ad: k.ad, rol: 'calisan' })),
@@ -191,7 +193,7 @@ export const evrenAd = (kod) => kisi(kod).ad;
 /** Roller ve yapabildikleri. Sunucu her istekte buna bakar (arayüzdeki gizleme güvenlik sayılmaz). */
 export const ROLLER = {
   calisan: { ad: 'Çalışan', yetki: ['bildir'] },
-  amir: { ad: 'Vardiya amiri', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir'] },
+  amir: { ad: 'Operasyon yöneticisi', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir'] },
   uzman: { ad: 'İSG uzmanı', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir', 'sinifla', 'puanla', 'dof_ac', 'dof_onayla', 'denetim', 'ayar'] },
   mudur: { ad: 'Depo müdürü', yetki: ['bildir', 'oku', 'denetim'] },
 };

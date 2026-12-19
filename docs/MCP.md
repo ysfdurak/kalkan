@@ -8,7 +8,7 @@ Demoda araçlar her gün yeniden üretilen ortak vitrin alanını okur (sentetik
 
 `.env`: `MCP_ENABLED=true` ve `MCP_ANAHTARLARI=<kullanıcı e-postası>=<openssl rand -hex 32>`.
 
-**Anahtar kişiye bağlıdır.** Araçlar anahtar sahibinin rolüyle okur, arayüzdeki kuralın aynısı: amir yalnız kendine atanan DÖF'ü görür; anonim ramak kalanın saatini yalnız İSG uzmanı tam görür. Çalışan rolündeki kişiye bağlı anahtar 403 alır; kullanıcı silinince anahtarı da çalışmaz. Kurum kurulumunda bağsız anahtarla sunucu başlamaz; demoda bağsız anahtar vitrin verisini müdür gözüyle okur, kişi koduyla bağlanabilir (`K-AKOC=<anahtar>`). (19 Aralık 2026 MCP turu: önceden MCP her zaman müdür kapsamındaydı.)
+**Anahtar kişiye bağlıdır.** Araçlar anahtar sahibinin rolüyle okur, arayüzdeki kuralın aynısı: amir yalnız kendine atanan DÖF'ü görür; anonim ramak kalanın saatini yalnız İSG uzmanı tam görür. Çalışan rolündeki kişiye bağlı anahtar 403 alır; kullanıcı silinince anahtarı da çalışmaz. Kurum kurulumunda bağsız anahtarla sunucu başlamaz; demoda bağsız anahtar vitrin verisini müdür gözüyle okur, kişi koduyla bağlanabilir (`K-SKARA=<anahtar>`). (19 Aralık 2026 MCP turu: önceden MCP her zaman müdür kapsamındaydı.)
 
 - Claude (özel bağlayıcı): adres `https://kalkan.ysfdurak.com/mcp/<anahtar>`
 - Başlıkla: `Authorization: Bearer <anahtar>` ve adres `https://kalkan.ysfdurak.com/mcp`

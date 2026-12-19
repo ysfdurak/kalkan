@@ -24,7 +24,7 @@ const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; c
 const GOVDE_SINIRI = 16 * 1024;
 // Tek dış adres ortak ölçüm servisi; betiği yalnız resmî demo adresinde yüklenir (web/app.js). Dış yazı tipi yok.
 const CSP = "default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; style-src 'self'; img-src 'self' blob:; connect-src 'self' https://olcum.ysfdurak.com; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
-const DEMO_KISI = { calisan: 'K-O01', amir: 'K-AKOC', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT' };
+const DEMO_KISI = { calisan: 'K-O01', amir: 'K-SKARA', uzman: 'K-ESAHIN', mudur: 'K-NBOZKURT' };
 
 const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -435,7 +435,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     // --- Oturum gerektirenler (rol denetimi serviste) -------------------------
     if (!oturum) return json(res, 401, { hata: 'Giriş yapmalısınız.', kod: 'giris' });
     // Kilitli hesaplar (ek karar 19 Aralık 2026): İSG uzmanı (Ayarlar yetkisi) yanlış parola kilidini görür ve açar; açma
-    // denetim kaydına yazılır. Vardiya amiri ve müdür açamaz (hesap yönetimi uzmanda); kimse kendi kilidini açamaz.
+    // denetim kaydına yazılır. Operasyon yöneticisi ve müdür açamaz (hesap yönetimi uzmanda); kimse kendi kilidini açamaz.
     if (path === '/api/kilitler' || path === '/api/kilitler/ac') {
       if (config.demo) return json(res, 404, { hata: 'Bulunamadı.' });
       if (!ROLLER[oturum.rol]?.yetki.includes('ayar')) return json(res, 403, { hata: 'Hesap kilidini yalnız İSG uzmanı açar.', kod: 'yetki' });

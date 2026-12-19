@@ -47,7 +47,7 @@ test('B4: 90 günden eski ama yeni bağlanan ramak kala da öneri doğurur; 3/90
 test('B3: "Tolerans gösterilemez" riske 365 gün terminli DÖF uyarı verir, gerekçeyle açılır', () => {
   const { servis, saat, store } = alan();
   servis.puanGuncelle(UZMAN, 'R-01', { o: 6, f: 6, s: 15, gerekce: 'Rampa 3 te art arda ramak kala var' });   // 540
-  const g = { risk: 'R-01', aciklama: 'Rampa önüne yaya bariyeri konacak', onlemTuru: 'muhendislik', sorumlu: 'K-AKOC', termin: gun(saat.an + 365 * 24 * SAAT) };
+  const g = { risk: 'R-01', aciklama: 'Rampa önüne yaya bariyeri konacak', onlemTuru: 'muhendislik', sorumlu: 'K-SKARA', termin: gun(saat.an + 365 * 24 * SAAT) };
   let hata;
   try { servis.dofAc(UZMAN, g); } catch (e) { hata = e; }
   assert.equal(hata?.kod, 'uyari', 'gerekçesiz uzun termin kabul edilmez');
