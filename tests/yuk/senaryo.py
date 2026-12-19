@@ -85,7 +85,7 @@ def dof_ac(sayfa):
     git(sayfa, "#/risk/R-01", "text=Düzeltici / önleyici faaliyet aç")
     sayfa.click("text=Düzeltici / önleyici faaliyet aç")
     form = sayfa.locator("details.kart[open]")
-    form.locator("textarea").fill("Rampa dönüşüne kör nokta aynası takılacak.")
+    form.locator("textarea").first.fill("Rampa dönüşüne kör nokta aynası takılacak.")   # ikinci alan: termin gerekçesi (19 Aralık 2026)
     form.locator("select").first.select_option("muhendislik")
     form.get_by_role("button", name="Faaliyet aç").click()
     sayfa.wait_for_url("**#/dof/D-*")
