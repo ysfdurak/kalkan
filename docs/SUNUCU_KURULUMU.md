@@ -68,7 +68,9 @@ Açık DÖF'ü olan amir silinmez: `node tools/kullanici.js sil ayse@firma.com -
 **Bölge ve ekipman listesi:** kurum boş listeyle açılır; İSG uzmanı Ayarlar → Bölge ve ekipman listesinden yükler (CSV UTF-8 ya da
 Windows-1254, Excel .xlsx; şablon ekranda). Ayrıntı: `kurulum/KURULUM.md`.
 
-**QR bağlantısı:** `https://kalkan.firma.local/#/bildir?kod=<BILDIRIM_KODU>`. Bölge başına ayrı QR basmak isterseniz aynı bağlantı yeterli; bölge formda seçilir.
+**QR bağlantısı:** `https://kalkan.firma.local/#/bildir?kod=<BILDIRIM_KODU>`. Bölge başına ayrı QR basmak isterseniz aynı bağlantı yeterli; bölge formda seçilir. **Ortak cihaz** (vardiyanın ortak tableti, kiosk): bağlantının sonuna `&ortak=1` ekleyin; o cihazda takip kodu saklanmaz, yalnız gönderince bir kez görünür ve "Durumuna bak" kodu adres çubuğuna yazmaz.
+
+**Giriş sınırı:** 15 dakikada hesap başına 10, dış IP başına 100 yanlış parola. Depoda herkes aynı dış IP'den çıktığı için IP sınırı yalnız toplu taramaya karşıdır; tek hesaba kaba kuvveti hesap sınırı durdurur. Hesap kilitlenince ileti "bu hesap için" der ve denetim kaydına `Hesap kilitlendi` satırı düşer (hesap varsa). **Anonim ramak kala saati:** amir, müdür ve MCP 15 dakikaya yuvarlanmış saati görür; tam saati İSG uzmanı görür.
 
 **Fotoğraflar** `/data/foto/` altındadır. Konum ve cihaz bilgisi (EXIF, PNG metin parçaları) diske yazılmadan önce silinir. Bağlanmamış yüklemeler 1 gün, kapanmış kayıtların fotoğrafları `FOTO_SAKLAMA_GUN` (varsayılan 730) gün sonra silinir.
 
