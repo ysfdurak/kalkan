@@ -476,7 +476,7 @@
        "bekle": 1200
       }
      ],
-     "js": "async () => { await new Promise(r => setTimeout(r, 700)); const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; return (!/islem:|K-HEKINCI|muhendislik|yeni_risk/.test(document.getElementById('icerik').innerText) && /Tolga Öztürk/.test(document.getElementById('icerik').innerText) && /\\d{2}\\.\\d{2}\\.\\d{4}/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+     "js": "async () => { await new Promise(r => setTimeout(r, 700)); const g = async (y, b) => { const r = await fetch('api/' + y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); const v = await r.json(); if (!r.ok) { const e = new Error(y + ' ' + r.status + ' ' + v.hata); e.durum = r.status; throw e; } return v; }; return (!/islem:|K-HEKINCI|muhendislik|yeni_risk/.test(document.getElementById('icerik').innerText) && /Halil Ekinci/.test(document.getElementById('icerik').innerText) && /\\d{2}\\.\\d{2}\\.\\d{4}/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
     },
     {
      "ad": "beklenen",
