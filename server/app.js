@@ -185,7 +185,9 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   async function readJson(req) {
     const metin = (await govdeOku(req, GOVDE_SINIRI)).toString('utf8');
     try {
-      const veri = metin ? JSON.parse(metin) : {};
+      // NUL karakteri SQLite'a yazılırken metni orada keser ("abc\u0000defghijk" → "abc"): uzunluk denetiminden geçen metin
+      // sessizce kısalıyordu (tur 2, 19 Aralık 2026). Gövdedeki her metinden atılır; denetimler temiz metne uygulanır.
+      const veri = metin ? JSON.parse(metin, (_k, v) => (typeof v === 'string' ? v.replaceAll('\u0000', '') : v)) : {};
       if (!veri || typeof veri !== 'object' || Array.isArray(veri)) throw new Error('nesne değil');
       return veri;
     } catch {
@@ -386,8 +388,8 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if (!oturum) return json(res, 401, { hata: 'Giriş yapmalısınız.', kod: 'giris' });
     const foto = /^\/api\/fotograf\/(F-\d{5})$/.exec(path);
     if (foto && yontem === 'GET') {
-      const f = store.get("SELECT dosya FROM fotograf WHERE id = ? AND dosya IS NOT NULL AND sahip_tur != 'bekleyen'", foto[1]);
-      if (!f || !ROLLER[oturum.rol].yetki.includes('oku') || !existsSync(join(fotoDir, f.dosya))) return json(res, 404, { hata: 'Bulunamadı.' });
+      const f = store.get("SELECT dosya, sahip_tur, sahip_id FROM fotograf WHERE id = ? AND dosya IS NOT NULL AND sahip_tur != 'bekleyen'", foto[1]);
+      if (!f || !servis.fotografGorur(oturum, f) || !existsSync(join(fotoDir, f.dosya))) return json(res, 404, { hata: 'Bulunamadı.' });
       res.statusCode = 200;
       res.setHeader('Content-Type', f.dosya.endsWith('.png') ? 'image/png' : 'image/jpeg');
       res.setHeader('Cache-Control', 'private, max-age=3600');

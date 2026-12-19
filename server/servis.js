@@ -300,6 +300,18 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   };
 
   return {
+    /**
+     * Fotoğrafı bu oturum görebilir mi? Okuma yetkisi gerekir; DÖF fotoğrafı yalnız o DÖF'ü görebilene (karar 18 Aralık 2026:
+     * amir yalnız kendine atanan DÖF'ü görür). Tur 2 (19 Aralık): fotoğraf ucu yalnız rol bakıyordu; amir başka amirin DÖF
+     * fotoğrafını sıradaki numarayla (F-00002) indirebiliyordu.
+     */
+    fotografGorur(oturum, foto) {
+      if (!oturum || !ROLLER[oturum.rol]?.yetki.includes('oku')) return false;
+      if (foto.sahip_tur !== 'dof') return true;
+      const d = store.get('SELECT sorumlu FROM dof WHERE id = ?', foto.sahip_id);
+      return !!d && dofGorur(oturum, d);
+    },
+
     /** Arayüzün ihtiyaç duyduğu sabit listeler. */
     katalog() {
       const t = olcek();
