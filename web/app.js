@@ -1280,7 +1280,7 @@ SAYFALAR.denetim = async (main) => {
     ayar_degisti: 'Eşik değişti', kurum_degisti: 'Kurum bilgisi değişti', olcek_tablosu_degisti: 'Fine-Kinney tablosu değişti', olcek_gecisi: 'Etiketi değişen riskler listelendi', olcek_gecisi_goruldu: 'Etiket listesi görüldü' };
   main.append(sayfaBasi('Denetim kaydı', 'Kim, ne zaman, neyi değiştirdi. Yalnız eklenir; düzenlenemez, silinemez. Son 150 kayıt.'),
     el('div', { class: 'kart tablo-sar' }, el('table', { class: 'kartli' }, el('thead', {}, el('tr', {}, ['Zaman', 'Kim', 'Eylem', 'Kayıt', 'Ayrıntı'].map((b) => el('th', {}, b)))),
-      el('tbody', {}, kayitlar.map((k) => el('tr', {}, el('td', {}, tarihSaat(k.tarih)), el('td', {}, k.kim), el('td', {}, EYLEM[k.eylem] || k.eylem),
+      el('tbody', {}, kayitlar.map((k) => el('tr', {}, el('td', {}, `${k.saatYaklasik ? 'yaklaşık ' : ''}${tarihSaat(k.tarih)}`), el('td', {}, k.kim), el('td', {}, EYLEM[k.eylem] || k.eylem),
         el('td', {}, k.nesne ? (/^R-/.test(k.nesne) ? el('a', { href: `#/risk/${k.nesne}` }, k.nesne) : /^D-/.test(k.nesne) ? el('a', { href: `#/dof/${k.nesne}` }, k.nesne) : k.nesne) : ''),
         el('td', { class: 'kucuk soluk' }, ayrintiMetni(k))))))));
 };

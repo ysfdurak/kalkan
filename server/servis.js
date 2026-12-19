@@ -1013,7 +1013,11 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     denetimKaydi(oturum, q = {}) {
       yetki(oturum, 'denetim');
       const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
-      return { kayitlar: store.all('SELECT * FROM denetim ORDER BY tarih DESC, id DESC LIMIT ?', limit).map((d) => ({ ...d, kim: kisiAdi(d.kim) || d.kim, ayrinti: json(d.ayrinti, null) })) };
+      // Anonim bildirimin denetim satırı da saati ele verir: müdür için aynı 15 dakikalık yuvarlama (uzman tam saati görür).
+      const anonimSatir = (d) => d.eylem === 'bildirim_eklendi' && d.kim === 'anonim' && oturum.rol !== 'uzman';
+      return { kayitlar: store.all('SELECT * FROM denetim ORDER BY tarih DESC, id DESC LIMIT ?', limit).map((d) => ({
+        ...d, kim: kisiAdi(d.kim) || d.kim, ayrinti: json(d.ayrinti, null), ...(anonimSatir(d) ? { tarih: Math.floor(d.tarih / ANONIM_SAAT_MS) * ANONIM_SAAT_MS, saatYaklasik: true } : {}),
+      })) };
     },
   };
 }

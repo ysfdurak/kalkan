@@ -82,6 +82,11 @@ test('K19-2 anonim ramak kalanın saati amir, müdür ve MCP için 15 dakikaya y
     assert.equal(nokta.tarih, YUVARLAK, `${ad}: haritadaki nokta`);
     assert.ok(!('bildiren' in nokta), 'harita bildireni taşımaz');
   }
+  // Aşma yolu: müdürün denetim ekranı bildirim satırını tam saatle veriyordu.
+  const dm = (await mudur('/api/denetim?limit=50')).veri.kayitlar.find((d) => d.eylem === 'bildirim_eklendi' && d.nesne === anonim);
+  assert.equal(dm.tarih, YUVARLAK, 'müdür denetim kaydında da yuvarlanmış');
+  const du = (await s.uzman('/api/denetim?limit=50')).veri.kayitlar.find((d) => d.eylem === 'bildirim_eklendi' && d.nesne === anonim);
+  assert.equal(du.tarih, AN, 'uzman denetimde tam saat');
   const u = (await bul(s.uzman)).find((x) => x.id === anonim);
   assert.equal(u.tarih, AN, 'uzman tam saati görür');
   assert.equal(u.saatYaklasik, undefined);
