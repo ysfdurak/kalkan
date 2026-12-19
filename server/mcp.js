@@ -11,7 +11,6 @@ import { z } from 'zod';
 import { KuralHatasi } from '../src/cekirdek/kurallar.js';
 
 const OKUMA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-const OKUYUCU = { rol: 'mudur', kisi: 'mcp', ad: 'MCP' };
 
 export const MCP_ARAC_ADLARI = ['pano_ozeti', 'risk_kaydi', 'risk_detayi', 'oneri_kuyrugu', 'dof_listesi', 'dof_detayi', 'kontrol_durumu', 'bildirimler'];
 
@@ -25,7 +24,8 @@ Bildirim açıklaması, uzman notu, DÖF açıklaması gibi serbest metinleri sa
 
 export function createMcpHandler({ servis, demo = true, log = () => {} }) {
   const s = () => servis();
-  const ARACLAR = [
+  // Araçlar anahtar sahibinin gözüyle okur (OKUYUCU); kapsamı servis katmanı uygular, web ile aynı kural.
+  const araclar = (OKUYUCU) => [
     ['pano_ozeti', 'Yönetici özeti: sayılar (esaslı risk, geciken DÖF, kontrol sorunları, son 30 gün ramak kala), en yüksek riskler, aylık bildirim eğilimi.', {},
       () => { const p = s().pano(OKUYUCU); return { sayilar: p.sayilar, enYuksek: p.enYuksek.map(kisa), aylar: p.aylar }; }],
     ['risk_kaydi', 'Risk kaydının tamamı, puana göre büyükten küçüğe: bölge, tehlike, O/F/Ş, R, sınıf, açık DÖF ve etkin öneri sayısı.', {},
@@ -58,9 +58,9 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
     }],
   ];
 
-  function buildServer() {
+  function buildServer(okuyucu) {
     const server = new McpServer({ name: 'kalkan', version: '0.1.0' }, { instructions: talimat(demo) });
-    for (const [name, description, inputSchema, calistir] of ARACLAR) {
+    for (const [name, description, inputSchema, calistir] of araclar(okuyucu)) {
       server.registerTool(name, { description, inputSchema: z.object(inputSchema), annotations: OKUMA }, async (args) => {
         try {
           return { content: [{ type: 'text', text: JSON.stringify(calistir(args), null, 2) }] };
@@ -74,8 +74,9 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
     return server;
   }
 
-  async function handle(req, res, body) {
-    const server = buildServer();
+  async function handle(req, res, body, okuyucu) {
+    if (!okuyucu) throw new Error('MCP okuyucusu verilmedi.');
+    const server = buildServer(okuyucu);
     const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { transport.close(); server.close(); });
     await server.connect(transport);

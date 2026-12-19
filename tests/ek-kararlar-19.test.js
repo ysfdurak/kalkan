@@ -72,7 +72,7 @@ test('EK-1 İSG uzmanı kilitli hesabı görür ve açar; açma denetime yazıl�
 
 test('EK-1 kilidi yalnız İSG uzmanı açar: amir, müdür, oturumsuz, başka site ve MCP açamaz; kimse kendi kilidini açamaz', async (t) => {
   const ANAHTAR = 'k'.repeat(40);
-  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: ANAHTAR });
+  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: `elif@firma.test=${ANAHTAR}` });
   s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'nur@firma.test', 'Nur Bozkurt', 'mudur', 'nur@firma.test', s.app.parolaOzeti(PAROLA));
   s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'can@firma.test', 'Can Er', 'uzman', 'can@firma.test', s.app.parolaOzeti(PAROLA));
   const mudur = s.tarayici();

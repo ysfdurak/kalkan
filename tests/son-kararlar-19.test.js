@@ -17,7 +17,7 @@ const ANAHTAR = 'k'.repeat(40);
 
 async function kur(t, env = {}) {
   const saat = { an: Date.parse('2026-12-17T14:31:00+03:00') };
-  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: ANAHTAR, ...env }, { simdi: () => saat.an });
+  const s = await kurum(t, { MCP_ENABLED: 'true', MCP_ANAHTARLARI: `nur@firma.test=${ANAHTAR}`, ...env }, { simdi: () => saat.an });
   s.db.run('INSERT INTO kullanici (eposta, ad, rol, kisi, parola, olusturma) VALUES (?, ?, ?, ?, ?, 1)', 'nur@firma.test', 'Nur Bozkurt', 'mudur', 'nur@firma.test', s.app.parolaOzeti(PAROLA));
   const mudur = s.tarayici();
   assert.equal((await mudur('/api/giris', { eposta: 'nur@firma.test', parola: PAROLA })).durum, 200);
