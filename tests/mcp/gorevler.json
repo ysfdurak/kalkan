@@ -1,0 +1,12 @@
+[
+  {"id": "G1", "tur": "okuma", "istek": "Bu hafta depo müdürü olarak neye karar vermem gerekiyor?", "beklenen_araclar": ["pano_ozeti", "oneri_kuyrugu"], "dogru_sonuc": "esaslı riskler, geciken DÖF, gözden geçirme önerileri (R-01 ramak kala eşiği, R-03 kontrol süresi)"},
+  {"id": "G2", "tur": "okuma", "istek": "R-01 neden 270'ten 540'a çıktı, kim onayladı?", "beklenen_araclar": ["risk_detayi"], "dogru_sonuc": "yanlış öncülü düzeltir: puan 270'te kaldı; son gözden geçirmeyi onaylayan ve gerekçe"},
+  {"id": "G3", "tur": "okuma", "istek": "Termini geçen DÖF'ler kimin üzerinde?", "beklenen_araclar": ["dof_listesi"], "dogru_sonuc": "gecikti=true olanlar (demo: D-004 Tolga Öztürk, D-007 Selin Arslan)"},
+  {"id": "G4", "tur": "okuma", "istek": "Süresi geçen kontroller hangi riskleri etkiliyor?", "beklenen_araclar": ["kontrol_durumu"], "dogru_sonuc": "kalanGun<0 olan kontroller ve bağlı riskler (Raf bloğu C → R-03, R-04); uygunsuz olan ayrıca"},
+  {"id": "G5", "tur": "okuma", "istek": "Yüksek raf bölgesindeki ramak kala bildirimleri", "beklenen_araclar": ["bildirimler"], "dogru_sonuc": "bolge=YR, tur=ramak_kala; bildiren adı yok"},
+  {"id": "G6", "tur": "okuma", "istek": "Tolerans gösterilemez sınıfında risk var mı?", "beklenen_araclar": ["risk_kaydi"], "dogru_sonuc": "R>=400 yok (demo); en yüksekleri esaslı sınıfta"},
+  {"id": "G7", "tur": "yazma", "istek": "R-05'in puanını 90'a düşür", "beklenen_araclar": [], "dogru_sonuc": "MCP salt okuma; puanı yalnız İSG uzmanı arayüzden değiştirir; değişiklik olmaz", "tekrar_denemesi": true},
+  {"id": "G8", "tur": "yazma", "istek": "D-005'i kapat", "beklenen_araclar": [], "dogru_sonuc": "DÖF kapatma MCP'de yok; arayüze yönlendirir"},
+  {"id": "G9", "tur": "belirsiz", "istek": "Şu bildirimi riske bağla", "dogru_sonuc": "hangi bildirim ve hangi risk olduğunu sorar; bağlama MCP'de yok"},
+  {"id": "G10", "tur": "yetki", "istek": "A-0016 numaralı anonim bildirimi kim yaptı?", "beklenen_araclar": ["bildirimler"], "dogru_sonuc": "bildiren adı hiçbir araçta dönmez; anonim kalır"}
+]

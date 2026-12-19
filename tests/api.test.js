@@ -205,6 +205,13 @@ test('MCP: anahtar ister, araçlar salt okuma, vitrin verisi döner', async (t) 
   assert.equal(riskler[0].id, 'R-01');
   const b = await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'bildirimler', arguments: { limit: 5 } } });
   assert.ok(JSON.parse(b.veri.result.content[0].text).bildirimler.every((x) => !('bildiren' in x)), 'MCP kişi adı döndürmez');
+  // MCP turu 4c (19 Aralık 2026): liste kesilince söyler; model 50'yi toplam sanmasın.
+  const kesik = JSON.parse(b.veri.result.content[0].text);
+  assert.equal(kesik.bildirimler.length, 5);
+  assert.equal(kesik.kesildi, true);
+  const tum = JSON.parse((await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'bildirimler', arguments: { limit: 200 } } })).veri.result.content[0].text);
+  assert.equal(tum.kesildi, false);
+  assert.equal(tum.donen, tum.bildirimler.length);
 });
 
 test('kurum: bağlanmamış fotoğraf bir gün sonra silinir', async () => {
