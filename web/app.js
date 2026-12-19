@@ -923,7 +923,7 @@ SAYFALAR.dof = async (main, [id]) => {
 function sorumluFormu(d) {
   if (!d.sorumluSecenekleri?.length) return null;
   const sec = el('select', { 'aria-label': 'Yeni sorumlu' }, el('option', { value: '' }, 'Yeni sorumlu seç'), d.sorumluSecenekleri.map((k) => el('option', { value: k.kod }, k.ad)));
-  const gerekce = el('input', { type: 'text', maxlength: 300, placeholder: 'Neden? Ör. Ayşe Koç yıllık izinde, iş vardiya 2\'ye geçti.' });
+  const gerekce = el('input', { type: 'text', maxlength: 300, placeholder: 'Neden? Ör. Sevgi Kara yıllık izinde, iş vardiya 2\'ye geçti.' });
   const hata = hataKutusu();
   const b = el('button', { class: 'dugme kucuk ikincil', type: 'button', onclick: () => islem(b, hata, async () => {
     if (!sec.value) throw new Error('Yeni sorumluyu seç.');
