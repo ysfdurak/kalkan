@@ -9,7 +9,7 @@ import {
   DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, ayarDogrula, dofDayanagi, dofGecisi, ekipDogrula, esasliTerminUyarisi, gunBasi, hiyerarsiUyarilari,
   kalicilikIlkGun, kontrolDurumu, kurumDogrula, olcekDogrula, olcekFarklari, oneriler, onlemDogrula, onlemTuru, puan, puanDegisikligi, rdGecerlilik, sinif, takipKoduGecerli, terminUyarisi,
 } from '../src/cekirdek/kurallar.js';
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { listeDogrula, sablon, satirlariOku, yerlesim } from './ice-aktar.js';
 
 export { KuralHatasi };
@@ -21,16 +21,26 @@ const metin = (v, ad, { min = 0, max = 600 } = {}) => {
   return s;
 };
 const sayiMi = (v) => typeof v === 'number' && Number.isFinite(v);
+/**
+ * Fotoğraf numarası: adlı kayıtların fotoğrafı F-00001…, anonim ramak kalanınki FA-00001… (karar 19 Aralık 2026). Numara
+ * fotoğraf kayda bağlanırken verilir; yükleme rastgele geçici anahtar (FG-…) döner ve sıralı numara harcamaz.
+ */
+export const yeniYuklemeAnahtari = () => `FG-${randomBytes(12).toString('hex')}`;
+/** Bağlanabilecek yükleme: geçici anahtar ya da 0.6.3'ten önce yüklenip bekleyen F- numarası. */
+const YUKLEME_ANAHTARI = /^(FG-[0-9a-f]{24}|F-\d{5})$/;
 /** Bildirim numarası: adlı bildirim ve bulgu B-0001…, anonim ramak kala A-0001… (19 Aralık 2026'dan önceki anonimler B- kalır). */
 export const BILDIRIM_NO = /^[AB]-\d{4,5}$/;
 const GECIKME_MS = 5 * 60_000; // telefon saati ile varış arasında bundan kısa fark bağlantısızlık sayılmaz
 const json = (s, varsayilan) => { try { return JSON.parse(s); } catch { return varsayilan; } };
 /**
- * "YYYY-AA-GG" → o günün Türkiye saatiyle verilen saatindeki an; takvimde olmayan gün (30 Şubat, 31 Nisan) NaN.
+ * "YYYY-AA-GG" ya da "GG.AA.YYYY" → o günün Türkiye saatiyle verilen saatindeki an; takvimde olmayan gün (30 Şubat, 31 Nisan) NaN.
  * Date.parse taşan günü sessizce sonraki aya kaydırıyordu: 2026-02-30 kontrolü 02.03 diye yazılıyordu (ön test, 18 Aralık 2026).
+ * GG.AA.YYYY (19 Aralık 2026): DÖF termin iletisi bu biçimi istiyordu ama yalnız ISO kabul ediliyordu. İletiler TARIH_BICIMI'ni anar.
  */
+export const TARIH_BICIMI = 'YYYY-AA-GG (2026-12-27) ya da GG.AA.YYYY (27.12.2026)';
 const gunOku = (v, saat) => {
-  const s = String(v ?? '');
+  const tr = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(v ?? ''));
+  const s = tr ? `${tr[3]}-${tr[2]}-${tr[1]}` : String(v ?? '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return NaN;
   const t = Date.parse(`${s}T${saat}+03:00`);
   return Number.isFinite(t) && new Date(t + 3 * 3_600_000).toISOString().slice(0, 10) === s ? t : NaN;
@@ -254,17 +264,25 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
    */
   function fotoEkle(liste, sahipTur, sahipId, asama, kim, an, yukleyen = kim) {
     const eklenen = [];
+    // Anonim ramak kalanın fotoğrafı kendi serisini alır (FA-00001…; karar 19 Aralık 2026, "anonime ayrı seri"): tek seride
+    // numarası, adlı kayıtların fotoğraflarının numaraları arasına sıkışıp yükleme anını daraltıyordu. Numara bağlanırken
+    // verilir (yüklemede bildirimin anonim olacağı bilinmez): adlı F- serisinde boşluk kalmaz.
+    const onek = sahipTur === 'bildirim' && kim == null ? 'FA-' : 'F-';
     for (const f of (Array.isArray(liste) ? liste : []).slice(0, 3)) {
       if (typeof f !== 'string') continue;
       if (demo && SAHNELER.some((s) => s.kod === f)) {   // kurumda çizim kanıt değildir
-        const id = store.sonrakiId('fotograf', 'F-', 5);
+        const id = store.sonrakiId('fotograf', onek, 5);
         store.run('INSERT INTO fotograf (id, sahip_tur, sahip_id, asama, sahne, dosya, tarih, yukleyen) VALUES (?, ?, ?, ?, ?, NULL, ?, ?)', id, sahipTur, sahipId, asama, f, an, kim);
         eklenen.push(id);
-      } else if (!demo && /^F-\d{5}$/.test(f)) {
+      } else if (!demo && YUKLEME_ANAHTARI.test(f)) {
+        // Önce bağlanabilir mi (bekleyen ve aynı yükleyenin): numara yalnız gerçekten bağlanacak fotoğrafa harcanır.
+        if (!store.get("SELECT 1 FROM fotograf WHERE id = ? AND sahip_tur = 'bekleyen' AND yukleyen IS ?", f, yukleyen ?? null)) continue;
         if (kanitKullanildi(f, sahipTur, sahipId)) throw new KuralHatasi('Bu fotoğraf bu riskte daha önce kanıt olarak kullanıldı. Aynı yerin yeni fotoğrafını çekin.', { kod: 'foto_ayni' });
-        const r = store.run("UPDATE fotograf SET sahip_tur = ?, sahip_id = ?, asama = ?, yukleyen = ? WHERE id = ? AND sahip_tur = 'bekleyen' AND yukleyen IS ?",
-          sahipTur, sahipId, asama, kim ?? null, f, yukleyen ?? null);
-        if (r.changes) eklenen.push(f);
+        // 0.6.3'ten önce yüklenip bekleyen F- numarası adlı kayda bağlanırsa numarasını korur; anonim kayda bağlanırsa FA- alır.
+        const id = f.startsWith('F-') && onek === 'F-' ? f : store.sonrakiId('fotograf', onek, 5);
+        store.run("UPDATE fotograf SET id = ?, sahip_tur = ?, sahip_id = ?, asama = ?, yukleyen = ? WHERE id = ? AND sahip_tur = 'bekleyen'",
+          id, sahipTur, sahipId, asama, kim ?? null, f);
+        eklenen.push(id);
       }
     }
     return eklenen;
@@ -680,7 +698,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
 
     /**
      * Puan değişikliği: yalnız uzman; düşüş doğrulanmış DÖF'e ya da kanıtlı önlem kaydına bağlı olmalı (kurallar.puanDegisikligi).
-     * Önlem kaydı (g.onlem): { aciklama, sorumlu (amir), uygulama: 'YYYY-AA-GG', fotolar: [sahne kodu ya da yüklenmiş F-xxxxx] }.
+     * Önlem kaydı (g.onlem): { aciklama, sorumlu (amir), uygulama: 'YYYY-AA-GG' ya da 'GG.AA.YYYY', fotolar: [sahne kodu ya da yükleme anahtarı FG-…] }.
      * Önlem, fotoğrafları ve puan kaydı tek işlemde yazılır; kural tutmazsa hiçbiri kalmaz. Kayıt yalnız eklenir (geçmiş karar korunur).
      */
     puanGuncelle(oturum, id, g) {
@@ -840,7 +858,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const sorumlu = amirler().find((k) => k.kod === g.sorumlu);
       if (!sorumlu) throw new KuralHatasi('Sorumlu bir vardiya amiri olmalı.');
       const termin = gunOku(g.termin, '00:00:00');
-      if (!Number.isFinite(termin)) throw new KuralHatasi('Termin GG.AA.YYYY biçiminde bir tarih olmalı.');
+      if (!Number.isFinite(termin)) throw new KuralHatasi(`Termin takvimde olan bir gün olmalı, biçimi ${TARIH_BICIMI}.`);
       if (termin < gunBasi(an)) throw new KuralHatasi('Termin geçmiş bir tarih olamaz.');
       if (termin > an + 366 * GUN) throw new KuralHatasi('Termin en çok bir yıl sonrası olabilir.');
       // B3: "Tolerans gösterilemez" riske uzak termin → uyarı; uzman gerekçe yazarak devam eder (puan uyarısıyla aynı 409 akışı).
@@ -931,7 +949,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (!v) throw new KuralHatasi('Kontrol edilen varlığı seçin.');
       if (!['uygun', 'kismen', 'uygunsuz'].includes(g.sonuc)) throw new KuralHatasi('Sonuç uygun, kısmen ya da uygunsuz olmalı.');
       const tarih = gunOku(g.tarih, '12:00:00');
-      if (!Number.isFinite(tarih)) throw new KuralHatasi('Kontrol tarihi geçerli değil.');
+      if (!Number.isFinite(tarih)) throw new KuralHatasi(`Kontrol tarihi geçerli değil: takvimde olan bir gün, biçimi ${TARIH_BICIMI}.`);
       if (gunBasi(tarih) > gunBasi(an)) throw new KuralHatasi('Kontrol tarihi gelecekte olamaz.');
       if (tarih < an - 400 * GUN) throw new KuralHatasi('Bir yıldan eski kontrol girilemez.');
       const not = String(g.not || '').trim().slice(0, 300) || null;

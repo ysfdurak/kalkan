@@ -32,21 +32,26 @@ test('T2-1 amir başka amirin DÖF fotoğrafını numarayla indiremez; kendi DÖ
   const foto = await tolga('/api/fotograf', jpeg('tolga-sonra'), { 'content-type': 'image/jpeg' });
   assert.equal(foto.durum, 201, JSON.stringify(foto.veri));
   assert.equal((await tolga(`/api/dof/${dT}/durum`, { durum: 'dogrulama', fotolar: [foto.veri.id], not: 'Kaplandı' })).durum, 200);
+  // 0.6.3: yükleme geçici anahtar döner, sıralı numara (F-00001) kayda bağlanınca verilir; saldırgan bu numarayı dener.
+  const fotoNo = (await s.uzman(`/api/dof/${dT}`)).veri.fotolar[0].id;
+  assert.equal(fotoNo, 'F-00001');
 
   const ayse = await girisCerezi(s.adres, 'ayse@firma.test');
-  assert.equal(await fotoGetir(s.adres, ayse, foto.veri.id), 404, 'başka amirin DÖF fotoğrafı indirilmez');
-  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'tolga@firma.test'), foto.veri.id), 200, 'sorumlu kendi fotoğrafını görür');
-  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'elif@firma.test'), foto.veri.id), 200, 'uzman görür');
-  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'nur@firma.test'), foto.veri.id), 200, 'müdür görür');
+  assert.equal(await fotoGetir(s.adres, ayse, fotoNo), 404, 'başka amirin DÖF fotoğrafı indirilmez');
+  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'tolga@firma.test'), fotoNo), 200, 'sorumlu kendi fotoğrafını görür');
+  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'elif@firma.test'), fotoNo), 200, 'uzman görür');
+  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'nur@firma.test'), fotoNo), 200, 'müdür görür');
   // DÖF devredilince yeni sorumlu görür, eskisi görmez
   assert.equal((await s.uzman(`/api/dof/${dT}/sorumlu`, { sorumlu: 'ayse@firma.test', gerekce: 'Tolga izinde' })).durum, 200);
-  assert.equal(await fotoGetir(s.adres, ayse, foto.veri.id), 200);
-  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'tolga@firma.test'), foto.veri.id), 404);
+  assert.equal(await fotoGetir(s.adres, ayse, fotoNo), 200);
+  assert.equal(await fotoGetir(s.adres, await girisCerezi(s.adres, 'tolga@firma.test'), fotoNo), 404);
   // Bildirim fotoğrafı (anonim ramak kala dahil) amirin okuma yetkisindedir: değişmedi
   const qrFoto = await s.tarayici()('/api/fotograf?kod=depoqr2026', jpeg('qr'), { 'content-type': 'image/jpeg' });
   const qr = await s.tarayici()('/api/bildirim', { ...ramakKala, kod: 'depoqr2026', fotolar: [qrFoto.veri.id] });
   assert.equal(qr.durum, 201);
-  assert.equal(await fotoGetir(s.adres, ayse, qrFoto.veri.id), 200);
+  const qrNo = s.db.get("SELECT id FROM fotograf WHERE sahip_tur = 'bildirim' AND sahip_id = ?", qr.veri.id).id;
+  assert.equal(qrNo, 'FA-00001', 'anonim ramak kalanın fotoğrafı kendi serisinde (karar 19 Aralık 2026)');
+  assert.equal(await fotoGetir(s.adres, ayse, qrNo), 200);
 });
 
 test('T2-2 NUL karakteri metni sessizce kısaltmaz: atılır, uzunluk denetimi temiz metne uygulanır', async (t) => {

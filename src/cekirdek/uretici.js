@@ -273,9 +273,12 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
       store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, kaydeden) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         k.id, k.varlik, k.tur, k.tarih, k.sonuc, k.not, k.yapan, UZMAN);
     });
-    fotolar.sort((a, b) => a.tarih - b.tarih).forEach((f, i) => {
+    // Anonim ramak kalanın fotoğrafı kendi serisini alır (FA-00001…), adlılar F- (karar 19 Aralık 2026; sunucudaki fotoEkle ile aynı).
+    const fno = { F: 0, FA: 0 };
+    fotolar.sort((a, b) => a.tarih - b.tarih).forEach((f) => {
+      const seri = f.sahipTur === 'bildirim' && f.sahip.tur === 'ramak_kala' && !f.sahip.bildiren ? 'FA' : 'F';
       store.run('INSERT INTO fotograf (id, sahip_tur, sahip_id, asama, sahne, dosya, tarih, yukleyen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        `F-${String(i + 1).padStart(5, '0')}`, f.sahipTur, f.sahip.id, f.asama, f.sahne, null, f.tarih, f.yukleyen ?? null);
+        `${seri}-${String(++fno[seri]).padStart(5, '0')}`, f.sahipTur, f.sahip.id, f.asama, f.sahne, null, f.tarih, f.yukleyen ?? null);
     });
     // Demo kurumu: depo (NACE 52.10.90, ikincil listeye göre "Tehlikeli" → RD 4 yılda bir), RD bir yıl önce yapıldı.
     // Etiket tablosu baştan Türkiye tablosu: sentetik puanlar bu etiketlerle verilmiş sayılır, geçiş listesi çıkmaz.
