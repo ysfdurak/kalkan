@@ -45,6 +45,7 @@ jobs:
         run: |
           mkdir -p tmp/kurum
           node tools/kullanici.js ekle ayse@firma.test "Ayşe Koç" amir
+          python3 tests/ekran/kurum_bolge.py tmp/kurum   # boş bölge listesiyle form doldurulamaz, dosya bölümü hiç çalışmazdı
           node server/index.js > hoyrat.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8083/healthz && break; sleep 1; done
           python3 tests/ekran/hoyrat.py --adres http://localhost:8083/ --ayar tests/ekran/hoyrat-kurum.json --yalniz dosya
