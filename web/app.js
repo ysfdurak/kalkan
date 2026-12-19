@@ -133,10 +133,21 @@ const kuyruk = {
   liste: () => kuyrukIslem('readonly', (s) => s.getAll()).catch(() => []),
   sil: (id) => kuyrukIslem('readwrite', (s) => s.delete(id)),
 };
-/** Takip kodları telefonda saklanır (son 10): ad vermeden bildiren kişi kodunu kaybetmesin. */
+/**
+ * Ortak cihaz (karar 19 Aralık 2026, C): kurum, vardiyanın ortak tabletine QR'ı `?ortak=1` ile açtırır. O cihazda takip kodu
+ * hiç saklanmaz, yalnız gönderince ekranda bir kez gösterilir; yoksa sonraki kişi (amir dahil) öncekilerin kodunu görüyordu.
+ * İşaret cihazda kalır (adres paylaşılmasa da tablet ortak kalır); `ortak=0` ile kaldırılamaz, kaldırmak için site verisi silinir.
+ */
+const ORTAK_CIHAZ = 'kalkan_ortak_cihaz';
+const ortakCihaz = () => { try { return localStorage.getItem(ORTAK_CIHAZ) === '1'; } catch { return false; } };
+function ortakCihazYap() {
+  try { localStorage.setItem(ORTAK_CIHAZ, '1'); localStorage.removeItem('kalkan_takiplerim'); } catch { /* özel pencere: zaten saklanmaz */ }
+}
+let tekSeferlikKod = null;   // ortak cihazda "Durumuna bak": kod adrese (tarayıcı geçmişine) yazılmaz, yalnız bellekte bir kez
+/** Takip kodları telefonda saklanır (son 10): ad vermeden bildiren kişi kodunu kaybetmesin. Ortak cihazda saklanmaz. */
 const takiplerim = {
-  oku: () => { try { return JSON.parse(localStorage.getItem('kalkan_takiplerim') || '[]'); } catch { return []; } },
-  ekle(kod) { try { localStorage.setItem('kalkan_takiplerim', JSON.stringify([{ kod, tarih: Date.now() }, ...this.oku().filter((x) => x.kod !== kod)].slice(0, 10))); } catch { /* özel pencere */ } },
+  oku: () => { if (ortakCihaz()) return []; try { return JSON.parse(localStorage.getItem('kalkan_takiplerim') || '[]'); } catch { return []; } },
+  ekle(kod) { if (ortakCihaz()) return; try { localStorage.setItem('kalkan_takiplerim', JSON.stringify([{ kod, tarih: Date.now() }, ...this.oku().filter((x) => x.kod !== kod)].slice(0, 10))); } catch { /* özel pencere */ } },
 };
 let bekleyenKart = null;   // ekranda duran "telefonda saklandı" kartı: bildirim gidince kodla değişir
 /** Bekleyen kaydın neyi beklediği: ağ (kendiliğinden gider), giriş (yazan kişi ya da oturum), düzeltme (sunucu içeriği reddetti). */
@@ -188,7 +199,8 @@ async function kuyruguGonder() {
         await kuyruk.sil(k.istemciId);
         yuklenenler.delete(k.istemciId);
         takiplerim.ekle(r.takip);
-        toast(`Bekleyen bildirim gönderildi${k.fotoAtildi ? ' (fotoğraf kabul edilmedi, metin fotoğrafsız gitti)' : ''}. Takip kodu: ${r.takip}`);
+        // Ortak cihazda kod bildiren ekrandaysa (kart) bir kez görünür; bildirimde yazmaz, cihazı o an tutan başkası olabilir.
+        toast(`Bekleyen bildirim gönderildi${k.fotoAtildi ? ' (fotoğraf kabul edilmedi, metin fotoğrafsız gitti)' : ''}.${ortakCihaz() ? '' : ` Takip kodu: ${r.takip}`}`);
         if (bekleyenKart?.id === k.istemciId && bekleyenKart.kok.isConnected) bekleyenKart.goster(r);
       } catch (e) {
         if (agHatasi(e)) break;
@@ -486,7 +498,10 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
   const alindi = (r) => main.replaceChildren(bolum('Teşekkürler, bildirimin alındı.', null,
     el('p', {}, r.tur === 'ramak_kala' ? 'Bu kodu sakla; ad vermeden bildiriminin ne olduğunu görebilirsin:' : 'Bulgu uzmanın gelen kutusuna düştü. Kod:'),
     el('p', {}, el('span', { class: 'takip-kod' }, r.takip)),
-    el('div', { class: 'dugmeler' }, el('a', { class: 'dugme', href: `#/takip?kod=${r.takip}` }, 'Durumuna bak'), el('button', { class: 'dugme ikincil', type: 'button', onclick: () => yonlendir() }, 'Yeni bildirim'))));
+    ortakCihaz() ? el('p', { class: 'oneri' }, 'Bu ortak bir cihaz: kod burada saklanmaz ve bir daha gösterilmez. Şimdi not al ya da fotoğrafını çek.') : null,
+    el('div', { class: 'dugmeler' }, ortakCihaz()
+      ? el('button', { class: 'dugme', type: 'button', onclick: () => { tekSeferlikKod = r.takip; location.hash = '#/takip'; } }, 'Durumuna bak')
+      : el('a', { class: 'dugme', href: `#/takip?kod=${r.takip}` }, 'Durumuna bak'), el('button', { class: 'dugme ikincil', type: 'button', onclick: () => yonlendir() }, 'Yeni bildirim'))));
   const form = el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); islem(dugme, hata, async () => {
     const govde = { tur: s.tur, etiket: [...s.etiket], kategori: s.kategori, bolge: s.bolge, x: s.x, y: s.y, aciklama: aciklama.value, adimiYaz: adim.checked, kod: q.get('kod') || bekleyen?.govde.kod, istemciId, tarihMs: bekleyen?.govde.tarihMs ?? Date.now() };
     const adli = D.oturum && (govde.tur === 'bulgu' || govde.adimiYaz) ? { kisi: D.oturum.kisi, ad: D.oturum.ad } : {};
@@ -507,7 +522,8 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
       main.replaceChildren(bolum(`${oturumKapandi ? 'Oturumun kapanmış' : mesgul ? 'Şu an gönderilemedi' : 'Bağlantı yok'}: bildirimin telefonda saklandı`, null,
         oturumKapandi ? el('p', {}, adli.ad ? `${adli.ad} yeniden giriş yapınca gönderilecek. ` : 'Yeniden giriş yapılınca gönderilecek. ', el('a', { href: '#/', onclick: () => setTimeout(() => oturumYenile().then(yonlendir), 0) }, 'Giriş ekranına git')) : null,
         mesgul ? el('p', { class: 'kucuk' }, err.message) : null,
-        el('p', {}, oturumKapandi ? 'Metin ve fotoğraf bu telefonda duruyor; 24 saat içinde giderse saati yazdığın an olur. Gönderilince takip kodu bu telefonda "Bildirimim ne oldu?" ekranında görünür.' : 'Kendiliğinden gönderilecek; 24 saat içinde giderse saati yazdığın an olur. Gönderilince takip kodu burada ve bu telefonda "Bildirimim ne oldu?" ekranında görünür.'),
+        el('p', {}, ortakCihaz() ? 'Kendiliğinden gönderilecek; 24 saat içinde giderse saati yazdığın an olur. Bu ortak cihazda takip kodu saklanmaz: gönderildiğinde bu ekran açıksa kod burada bir kez görünür.'
+          : oturumKapandi ? 'Metin ve fotoğraf bu telefonda duruyor; 24 saat içinde giderse saati yazdığın an olur. Gönderilince takip kodu bu telefonda "Bildirimim ne oldu?" ekranında görünür.' : 'Kendiliğinden gönderilecek; 24 saat içinde giderse saati yazdığın an olur. Gönderilince takip kodu burada ve bu telefonda "Bildirimim ne oldu?" ekranında görünür.'),
         el('p', { class: 'ipucu' }, 'Tehlike sürüyorsa beklemeden amirine sözlü haber ver.'),
         el('div', { class: 'dugmeler' }, el('button', { class: 'dugme ikincil', type: 'button', onclick: () => yonlendir() }, 'Yeni bildirim'))));
       $('icerik').focus();
@@ -538,7 +554,8 @@ SAYFALAR.bildir = async (sayfa, _p, q) => {
 };
 
 SAYFALAR.takip = async (main, _p, q) => {
-  const kod = el('input', { type: 'text', maxlength: 12, autocomplete: 'off', placeholder: 'Ör. K7M2Q9PX', value: q.get('kod') || '' });
+  const kod = el('input', { type: 'text', maxlength: 12, autocomplete: 'off', placeholder: 'Ör. K7M2Q9PX', value: q.get('kod') || tekSeferlikKod || '' });
+  tekSeferlikKod = null;
   const sonuc = el('div');
   const hata = hataKutusu();
   const dugme = el('button', { class: 'dugme', type: 'submit' }, 'Sorgula');
@@ -555,6 +572,7 @@ SAYFALAR.takip = async (main, _p, q) => {
   const benim = takiplerim.oku();
   ekle(main, [sayfaBasi('Bildirimim ne oldu?', 'Takip koduyla, adını vermeden bildiriminin durumunu gör.'),
     el('form', { class: 'kart', onsubmit: (e) => { e.preventDefault(); sorgula(); } }, el('label', {}, 'Takip kodu', kod), el('div', { class: 'dugmeler' }, dugme), hata),
+    ortakCihaz() ? el('p', { class: 'ipucu' }, 'Bu ortak bir cihaz: takip kodları burada saklanmaz. Kodunu yazarak sorgula.') : null,
     benim.length ? bolum('Bu telefondan gönderdiklerin', 'Kodlar yalnız bu telefonda saklanır.', el('ul', { class: 'liste' }, benim.map((b) => el('li', {}, el('a', { href: `#/takip?kod=${b.kod}` }, el('span', { class: 'takip-kod' }, b.kod)), ' ', el('span', { class: 'soluk kucuk' }, tarih(b.tarih)))))) : null,
     sonuc]);
   if (kod.value) sorgula();
@@ -608,7 +626,7 @@ function bildirimSatiri(b, { isle = false, riskler = [], kapat5S = false, onceki
     el('div', { class: 'satir-bas' }, el('b', {}, b.tur === 'ramak_kala' ? 'Ramak kala' : 'Saha bulgusu'),
       b.etiket.map((e) => el('span', { class: `rozet ${e === '5s' ? 'gri' : 'ana'}` }, e === '5s' ? '5S' : 'İSG')),
       b.ayniOlay ? el('span', { class: 'rozet gri', title: 'Sayımlarda bir kez sayılır' }, `Aynı olay: ${b.ayniOlay}`) : null,
-      el('span', { class: 'soluk kucuk' }, `${b.kategoriAd} · ${b.bolgeAd} · ${tarihSaat(b.tarih)} · ${b.bildiren}`),
+      el('span', { class: 'soluk kucuk', title: b.saatYaklasik ? 'Anonim bildirimde saat 15 dakikaya yuvarlanır; tam saati İSG uzmanı görür.' : undefined }, `${b.kategoriAd} · ${b.bolgeAd} · ${b.saatYaklasik ? 'yaklaşık ' : ''}${tarihSaat(b.tarih)} · ${b.bildiren}`),
       el('span', { class: 'sag soluk kucuk' }, b.id)),
     el('p', {}, b.aciklama), fotoSira(b.fotolar));
   const sadece5S = b.etiket.length === 1 && b.etiket[0] === '5s';
@@ -1258,11 +1276,11 @@ function olcekBolumu(a, yaz) {
 SAYFALAR.denetim = async (main) => {
   const { kayitlar } = await api('denetim?limit=150');
   const EYLEM = { bildirim_eklendi: 'Bildirim geldi', bildirim_islendi: 'Bildirim işlendi', puan_degisti: 'Puan değişti', gozden_gecirildi: 'Gözden geçirildi', risk_eklendi: 'Risk eklendi',
-    dof_acildi: 'DÖF açıldı', dof_durum: 'DÖF durumu', dof_yeniden_acildi: 'DÖF yeniden açıldı', dof_kalicilik: '30. gün fotoğrafı', kontrol_eklendi: 'Kontrol girildi', sentetik_veri: 'Sentetik veri üretildi', giris: 'Giriş', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_silindi: 'Kullanıcı silindi', kullanici_rolu: 'Kullanıcı rolü değişti', foto_silindi: 'Fotoğraf silindi', anonimlik_duzeltmesi: 'Anonim kayıttan ad silindi',
+    dof_acildi: 'DÖF açıldı', dof_durum: 'DÖF durumu', dof_yeniden_acildi: 'DÖF yeniden açıldı', dof_kalicilik: '30. gün fotoğrafı', kontrol_eklendi: 'Kontrol girildi', sentetik_veri: 'Sentetik veri üretildi', giris: 'Giriş', hesap_kilitlendi: 'Hesap kilitlendi (çok yanlış parola)', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_silindi: 'Kullanıcı silindi', kullanici_rolu: 'Kullanıcı rolü değişti', foto_silindi: 'Fotoğraf silindi', anonimlik_duzeltmesi: 'Anonim kayıttan ad silindi',
     ayar_degisti: 'Eşik değişti', kurum_degisti: 'Kurum bilgisi değişti', olcek_tablosu_degisti: 'Fine-Kinney tablosu değişti', olcek_gecisi: 'Etiketi değişen riskler listelendi', olcek_gecisi_goruldu: 'Etiket listesi görüldü' };
   main.append(sayfaBasi('Denetim kaydı', 'Kim, ne zaman, neyi değiştirdi. Yalnız eklenir; düzenlenemez, silinemez. Son 150 kayıt.'),
     el('div', { class: 'kart tablo-sar' }, el('table', { class: 'kartli' }, el('thead', {}, el('tr', {}, ['Zaman', 'Kim', 'Eylem', 'Kayıt', 'Ayrıntı'].map((b) => el('th', {}, b)))),
-      el('tbody', {}, kayitlar.map((k) => el('tr', {}, el('td', {}, tarihSaat(k.tarih)), el('td', {}, k.kim), el('td', {}, EYLEM[k.eylem] || k.eylem),
+      el('tbody', {}, kayitlar.map((k) => el('tr', {}, el('td', {}, `${k.saatYaklasik ? 'yaklaşık ' : ''}${tarihSaat(k.tarih)}`), el('td', {}, k.kim), el('td', {}, EYLEM[k.eylem] || k.eylem),
         el('td', {}, k.nesne ? (/^R-/.test(k.nesne) ? el('a', { href: `#/risk/${k.nesne}` }, k.nesne) : /^D-/.test(k.nesne) ? el('a', { href: `#/dof/${k.nesne}` }, k.nesne) : k.nesne) : ''),
         el('td', { class: 'kucuk soluk' }, ayrintiMetni(k))))))));
 };
@@ -1274,6 +1292,7 @@ function ayrintiMetni(k) {
     dayanakGun: 'dayanağın en çok yaşı (gün)', kontrolUyariGun: 'kontrol yaklaşıyor (gün)', toleransYokTerminGun: 'tolerans gösterilemez termin (gün)', esasliTerminGun: 'esaslı termin (gün)' })[kod] || kod;
   const ekipYaz = (e) => e.map((u) => `${u.ad} (${D.katalog.ekipRolleri?.find((r) => r.kod === u.rol)?.ad || u.rol})`).join(', ');
   const kurumYaz = (x) => (x ? `${x.nace} · ${({ az: 'Az tehlikeli', tehlikeli: 'Tehlikeli', cok: 'Çok tehlikeli' })[x.sinif] || x.sinif}${x.kaynak === 'elle' ? ' (elle)' : ''} · RD ${x.rdTarihi}` : 'yok');
+  if (k.eylem === 'hesap_kilitlendi') return `15 dakikada ${a.deneme} yanlış parola; hesap ${a.dakika} dakika kilitli`;
   if (k.eylem === 'ayar_degisti') return [a.varsayilana ? 'varsayılana döndü' : null, ...(a.degisen || []).map((d) => `${esikAd(d.kod)}: ${d.eski} → ${d.yeni}`), a.gerekce ? `gerekçe: ${a.gerekce}` : null].filter(Boolean).join(' · ');
   if (k.eylem === 'kurum_degisti') return `${kurumYaz(a.eski)} → ${kurumYaz(a.yeni)}${a.yeni?.gerekce ? ` · gerekçe: ${a.yeni.gerekce}` : ''}`;
   if (/^olcek_/.test(k.eylem)) return [a.eski && a.yeni ? `${a.eski} → ${a.yeni}` : null, a.kaynak ? `kaynak: ${a.kaynak}` : null, a.degisen?.length ? `basamak: ${a.degisen.join(', ').replace(/olasilik/g, 'O').replace(/frekans/g, 'F').replace(/siddet/g, 'Ş')}` : null,
@@ -1354,6 +1373,7 @@ async function yonlendir() {
   const q = new URLSearchParams(sorgu || '');
   const main = $('icerik');
   if (ad === 'bildir' && q.get('kod')) sonKod = q.get('kod');
+  if (q.get('ortak') === '1') ortakCihazYap();
   if (D.demo && !D.alan && ad) { location.hash = '#/'; return; }
   // Kurumda giriş yapmadan yalnız bildir (QR kodlu) ve takip açılır.
   if (!D.demo && !D.oturum && !['', 'giris', 'bildir', 'takip'].includes(ad)) { location.hash = '#/'; return; }

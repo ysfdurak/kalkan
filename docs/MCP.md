@@ -22,7 +22,7 @@ Demoda araçlar her gün yeniden üretilen ortak vitrin alanını okur (sentetik
 | `dof_listesi` | DÖF'ler: sorumlu, termin, durum, gecikme, 30. gün durumu (isteğe bağlı durum süzgeci) |
 | `dof_detayi` | Tek DÖF'ün olayları, fotoğraf kanıtları, kaynak bildirimi |
 | `kontrol_durumu` | Periyodik kontroller, sorunlular önce |
-| `bildirimler` | Ramak kala ve bulgular (tür, durum, bölge, risk süzgeçleri; kişi adı yok) |
+| `bildirimler` | Ramak kala ve bulgular (tür, durum, bölge, risk süzgeçleri; kişi adı yok; anonim ramak kalanın saati 15 dakikaya yuvarlanır, `saatYaklasik: true`) |
 
 ## Örnek sorular
 

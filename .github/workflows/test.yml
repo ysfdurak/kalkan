@@ -35,6 +35,8 @@ jobs:
           python3 tests/tarayici/duman_test.py "$(which google-chrome)" http://localhost:8080/
       - name: Bekleyen bildirim kuyruğu (kurum kipi, Chrome)
         run: python3 tests/tarayici/kuyruk_test.py "$(which google-chrome)"
+      - name: Ortak cihazda takip kodu saklanmaz (kurum kipi, Chrome)
+        run: python3 tests/tarayici/ortak_cihaz_test.py "$(which google-chrome)"
       # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): her deneme yeni alan açar, bu yüzden ayrı sunucu.
       - name: Ekran testleri (sayılar, geçersiz giriş, boş form, rastgele kullanım, telefon düzeni)
         run: |

@@ -211,11 +211,21 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     kalicilikBekliyor: d.durum === 'kapandi' && !d.kalicilik_tarih && d.yeniden_kontrol != null,
     yenidenAcilma: d.yeniden_acilma, sonNot: d.son_not, geriCevirme: geriCevirme(d),
   });
-  const bildirimOzet = (b, { kisiler = true } = {}) => ({
+  /**
+   * Anonim ramak kalanın saati (karar 19 Aralık 2026, B): vardiyada o saatte o bölgede kimin olduğunu bilen amir, saniyeli
+   * saatten bildireni tahmin edebiliyordu. İSG uzmanı dışındaki herkese (amir, müdür, MCP) saat 15 dakikaya aşağı yuvarlanır;
+   * uzman olayı incelerken tam saati görür. Adını yazdıranın bildirimi ve saha turu bulgusu adlı olduğu için yuvarlanmaz.
+   */
+  const ANONIM_SAAT_MS = 15 * 60_000;
+  const anonimMi = (b) => b.tur === 'ramak_kala' && !b.bildiren;
+  const bildirimSaati = (oturum, b, t = b.tarih) => (anonimMi(b) && oturum?.rol !== 'uzman' && t != null ? Math.floor(t / ANONIM_SAAT_MS) * ANONIM_SAAT_MS : t);
+  const bildirimOzet = (b, oturum, { kisiler = true } = {}) => ({
     id: b.id, tur: b.tur, etiket: b.etiket.split(','), kategori: b.kategori, kategoriAd: KATEGORILER.find((k) => k.kod === b.kategori)?.ad,
-    bolge: b.bolge, bolgeAd: bolgeAl(b.bolge)?.ad ?? b.bolge, x: b.x, y: b.y, aciklama: b.aciklama, tarih: b.tarih, durum: b.durum, risk: b.risk,
+    bolge: b.bolge, bolgeAd: bolgeAl(b.bolge)?.ad ?? b.bolge, x: b.x, y: b.y, aciklama: b.aciklama, tarih: bildirimSaati(oturum, b), durum: b.durum, risk: b.risk,
+    saatYaklasik: (anonimMi(b) && oturum?.rol !== 'uzman') || undefined,
     bildiren: kisiler ? (b.bildiren ? kisiAdi(b.bildiren) : 'Anonim') : undefined, uzmanNotu: b.uzman_notu, islemTarihi: b.islem_tarihi, ayniOlay: b.ayni_olay ?? null,
-    fotolar: fotolar('bildirim', b.id),
+    // Fotoğrafın yükleme saati de bildirim anına yakındır: aynı yuvarlama.
+    fotolar: fotolar('bildirim', b.id).map((f) => ({ ...f, tarih: bildirimSaati(oturum, b, f.tarih) })),
   });
 
   /** Aynı dosya, riskin DÖF ve önlem kayıtlarından birinde zaten kanıt mı? Bir kanıt puanı bir kez düşürür. */
@@ -563,7 +573,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (q.risk) { kosul.push('risk = ?'); p.push(String(q.risk)); }
       const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
       const satirlar = store.all(`SELECT * FROM bildirim ${kosul.length ? 'WHERE ' + kosul.join(' AND ') : ''} ORDER BY tarih DESC LIMIT ?`, ...p, limit);
-      return { bildirimler: satirlar.map((b) => bildirimOzet(b)) };
+      return { bildirimler: satirlar.map((b) => bildirimOzet(b, oturum)) };
     },
 
     /**
@@ -625,7 +635,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           yeni: { o: p.yeni_o, f: p.yeni_f, s: p.yeni_s, R: puan(p.yeni_o, p.yeni_f, p.yeni_s) }, gerekce: p.gerekce, dof: p.dof, yeniOnlem: p.yeni_onlem,
           kanitlar: json(p.kanitlar, []), onaylayan: kisiAdi(p.onaylayan), ekip: ekipOzet(json(p.ekip, []) || []),
         })),
-        bildirimler: store.all('SELECT * FROM bildirim WHERE risk = ? ORDER BY tarih DESC LIMIT 30', id).map((b) => bildirimOzet(b)),
+        bildirimler: store.all('SELECT * FROM bildirim WHERE risk = ? ORDER BY tarih DESC LIMIT 30', id).map((b) => bildirimOzet(b, oturum)),
         doflar: store.all('SELECT * FROM dof WHERE risk = ? ORDER BY olusturma DESC', id).filter((d) => dofGorur(oturum, d)).map((d) => ({ ...dofOzet(d, an), dayanakNedeni: d.durum === 'kapandi' ? dayanakNedeni(d, an) : undefined })),
         kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
       };
@@ -806,7 +816,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         })),
         sorumluSecenekleri: ROLLER[oturum.rol]?.yetki.includes('dof_ac') && d.durum !== 'kapandi' ? amirler().filter((k) => k.kod !== d.sorumlu) : [],
         fotolar: fotolar('dof', id),
-        kaynak: d.bildirim ? bildirimOzet(store.get('SELECT * FROM bildirim WHERE id = ?', d.bildirim)) : null,
+        kaynak: d.bildirim ? bildirimOzet(store.get('SELECT * FROM bildirim WHERE id = ?', d.bildirim), oturum) : null,
       };
     },
 
@@ -945,8 +955,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           const enYuksek = br.reduce((m, r) => (r.R > (m?.R ?? -1) ? r : m), null);
           return { ...b, enYuksekR: enYuksek?.R ?? 0, sinif: enYuksek ? sinif(enYuksek.R).kod : 'onemsiz', riskSayisi: br.length };
         }),
-        noktalar: store.all("SELECT id, tur, etiket, x, y, bolge, tarih, durum, aciklama FROM bildirim WHERE x IS NOT NULL AND ayni_olay IS NULL AND (tarih >= ? OR durum = 'yeni') ORDER BY tarih", an - 30 * GUN)
-          .map((b) => ({ ...b, etiket: b.etiket.split(',') })),
+        noktalar: store.all("SELECT id, tur, etiket, x, y, bolge, tarih, durum, aciklama, bildiren FROM bildirim WHERE x IS NOT NULL AND ayni_olay IS NULL AND (tarih >= ? OR durum = 'yeni') ORDER BY tarih", an - 30 * GUN)
+          .map(({ bildiren, ...b }) => ({ ...b, etiket: b.etiket.split(','), tarih: bildirimSaati(oturum, { ...b, bildiren }) })),
         varliklar: kat().varliklar.filter((v) => v.x != null).map((v) => ({ kod: v.kod, ad: v.ad, x: v.x, y: v.y, tur: v.tur, durum: varlikDurumu(v, an).durum.durum })),
         isaretler: kat().isaretler,
       };
@@ -1003,7 +1013,11 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     denetimKaydi(oturum, q = {}) {
       yetki(oturum, 'denetim');
       const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
-      return { kayitlar: store.all('SELECT * FROM denetim ORDER BY tarih DESC, id DESC LIMIT ?', limit).map((d) => ({ ...d, kim: kisiAdi(d.kim) || d.kim, ayrinti: json(d.ayrinti, null) })) };
+      // Anonim bildirimin denetim satırı da saati ele verir: müdür için aynı 15 dakikalık yuvarlama (uzman tam saati görür).
+      const anonimSatir = (d) => d.eylem === 'bildirim_eklendi' && d.kim === 'anonim' && oturum.rol !== 'uzman';
+      return { kayitlar: store.all('SELECT * FROM denetim ORDER BY tarih DESC, id DESC LIMIT ?', limit).map((d) => ({
+        ...d, kim: kisiAdi(d.kim) || d.kim, ayrinti: json(d.ayrinti, null), ...(anonimSatir(d) ? { tarih: Math.floor(d.tarih / ANONIM_SAAT_MS) * ANONIM_SAAT_MS, saatYaklasik: true } : {}),
+      })) };
     },
   };
 }

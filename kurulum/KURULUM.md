@@ -43,7 +43,7 @@ curl -s http://127.0.0.1:8080/healthz
 | `BILDIRIM_KODU` | 8-64 harf/rakam; sahadaki QR bağlantısına girer: `openssl rand -hex 8` |
 | `OIDC_*` | İsteğe bağlı: kurum hesabıyla giriş (Entra ID); boşsa e-posta + parola |
 
-**Kullanıcılar:** `docker exec -it kalkan node tools/kullanici.js ekle elif@kurum.com "Elif Şahin" uzman` (roller: uzman, amir, mudur). Çalışanlar hesapsız, QR ile bildirir: `<APP_URL>#/bildir?kod=<BILDIRIM_KODU>`.
+**Kullanıcılar:** `docker exec -it kalkan node tools/kullanici.js ekle elif@kurum.com "Elif Şahin" uzman` (roller: uzman, amir, mudur). Çalışanlar hesapsız, QR ile bildirir: `<APP_URL>#/bildir?kod=<BILDIRIM_KODU>`. Vardiyanın **ortak tableti** ya da kiosk için QR'a `&ortak=1` ekleyin (`<APP_URL>#/bildir?kod=<BILDIRIM_KODU>&ortak=1`): o cihazda takip kodu saklanmaz, yalnız gönderince ekranda bir kez görünür (sonraki kişi öncekilerin kodunu görmez). İşaret cihazda kalır; kaldırmak için tarayıcının site verisi silinir.
 
 **Bölge ve ekipman listesi (ilk iş):** Kalkan kurumda boş listeyle açılır (demo deposunun bölgeleri ve ekipmanı gelmez). İSG uzmanı
 **Ayarlar → Bölge ve ekipman listesi**'nden önce bölge, sonra ekipman listesini yükler: şablonu (CSV) indirip doldurun ya da kendi
