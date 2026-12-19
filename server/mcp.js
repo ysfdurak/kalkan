@@ -43,13 +43,19 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
     }, (a) => { const d = s().dofDetay(OKUYUCU, a.id); return { ...d, kaynak: d.kaynak && kisisiz(d.kaynak) }; }],
     ['kontrol_durumu', 'Periyodik kontroller (raf, kaldırma ekipmanı, yangın söndürücü, elektrik): sorunlular önce; son kontrol, sonraki tarih, bağlı riskler.', {},
       () => s().kontroller(OKUYUCU)],
-    ['bildirimler', 'Ramak kala ve saha turu bildirimleri (yeniden eskiye). Bildiren adları dönmez.', {
+    ['bildirimler', 'Ramak kala ve saha turu bildirimleri (yeniden eskiye). Bildiren adları dönmez. Varsayılan 50 kayıt döner; "kesildi": true ise daha eskileri de var: süzgeç (tur, bolge, risk) ekle ya da limit artır. Sayım için pano_ozeti daha uygundur.', {
       tur: z.enum(['ramak_kala', 'bulgu']).optional(),
       durum: z.enum(['yeni', 'baglandi', 'kapandi']).optional(),
       bolge: (demo ? z.enum(['MK', 'TP', 'OF', 'YR', 'SJ', 'ST', 'SV']) : z.string().regex(/^[A-Z0-9][A-Z0-9_-]{0,19}$/)).optional(),
       risk: z.string().regex(/^R-\d{2,3}$/).optional(),
-      limit: z.number().int().min(1).max(200).optional().describe('Varsayılan 50.'),
-    }, (a) => ({ bildirimler: s().bildirimler(OKUYUCU, { ...a, limit: a.limit ?? 50 }).bildirimler.map(kisisiz) })],
+      limit: z.number().int().min(1).max(200).optional().describe('Dönecek en çok bildirim. Varsayılan 50, en çok 200.'),
+    }, (a) => {
+      // Liste sessizce kesilmesin (MCP turu 4c, 19 Aralık 2026: demoda 107 bildirimden 50'si dönüyor, kesildiği yazmıyordu;
+      // model "kaç ramak kala" sorusunu 50 diye cevaplıyordu). Bir fazlası istenir, varsa kesildi: true.
+      const limit = a.limit ?? 50;
+      const l = s().bildirimler(OKUYUCU, { ...a, limit: limit + 1 }).bildirimler;
+      return { donen: Math.min(limit, l.length), kesildi: l.length > limit, bildirimler: l.slice(0, limit).map(kisisiz) };
+    }],
   ];
 
   function buildServer() {
