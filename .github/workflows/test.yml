@@ -46,3 +46,8 @@ jobs:
           DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ DAKIKALIK_ISTEK=5000 DEMO_PER_IP_HOUR=100 npm start > ekran.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
+      # Yük senaryosu duman testi ve yalın ölçüm (20 Aralık 2026): gece testi ve ajan bu senaryoyla girer; adım düşerse ya da
+      # bir işin dokunuş/ekran sayısı tabandan (tests/yuk/yalin.json) artarsa kırmızı. Bilerek artırıldıysa tabanı yeniden üret:
+      # python3 tests/yuk/senaryo_duman.py --adres <adres> --senaryo tests/yuk/senaryo.py --yalin tests/yuk/yalin.json
+      - name: Yük senaryosu duman testi ve yalın ölçüm
+        run: python3 tests/yuk/senaryo_duman.py --adres http://localhost:8082/ --senaryo tests/yuk/senaryo.py --yalin /tmp/yalin.json --yalin-taban tests/yuk/yalin.json

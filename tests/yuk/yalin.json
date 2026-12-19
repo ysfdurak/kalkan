@@ -1,0 +1,106 @@
+{
+ "amir/bildirim_ac": {
+  "dokunus": 2,
+  "alan": 2,
+  "ekran": 1,
+  "sure_ms": 186,
+  "olculemedi": false,
+  "adres_kisayolu": false
+ },
+ "amir/gunun_bildirimleri": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 0,
+  "sure_ms": 128,
+  "olculemedi": true,
+  "adres_kisayolu": false
+ },
+ "amir/harita": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 46,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "calisan/bildirim_ac": {
+  "dokunus": 2,
+  "alan": 2,
+  "ekran": 0,
+  "sure_ms": 270,
+  "olculemedi": false,
+  "adres_kisayolu": false
+ },
+ "calisan/takip": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 34,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "mudur/dof_listesi": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 39,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "mudur/harita": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 48,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "mudur/pano": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 0,
+  "sure_ms": 140,
+  "olculemedi": true,
+  "adres_kisayolu": false
+ },
+ "uzman/dof_ac": {
+  "dokunus": 2,
+  "alan": 2,
+  "ekran": 2,
+  "sure_ms": 195,
+  "olculemedi": false,
+  "adres_kisayolu": false
+ },
+ "uzman/dof_listesi": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 43,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "uzman/harita": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 42,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "uzman/masa": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 0,
+  "sure_ms": 180,
+  "olculemedi": true,
+  "adres_kisayolu": false
+ },
+ "uzman/risk_ac": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 39,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ }
+}
