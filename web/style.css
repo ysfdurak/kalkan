@@ -69,6 +69,9 @@ p { margin: 0 0 .7em; }
 .ust { background: var(--ana); color: #fff; }
 @media (prefers-color-scheme: dark) { .ust { background: #16343e; } }
 .ust-ic { display: flex; align-items: center; gap: 16px; min-height: 56px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+/* Ortak geri bildirim düğmesinin yeri (geri-bildirim.js, olcum.js): düğme beklemeden simge olarak buraya girer, çubuk kaymaz
+   (ysfdurak.com/sablonlar/geri-bildirim, 20 Aralık 2026) */
+[data-geri-bildirim-yer] { display: inline-flex; width: 40px; height: 40px; flex: none; }
 .marka { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.15rem; }
 .menu { display: flex; gap: 4px; flex-wrap: wrap; flex: 1; }
 .menu a { color: #dfeef2; text-decoration: none; padding: 6px 10px; border-radius: 8px; font-size: .95rem; }
