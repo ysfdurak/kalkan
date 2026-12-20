@@ -598,6 +598,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (q.durum) { kosul.push('durum = ?'); p.push(String(q.durum)); }
       if (q.tur) { kosul.push('tur = ?'); p.push(String(q.tur)); }
       if (q.etiket) { kosul.push("(',' || etiket || ',') LIKE ?"); p.push(`%,${String(q.etiket)},%`); }
+      // Amirin "açık 5S bulguları" yalnız 5S satırlarının kısmi dizininden okunur (bildirim_5s_liste; koşul dizinle aynı yazılmalı)
+      if (q.etiket === '5s') kosul.push("etiket LIKE '%5s%'");
       if (q.bolge) { kosul.push('bolge = ?'); p.push(String(q.bolge)); }
       if (q.risk) { kosul.push('risk = ?'); p.push(String(q.risk)); }
       const limit = Math.min(500, Math.max(1, Number(q.limit) || 100));
@@ -998,13 +1000,20 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const doflar = store.all('SELECT * FROM dof').filter((d) => dofGorur(oturum, d)).map((d) => dofOzet(d, an));
       const kontroller = kat().varliklar.map((v) => varlikDurumu(v, an));
       const ayBasi = (t) => { const d = new Date(t + 3 * 3_600_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; };
-      // 12 ay ve 5S bölge sayıları tek taramada (yük testi, Aralık 2026): eskiden ay başına üç, bölge başına iki sayım
-      // sorgusu vardı (40 bin bildirimde pano ~0,3 sn). Ay anahtarı Türkiye saatiyle (UTC+3).
+      // 12 ayın sayımı özet tablosundan (bildirim_ay, tetikleyicilerle tutulur; bkz. store.js BUYUK_VERI): eskiden her pano
+      // çağrısı bütün bildirimleri ay ay sayıyordu, gece yük testinde 24 bin bildirimde 30 ms ve olay döngüsü doluyordu
+      // (19 Aralık 2026). Ay anahtarı Türkiye saatiyle (UTC+3). Yarından sonraya tarihli satır (saat geri alınmışsa) eskisi
+      // gibi sayılmaz: bu satırlar tarih dizininden düşülür (olağan durumda hiç yoktur).
       const aylar = [];
       const ilkAy = (() => { const d = new Date(ayBasi(an) + 3 * 3_600_000); d.setUTCMonth(d.getUTCMonth() - 11); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; })();
-      const aySayim = new Map(store.all(`SELECT strftime('%Y-%m', (tarih + 10800000) / 1000, 'unixepoch') AS ay,
+      const ayAnahtari = (t) => new Date(t + 3 * 3_600_000).toISOString().slice(0, 7);
+      const aySayim = new Map(store.all('SELECT ay, ramak_kala AS ramakKala, isg_bulgu AS isgBulgu, bes_s AS besS FROM bildirim_ay WHERE ay >= ?', ayAnahtari(ilkAy)).map((r) => [r.ay, { ...r }]));
+      for (const r of store.all(`SELECT strftime('%Y-%m', (tarih + 10800000) / 1000, 'unixepoch') AS ay,
           sum(tur = 'ramak_kala') AS ramakKala, sum(tur = 'bulgu' AND etiket LIKE '%isg%') AS isgBulgu, sum(tur = 'bulgu' AND etiket LIKE '%5s%') AS besS
-        FROM bildirim WHERE tarih >= ? AND tarih < ? AND ayni_olay IS NULL GROUP BY ay`, ilkAy, an + GUN).map((r) => [r.ay, r]));
+        FROM bildirim WHERE tarih >= ? AND ayni_olay IS NULL GROUP BY ay`, an + GUN)) {
+        const s = aySayim.get(r.ay);
+        if (s) for (const k of ['ramakKala', 'isgBulgu', 'besS']) s[k] -= r[k];
+      }
       for (let i = 11, b = ayBasi(an); i >= 0; i--) {
         const d = new Date(b + 3 * 3_600_000); d.setUTCMonth(d.getUTCMonth() - i);
         const ay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString().slice(0, 7);
