@@ -6,6 +6,7 @@
 //   meta           ayarlar (eşikler), kurum (NACE, tehlike sınıfı, RD tarihi), olcek_tablosu / olcek_kurum / olcek_bekleyen (Fine-Kinney etiketleri),
 //                  kurum_bolgeler / kurum_varliklar (kurumun içe aktardığı bölge ve ekipman listesi; demoda katalog sabit)
 //   bildirim       ramak kala ve saha turu bulguları (İSG / 5S etiketli), takip koduyla
+//   bildirim_ay    panonun ay sayımı (tetikleyicilerle tutulur; demo alanında aynı adlı görünüm), bkz. BUYUK_VERI
 //   fotograf       kanıt fotoğrafları: demoda hazır sahne kodu, kurumda diskteki dosyanın adı
 //   dof            düzeltici/önleyici faaliyet (önlem türüyle: eleme … KKD); dof_olay her durum ve sorumlu değişikliği
 //   kontrol        periyodik kontrol kayıtları
@@ -36,14 +37,11 @@ const SEMA = `
   CREATE INDEX IF NOT EXISTS bildirim_risk ON bildirim (risk, tarih);
   CREATE INDEX IF NOT EXISTS bildirim_risk_islem ON bildirim (risk, islem_tarihi);   -- RD Yön. md. 12(2)(ç): bakılmamış ramak kalalar
   CREATE INDEX IF NOT EXISTS bildirim_takip ON bildirim (takip);
-  CREATE INDEX IF NOT EXISTS bildirim_durum ON bildirim (durum);
   CREATE INDEX IF NOT EXISTS bildirim_bolge ON bildirim (bolge, tarih);
-  CREATE INDEX IF NOT EXISTS bildirim_tur ON bildirim (tur, tarih);
   CREATE TABLE IF NOT EXISTS fotograf (
     id TEXT PRIMARY KEY, sahip_tur TEXT NOT NULL, sahip_id TEXT NOT NULL,
     asama TEXT NOT NULL CHECK (asama IN ('kanit', 'once', 'sonra', 'kalicilik', 'rapor')),
     sahne TEXT, dosya TEXT, tarih INTEGER NOT NULL, yukleyen TEXT);
-  CREATE INDEX IF NOT EXISTS fotograf_sahip ON fotograf (sahip_tur, sahip_id);
   CREATE TABLE IF NOT EXISTS dof (
     id TEXT PRIMARY KEY, risk TEXT NOT NULL REFERENCES risk(id), aciklama TEXT NOT NULL, sorumlu TEXT NOT NULL,
     termin INTEGER NOT NULL, durum TEXT NOT NULL CHECK (durum IN ('acik', 'yapiliyor', 'dogrulama', 'kapandi')),
@@ -59,6 +57,7 @@ const SEMA = `
   CREATE TABLE IF NOT EXISTS kullanici (
     eposta TEXT PRIMARY KEY, ad TEXT NOT NULL, rol TEXT NOT NULL, kisi TEXT, parola TEXT NOT NULL, olusturma INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS oturum (ozet TEXT PRIMARY KEY, eposta TEXT NOT NULL, bitis INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS oturum_bitis ON oturum (bitis);
   CREATE TABLE IF NOT EXISTS onlem (
     id TEXT PRIMARY KEY, risk TEXT NOT NULL REFERENCES risk(id), aciklama TEXT NOT NULL, sorumlu TEXT NOT NULL,
     uygulama INTEGER NOT NULL, dogrulayan TEXT NOT NULL, dogrulama INTEGER NOT NULL, puan_kaydi INTEGER);
@@ -72,6 +71,72 @@ const SEMA = `
 // checkpoint ve fsync yapıyordu (işlemcinin üçte biri). Geçici kipte açılış+sorgu+kapanış 1,4 ms → 0,14 ms.
 // Kurum dosyası ve vitrin WAL + tam eşitlemede kalır (veri kaybı olmasın).
 const SEMA_GECICI = SEMA.replace('PRAGMA journal_mode = WAL;', 'PRAGMA journal_mode = TRUNCATE;\n  PRAGMA synchronous = OFF;');
+
+/**
+ * Büyük veride sık çağrılan ekranlar (gece yük testi, 17-19 Aralık 2026). Yük testi 10 dakikada ~20 bin bildirim yazar;
+ * pano her çağrıda 12 ayın sayımını bütün bildirimlerden yapıyor (24 bin bildirimde 30 ms), uzman masasının gelen kutusu
+ * "yeni" bildirimlerin hepsini tarihe göre sıralıyor (20 binde 22 ms), 5S sayımı tabloyu LIKE ile tarıyordu. Tek iş
+ * parçacıklı sunucuda bu iş veriyle büyüdü ve olay döngüsü doldu: p95 üç gecede 38 → 193 → 600 ms.
+ *  - bildirim_ay: ay başına ramak kala / İSG bulgusu / 5S bulgusu sayısı (aynı olayla birleşen sayılmaz). Tetikleyicilerle
+ *    eklemede, güncellemede ve silmede tutulur; pano 12 satır okur. Ay anahtarı Türkiye saatiyle (UTC+3), panoyla aynı.
+ *  - (durum, tarih): gelen kutusu ve "yeni" sayısı dizinden; 5S için kısmi dizinler (yalnız 5S satırları); konumlu
+ *    bildirimler için kısmi dizin (harita); (tur, tarih, ayni_olay): son 30 günün ramak kala sayısı dizinden.
+ *  - fotograf (sahip, tarih): her bildirim satırının fotoğrafları sıralama yapmadan.
+ * Koruma: tests/buyuk-veri.test.js (sorgu planı ve pano süresinin veriyle büyümemesi).
+ */
+const AY_SQL = (onek) => `strftime('%Y-%m', (${onek}tarih + 10800000) / 1000, 'unixepoch')`;
+const AY_ARTI = (r, isaret) => `INSERT INTO bildirim_ay (ay, ramak_kala, isg_bulgu, bes_s)
+      SELECT ${AY_SQL(r + '.')}, ${isaret}(${r}.tur = 'ramak_kala'), ${isaret}(${r}.tur = 'bulgu' AND ${r}.etiket LIKE '%isg%'), ${isaret}(${r}.tur = 'bulgu' AND ${r}.etiket LIKE '%5s%')
+      WHERE ${r}.ayni_olay IS NULL
+      ON CONFLICT(ay) DO UPDATE SET ramak_kala = ramak_kala + excluded.ramak_kala, isg_bulgu = isg_bulgu + excluded.isg_bulgu, bes_s = bes_s + excluded.bes_s;`;
+const BUYUK_VERI_ESKI = ['bildirim_durum', 'bildirim_tur', 'fotograf_sahip'];
+const BUYUK_VERI_NESNELER = ['bildirim_durum_tarih', 'bildirim_tur_tarih', 'bildirim_5s_liste', 'bildirim_5s_bolge', 'bildirim_nokta',
+  'fotograf_sahip_tarih', 'bildirim_ay', 'bildirim_ay_ekle', 'bildirim_ay_sil', 'bildirim_ay_degis'];
+const BUYUK_VERI = `
+  DROP INDEX IF EXISTS bildirim_durum;
+  DROP INDEX IF EXISTS bildirim_tur;
+  DROP INDEX IF EXISTS fotograf_sahip;
+  CREATE INDEX IF NOT EXISTS bildirim_durum_tarih ON bildirim (durum, tarih);
+  CREATE INDEX IF NOT EXISTS bildirim_tur_tarih ON bildirim (tur, tarih, ayni_olay);
+  CREATE INDEX IF NOT EXISTS bildirim_5s_liste ON bildirim (durum, tarih) WHERE etiket LIKE '%5s%';
+  CREATE INDEX IF NOT EXISTS bildirim_5s_bolge ON bildirim (bolge, durum, tarih, ayni_olay) WHERE etiket LIKE '%5s%';
+  CREATE INDEX IF NOT EXISTS bildirim_nokta ON bildirim (tarih) WHERE x IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS fotograf_sahip_tarih ON fotograf (sahip_tur, sahip_id, tarih);
+  CREATE TABLE IF NOT EXISTS bildirim_ay (ay TEXT PRIMARY KEY, ramak_kala INTEGER NOT NULL DEFAULT 0,
+    isg_bulgu INTEGER NOT NULL DEFAULT 0, bes_s INTEGER NOT NULL DEFAULT 0);
+  CREATE TRIGGER IF NOT EXISTS bildirim_ay_ekle AFTER INSERT ON bildirim BEGIN
+    ${AY_ARTI('NEW', '+')}
+  END;
+  CREATE TRIGGER IF NOT EXISTS bildirim_ay_sil AFTER DELETE ON bildirim BEGIN
+    ${AY_ARTI('OLD', '-')}
+  END;
+  CREATE TRIGGER IF NOT EXISTS bildirim_ay_degis AFTER UPDATE OF tur, etiket, tarih, ayni_olay ON bildirim BEGIN
+    ${AY_ARTI('OLD', '-')}
+    ${AY_ARTI('NEW', '+')}
+  END;
+`;
+
+/** Kurum dosyasında BUYUK_VERI nesneleri: tamsa tek sorguyla geçilir; özet tablosu yeni kuruluyorsa (yeni dosya ya da 0.6.3 ve
+ *  öncesinden yükseltme) aynı işlemde bir kez bildirimlerden doldurulur. */
+function buyukVeriHazirla(db) {
+  const adlar = [...BUYUK_VERI_NESNELER, ...BUYUK_VERI_ESKI];
+  const nesneler = new Map(db.prepare(`SELECT name, type FROM sqlite_master WHERE name IN (${adlar.map(() => '?').join(', ')})`).all(...adlar).map((r) => [r.name, r.type]));
+  if (nesneler.get('bildirim_ay') === 'view') { db.exec('DROP VIEW bildirim_ay'); nesneler.delete('bildirim_ay'); }   // demo dosyası kurumda açılırsa
+  const tam = BUYUK_VERI_NESNELER.every((n) => nesneler.has(n)) && !BUYUK_VERI_ESKI.some((n) => nesneler.has(n));
+  if (tam) return;
+  const ozetYok = !nesneler.has('bildirim_ay');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec(BUYUK_VERI);
+    if (ozetYok) db.exec(`INSERT INTO bildirim_ay (ay, ramak_kala, isg_bulgu, bes_s)
+      SELECT ${AY_SQL('')}, sum(tur = 'ramak_kala'), sum(tur = 'bulgu' AND etiket LIKE '%isg%'), sum(tur = 'bulgu' AND etiket LIKE '%5s%')
+      FROM bildirim WHERE ayni_olay IS NULL GROUP BY 1`);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
 
 /**
  * Eski sürümlerin bıraktığı izler. Kurum dosyasında her açılışta koşar (demo alanı saatler içinde silinir, orada koşmaz): eski sürüme dönülüp yeniden yükseltilince de temizler.
@@ -115,6 +180,12 @@ export function openStore(dosya, { gecici = false } = {}) {
   if (!db.prepare('PRAGMA table_info(dof_olay)').all().some((c) => c.name === 'tur')) db.exec('ALTER TABLE dof_olay ADD COLUMN tur TEXT');
   if (!gecici) eskiIzler(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
+  if (gecici) {
+    // Demo alanı birkaç yüz satırdır ve her istekte yeniden açılabilir: dizin ve tetikleyiciler açılışı yavaşlatırdı. Sayım
+    // aynı adlı görünümden yapılır (servis iki kipte aynı sorguyu kullanır).
+    db.exec(`CREATE VIEW IF NOT EXISTS bildirim_ay AS SELECT ${AY_SQL('')} AS ay, sum(tur = 'ramak_kala') AS ramak_kala,
+      sum(tur = 'bulgu' AND etiket LIKE '%isg%') AS isg_bulgu, sum(tur = 'bulgu' AND etiket LIKE '%5s%') AS bes_s FROM bildirim WHERE ayni_olay IS NULL GROUP BY 1`);
+  } else buyukVeriHazirla(db);
   const hazir = new Map();
   /** Hazırlanmış sorgular önbelleklenir (aynı SQL tekrar derlenmez). */
   const q = (sql) => {

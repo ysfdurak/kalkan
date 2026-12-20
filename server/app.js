@@ -238,9 +238,13 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   /** Kurum oturumu açar (parola ya da OIDC sonrası): çerez + denetim kaydı. */
   function oturumAc(res, k, yontem) {
     const token = randomBytes(32).toString('base64url');
-    kurumStore.run('DELETE FROM oturum WHERE bitis < ?', simdi());
-    kurumStore.run('INSERT INTO oturum (ozet, eposta, bitis) VALUES (?, ?, ?)', ozet(token).toString('hex'), k.eposta, simdi() + config.oturumSaat * 3_600_000);
-    kurumStore.denetim(k.kisi || k.eposta, 'giris', null, yontem === 'oidc' ? { yontem } : null, simdi());
+    // Tek işlem: üç ayrı yazma, vardiya başında yüzlerce girişte üç ayrı diske eşitleme (fsync) demekti; süresi geçmiş
+    // oturum silme oturum_bitis dizininden (gece yük testi, 19 Aralık 2026).
+    kurumStore.islem(() => {
+      kurumStore.run('DELETE FROM oturum WHERE bitis < ?', simdi());
+      kurumStore.run('INSERT INTO oturum (ozet, eposta, bitis) VALUES (?, ?, ?)', ozet(token).toString('hex'), k.eposta, simdi() + config.oturumSaat * 3_600_000);
+      kurumStore.denetim(k.kisi || k.eposta, 'giris', null, yontem === 'oidc' ? { yontem } : null, simdi());
+    });
     cerezYaz(res, 'kalkan_oturum', token, config.oturumSaat * 3600);
   }
 
