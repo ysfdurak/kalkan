@@ -13,7 +13,9 @@
    "js": "async () => { const d = [...document.querySelectorAll('button')].find(x => /Deneme alanını aç/.test(x.innerText)); if (d) d.click(); for (let i = 0; i < 80 && !document.querySelector('button.rol-karti'); i++) await new Promise(r => setTimeout(r, 50)); if (!document.querySelector('button.rol-karti')) throw new Error('deneme alanı açılmadı: ' + document.body.innerText.slice(-200)); }"
   }
  ],
+ "kayma": {"bekle": "#icerik .kart h1"},
  "yok": {
+  "iki_sekme": "Kayıtlar sunucuda, her kayıt tek istek. Tarayıcıda kalan iki şey sekmeler arasında birbirini silmez: bağlantısız bildirim kuyruğu IndexedDB'de kayıt başına put/delete (web/app.js kuyruk), takip kodları listesi her eklemede depodan taze okunur (takiplerim.ekle → oku).",
   "dil": "Arayüzün İngilizcesi yok; hedef kitle Türkiye'deki iş yerleri.",
   "taslak": "Bildirim metni bilerek saklanmaz: telefon ortak olabilir, anonim bildirimin yarım metni sonraki kişiye görünmemeli."
  },
