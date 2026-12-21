@@ -219,7 +219,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   // --- Parola (kurum) ------------------------------------------------------------------
   const parolaOzeti = (parola) => {
     const tuzP = randomBytes(16);
-    return `scrypt$${tuzP.toString('base64url')}$${scryptSync(parola, tuzP, 64).toString('base64url')}`;
+    return `scrypt$${tuzP.toString('base64url')}$${scryptSync(parola, tuzP, 64).toString('base64url')}`; // olay-dongusu-izinli: yalnız parola konurken (seyrek); doğrulama await scrypt
   };
   // Arka iş parçacığında (yük testi, Aralık 2026: kurum kipinde 1000 girişte scryptSync olay döngüsünü kilitliyordu)
   const parolaDogru = async (parola, kayit) => {
