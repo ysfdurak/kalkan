@@ -8,6 +8,7 @@
 import { inflateRawSync } from 'node:zlib';
 import { KONTROL_TURLERI } from '../src/cekirdek/katalog.js';
 import { KuralHatasi } from '../src/cekirdek/kurallar.js';
+import { IceAktarmaHatasi, ayracBul, csvAyristir, metinCoz } from '../src/cekirdek/ice-aktarma.js';
 
 export const ICE_AKTAR_SINIRI = 2 * 1024 * 1024;
 export const EN_COK_SATIR = 2000;
@@ -32,32 +33,14 @@ export function satirlariOku(ham) {
   if (!ham?.length) throw new KuralHatasi('Dosya boş.');
   if (ham[0] === 0x50 && ham[1] === 0x4b) return xlsxOku(ham);
   if (ham[0] === 0xd0 && ham[1] === 0xcf) throw new KuralHatasi('Eski Excel biçimi (.xls) okunmuyor: Excel\'de "Farklı kaydet → Excel Çalışma Kitabı (.xlsx)" ya da "CSV UTF-8" seçin.');
-  let metin;
-  // Türkçe Excel "CSV (virgülle ayrılmış)" kaydını Windows-1254 yazar: önce katı UTF-8, olmazsa Windows-1254 (hata defteri: İvme, Arıza Defteri).
-  try { metin = new TextDecoder('utf-8', { fatal: true }).decode(ham); } catch { metin = new TextDecoder('windows-1254').decode(ham); }
-  metin = metin.replace(/^\uFEFF/, '');
-  if (/\u0000/.test(metin)) throw new KuralHatasi('Dosya metin (CSV) ya da .xlsx değil.');
-  const ilk = metin.split(/\r?\n/, 1)[0];
-  const ayrac = [';', '\t', ','].map((a) => [a, ilk.split(a).length]).sort((a, b) => b[1] - a[1])[0][0];
-  return csvAyristir(metin, ayrac);
-}
-
-function csvAyristir(metin, ayrac) {
-  const satirlar = [];
-  let satir = [], hucre = '', tirnak = false;
-  for (let i = 0; i < metin.length; i++) {
-    const c = metin[i];
-    if (tirnak) {
-      if (c === '"' && metin[i + 1] === '"') { hucre += '"'; i++; } else if (c === '"') tirnak = false; else hucre += c;
-    } else if (c === '"' && hucre === '') tirnak = true;
-    else if (c === ayrac) { satir.push(hucre); hucre = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && metin[i + 1] === '\n') i++;
-      satir.push(hucre); satirlar.push(satir); satir = []; hucre = '';
-    } else hucre += c;
+  // Kodlama (UTF-8, UTF-16, Türkçe Excel'in Windows-1254'ü), ayraç ve tırnak kuralı ortak pakette (src/cekirdek/ice-aktarma.js).
+  try {
+    const { metin } = metinCoz(ham);
+    return csvAyristir(metin, ayracBul(metin));
+  } catch (err) {
+    if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.kod === 'bos' ? 'Dosya boş.' : 'Dosya metin (CSV) ya da .xlsx değil.');
+    throw err;
   }
-  if (hucre !== '' || satir.length) { satir.push(hucre); satirlar.push(satir); }
-  return satirlar;
 }
 
 // --- .xlsx: zip içinden ilk çalışma sayfası ve paylaşılan metinler (ek paket yok) ------------------------------------

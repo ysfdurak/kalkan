@@ -74,11 +74,11 @@ test('B3: bandın eylem metni kaynağa uygun ("durdurulması düşünülmeli"), 
 
 test('B9: iş kazası bildirimi dayanağı 6331 md. 14/2-a (b meslek hastalığı)', () => {
   assert.match(KAZA_BILDIRIM.dayanak, /14\/2-a/);
-  for (const p of ['src/cekirdek/katalog.js', 'docs/PROJE_REHBERI.md']) assert.doesNotMatch(oku(p), /14\/2-b/, p);
+  for (const p of ['src/cekirdek/katalog.js', 'docs/PROJE.md']) assert.doesNotMatch(oku(p), /14\/2-b/, p);
 });
 
 test('B5: belgedeki eşik iddiası gerçek yolla aynı: 0.4.0\'dan beri Ayarlar ekranı var, "kodda sabit" yazmıyor', () => {
-  for (const p of ['src/cekirdek/katalog.js', 'docs/PROJE_REHBERI.md', 'README.md', 'web/app.js', 'DURUM.md']) {
+  for (const p of ['src/cekirdek/katalog.js', 'docs/PROJE.md', 'README.md', 'web/app.js', 'DURUM.md']) {
     assert.doesNotMatch(oku(p), /"varsayılan" etiketiyle|kodda sabit|ayar ekranı (yok|kullanıcı kararı bekliyor)/i, p);
   }
   assert.equal(typeof alan().servis.ayarKaydet, 'function', 'değiştirme yolu var (ayrıntı: tests/kararlar.test.js K2)');
@@ -98,7 +98,7 @@ test('B7: 12 aylık periyot takvim yılıdır; artık yıl ve yıldönümü gün
 });
 
 test('B1/B2: belge ve test şiddet tablosunu "Kinney ve Wiruth 1976\'dan" diye anmaz', () => {
-  for (const p of ['docs/KIYAS.md', 'tests/kiyas.test.js', 'docs/PROJE_REHBERI.md']) {
+  for (const p of ['docs/KIYAS.md', 'tests/kiyas.test.js', 'docs/PROJE.md']) {
     assert.doesNotMatch(oku(p), /Wiruth 1976'dan/, p);
   }
   assert.match(oku('docs/KIYAS.md'), /fatality/, 'K&W\'nin şiddet tanımıyla fark yazılı');

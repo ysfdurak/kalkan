@@ -45,7 +45,7 @@ Kurum kurulumu (gerçek veri, giriş, fotoğraf): [docs/SUNUCU_KURULUMU.md](docs
 
 ## Belgeler
 
-- [Proje rehberi](docs/PROJE_REHBERI.md): kararlar, mimari, kod turu, testler, mülakat soruları (yaşayan rehber)
+- [Proje rehberi](docs/PROJE.md): kararlar, mimari, kod turu, testler, mülakat soruları (yaşayan rehber)
 - [Sunucu kurulumu](docs/SUNUCU_KURULUMU.md): kalkan.ysfdurak.com ve kurum içi kurulum
 
 ## Doğrulanacaklar
