@@ -11,6 +11,6 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | **Demo** | https://kalkan.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil); elle `docker compose up -d` |
 | **Bilinen sınır** | Kurumda plan krokisi yok: içe aktarılan bölgeler plana ızgara olarak dizilir, ekipman planda gösterilmez. Eşikler Kalkan'ın varsayılanıdır (uzman Ayarlar'dan değiştirir). NACE listesinde yalnız ikincil kaynaklardan doğrulanan 7 satır var (birincil Tebliğ Ek-1 okunamadı); Fine-Kinney etiketleri ders notunun okunabilen kopyasından, harf harf teyit edilmeli. Kontrol periyotları İSG uzmanıyla teyit edilmeli. |
-| **Sonraki adım** | 0.3.0'ı pilot bitince (16 Aralık kararlılık kontrolünden sonra) yayına al; kurum girişi için BT'den OIDC kaydı (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket). Pilot ölçütleri (docs/PROJE_REHBERI.md §9) sürüyor. |
+| **Sonraki adım** | 0.3.0'ı pilot bitince (16 Aralık kararlılık kontrolünden sonra) yayına al; kurum girişi için BT'den OIDC kaydı (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket). Pilot ölçütleri (docs/PROJE.md §9) sürüyor. |
 
 Commit bilgisi bilerek bu tabloda yok: belge kendi commit'ini yazamaz; doğrulanan commit, CI çalıştırmasının özetinde görünür.

@@ -4,7 +4,7 @@
 //
 // YASAL SAYILAR: Kontrol periyotları ve Fine-Kinney sınırları Türkiye'de yaygın kullanılan değerlerdir, ama mevzuat ve
 // iş yerinin kendi risk değerlendirmesi esastır. Hepsi bu dosyada, kaynak notuyla durur; yayından önce bir İSG uzmanı
-// onaylamalıdır (docs/PROJE_REHBERI.md → "Doğrulanacaklar").
+// onaylamalıdır (docs/PROJE.md → "Doğrulanacaklar").
 import evren from '../evren/evren.json' with { type: 'json' };
 
 /**

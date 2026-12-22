@@ -185,7 +185,7 @@ test('K4: puan kaydına değerlendirme ekibi yazılır, geçmişte ve dışa akt
 });
 
 test('K4: belgeler RD\'yi "uzmanın imzası" diye değil, RD Yön. md. 5–6 ve 11(2)\'ye göre ekip işi diye anlatır', () => {
-  const r = oku('docs/PROJE_REHBERI.md');
+  const r = oku('docs/PROJE.md');
   assert.doesNotMatch(r, /yasal olarak (İSG )?uzmanın (ve işverenin )?imzası/);
   assert.match(r, /md\. 5–6/);
   assert.match(r, /11\(2\)/);
