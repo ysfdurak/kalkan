@@ -19,6 +19,8 @@ import { openStore } from './store.js';
 import { FOTO_SINIRI, fotoTemizle } from './foto.js';
 import { ICE_AKTAR_SINIRI } from './ice-aktar.js';
 import { KISILER, ROLLER } from '../src/cekirdek/katalog.js';
+import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
+import { trGunu } from '../src/cekirdek/ortak-zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const GOVDE_SINIRI = 16 * 1024;
@@ -482,7 +484,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
       if (path === '/api/disa/riskler.csv' || path === '/api/disa/dof.csv') {
         const { basliklar, satirlar } = path.endsWith('riskler.csv') ? servis.disaRiskler(oturum, q) : servis.disaDoflar(oturum, q);
-        const gun = new Date(simdi() + 3 * 3600e3).toISOString().slice(0, 10);
+        const gun = trGunu(simdi());
         return csvGonder(res, `kalkan-${path.endsWith('riskler.csv') ? 'risk-kaydi' : 'dof'}-${gun}.csv`, csv(basliklar, satirlar));
       }
       if (path === '/api/kontroller') return json(res, 200, servis.kontroller(oturum));
@@ -546,9 +548,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       }
       if (path === '/mcp' || path.startsWith('/mcp/')) {
         if (!mcp) return json(res, 404, { hata: 'MCP kapısı bu kurulumda kapalı.' });
-        const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
-        const sunulan = m?.[1] || path.slice('/mcp/'.length);
-        const eslesen = sunulan ? mcpAnahtarlari.find((a) => timingSafeEqual(a.ozet, ozet(sunulan))) : null;
+        const eslesen = anahtarBul(sunulanAnahtar(req, path), mcpAnahtarlari);
         if (!eslesen) return json(res, 401, { hata: 'Geçerli bir MCP erişim anahtarı gerekli.' });
         if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { hata: 'Yöntem desteklenmiyor.' }); }
         const okuyucu = mcpOkuyucu(eslesen.kisi);
