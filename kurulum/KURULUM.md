@@ -76,7 +76,8 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 | Soru | Cevap |
 |---|---|
 | Veri nerede? | `/data` Docker biriminde (kalkan.db ve fotoğraflar; fotoğraflarda konum/cihaz bilgisi silinir). |
-| Yedek | Birimi yedekleyin: `docker run --rm -v kalkan_kalkan-data:/v -v $PWD:/y alpine tar czf /y/kalkan-yedek.tgz -C /v .` |
+| Yedek | `docker compose exec kalkan node tools/yedek.mjs al /data/yedek` (çalışırken alınır, kendini denetler, son 14 yedek kalır), sonra sunucu dışına: `docker compose cp kalkan:/data/yedek ./yedek`. Fotoğraflar ayrı dosyadır, onları da alın: `docker compose cp kalkan:/data/foto ./foto`. Çalışan veritabanının dosyasını doğrudan kopyalamayın (`tar`, `cp`): kopya bozuk çıkabilir. |
+| Geri yükleme | `docker compose stop kalkan` → `docker compose run --rm kalkan node tools/yedek.mjs geri-yukle /data/yedek/<dosya>` → `docker compose start kalkan`. Eski veri silinmez, `.eski-<zaman>` adıyla saklanır. |
 | Dışarıya ne gider? | Hiçbir şey. İsteğe bağlı web kancası (`KANCA_URL`) tanımlanırsa yalnız oraya olay gönderilir (anonim ramak kala 15 dakikalık dilim sonunda toplu). |
 | Kap güvenliği | Kök dosya sistemi salt okunur, Linux yetkileri kapalı, yetki yükseltme yok, bellek ve süreç sınırlı (`compose.yml`). |
 | 0.6.2'ye geçerken | Anonim ramak kala bildirimleri bundan sonra kendi serisini alır (A-0001…); adlı bildirimler ve bulgular B- serisinde sürer. Var olan kayıtların numarası değişmez, göç ya da ayar yoktur. Kurumun web kancası alıcısı bildirim numarasını `B-` diye denetliyorsa `A-` de kabul edecek biçimde güncellenmeli. |
