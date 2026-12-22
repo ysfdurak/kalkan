@@ -190,7 +190,7 @@ test('T18-E1 gecikmeli işareti yalnız bağlantısız bekleyende; dışa aktarm
   assert.equal(ayrinti(800).gecikmeli, undefined);
   assert.equal(ayrinti(2 * SAAT).gecikmeli, true);
   const r = servis.disaRiskler(UZMAN, { bolge: 'SJ' });
-  assert.deepEqual(r.satirlar.map((x) => x[0]).sort(), ['R-07', 'R-08']);
+  assert.deepEqual(r.satirlar.map((x) => x[0]).sort(), ['R-07', 'R-08', 'R-16']);
   const d = servis.disaDoflar(UZMAN), s = d.basliklar.indexOf('Geç kapandı (gün)');
   assert.equal(d.satirlar.find((x) => x[1] === 'R-08')[s], 13, 'termin 21. gün, kapanış 34. gün');
 });

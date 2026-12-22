@@ -166,6 +166,10 @@ export const BASLANGIC_RISKLERI = [
   { kod: 'R-12', bolge: 'YR', tehlike: 'Yangın söndürücü önüne palet konulması', risk: 'Yangında söndürücüye ulaşılamaz', onlem: 'Söndürücü önü zemin işareti', bas: [1, 6, 40], kontrol: ['yangin'] },
   { kod: 'R-13', bolge: 'OF', tehlike: 'Acil çıkış önünün kapatılması', risk: 'Tahliye gecikir', onlem: 'Acil çıkış levhası', bas: [3, 2, 15], kontrol: [] },
   { kod: 'R-14', bolge: 'TP', tehlike: 'Freni ve kornası zayıflamış forklift', risk: 'Forklift duramaz, çarpar', onlem: 'Vardiya başı kontrol listesi', bas: [1, 6, 15], kontrol: ['kaldirma'] },
+  // Dış kaynaklarla karşılaştırınca eksik çıkan iki konu (22 Aralık 2026; docs/KIYAS.md §7): OSHA depolamada ölümlü olayların
+  // başında yüksekten düşmeyi sayar; Bakanlığın 2024 depolama teftişinde kimyasal ayrı bir başlıktır.
+  { kod: 'R-15', bolge: 'YR', tehlike: 'Üst gözdeki ürüne palet ya da çatal üstünde çıkılması', risk: 'Yüksekten düşme', onlem: 'Yalnız onaylı insan kaldırma sepeti, kemer; çatal üstünde insan kaldırma yasağı', bas: [1, 2, 40], kontrol: ['kaldirma'] },
+  { kod: 'R-16', bolge: 'SJ', tehlike: 'Akü suyu eklerken asit sıçraması', risk: 'Göz ve cilt yanığı', onlem: 'Gözlük, eldiven, önlük; göz duşu', bas: [1, 3, 7], kontrol: [] },
 ];
 
 /** Bildirim kategorileri (çalışanın seçtiği; uzman riske bağlarken değiştirebilir). */
