@@ -15,6 +15,7 @@
 //   ayEkle                takvim ayı ekler (periyodik kontrolün son günü; 29 Şubat → 28 Şubat)
 //   kazaBildirimSonGunu   iş kazası SGK bildiriminin son günü (3 iş günü, tatiller düşülür)
 //   kazaBildirimDurumu    kalan iş günü, gecikme
+import { gunEkle, gunGecerli, trGunu } from './ortak-zaman.js';
 import {
   AYARLAR, AYAR_TANIMLARI, EKIP_ROLLERI, FREKANS, KAZA_BILDIRIM, KARMA_ANLAM_DEGISEN, NACE_LISTESI, OLASILIK, OLCEKLER, ONLEM_TURLERI, SIDDET, SINIFLAR, TEHLIKE_SINIFLARI,
 } from './katalog.js';
@@ -385,7 +386,7 @@ export function kurumDogrula(g, simdi = Date.now()) {
   if (gerekce.length > 400) throw new KuralHatasi('Gerekçe en çok 400 karakter olabilir.');
   const rd = String(g.rdTarihi ?? '');
   const rdAn = Date.parse(`${rd}T12:00:00+03:00`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(rd) || !Number.isFinite(rdAn) || new Date(rdAn + 3 * 3_600_000).toISOString().slice(0, 10) !== rd) throw new KuralHatasi('Risk değerlendirmesinin yapıldığı tarih geçerli bir tarih olmalı.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rd) || !Number.isFinite(rdAn) || trGunu(rdAn) !== rd) throw new KuralHatasi('Risk değerlendirmesinin yapıldığı tarih geçerli bir tarih olmalı.');
   if (gunFarki(rdAn, simdi) > 0) throw new KuralHatasi('Risk değerlendirmesi tarihi gelecekte olamaz.');
   if (gunFarki(simdi, rdAn) > 12 * 366) throw new KuralHatasi('Risk değerlendirmesi tarihi 12 yıldan eski olamaz.');
   return { nace, naceAd: liste?.ad ?? null, sinif: sinifKod, kaynak: elle ? 'elle' : 'liste', gerekce: elle ? gerekce : null, rdTarihi: rd };
@@ -456,8 +457,8 @@ export const TAKIP_ALFABESI = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const takipKoduGecerli = (k) => typeof k === 'string' && k.length === 8 && [...k].every((c) => TAKIP_ALFABESI.includes(c));
 
 const TARIH = /^\d{4}-\d{2}-\d{2}$/;
-const tarihGecerli = (t) => typeof t === 'string' && TARIH.test(t) && new Date(t + 'T00:00:00Z').toISOString().slice(0, 10) === t;
-const sonrakiGun = (t) => new Date(new Date(t + 'T00:00:00Z').getTime() + GUN).toISOString().slice(0, 10);
+const tarihGecerli = gunGecerli;
+const sonrakiGun = (t) => gunEkle(t, 1);
 
 /** Gün iş günü mü: pazar her zaman, cumartesi ayara göre, tatil listesindeki günler değil. */
 function isGunuMu(t, tatil, cumartesi) {

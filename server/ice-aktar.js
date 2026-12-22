@@ -9,6 +9,7 @@ import { inflateRawSync } from 'node:zlib';
 import { KONTROL_TURLERI } from '../src/cekirdek/katalog.js';
 import { KuralHatasi } from '../src/cekirdek/kurallar.js';
 import { IceAktarmaHatasi, ayracBul, csvAyristir, metinCoz } from '../src/cekirdek/ice-aktarma.js';
+import { adAnahtari } from '../src/cekirdek/ortak-metin.js';
 
 export const ICE_AKTAR_SINIRI = 2 * 1024 * 1024;
 export const EN_COK_SATIR = 2000;
@@ -98,7 +99,7 @@ function xlsxOku(ham) {
 }
 
 // --- Denetim ---------------------------------------------------------------------------------------------------------
-const sade = (s) => String(s ?? '').trim().toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/\s+/g, ' ');
+const sade = adAnahtari;
 const BASLIK_ESI = {
   kod: ['kod', 'kodu'], ad: ['ad', 'adı', 'adi', 'isim'], kisa: ['kısa ad', 'kisa ad', 'kısa', 'kisa'],
   tur: ['kontrol türü', 'kontrol turu', 'tür', 'tur', 'türü'], bolge: ['bölge kodu', 'bolge kodu', 'bölge', 'bolge'],

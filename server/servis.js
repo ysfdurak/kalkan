@@ -11,6 +11,7 @@ import {
 } from '../src/cekirdek/kurallar.js';
 import { randomBytes, randomInt } from 'node:crypto';
 import { listeDogrula, sablon, satirlariOku, yerlesim } from './ice-aktar.js';
+import { gunOku as gunCoz, gunYaz, trGunu } from '../src/cekirdek/ortak-zaman.js';
 
 export { KuralHatasi };
 
@@ -39,11 +40,8 @@ const json = (s, varsayilan) => { try { return JSON.parse(s); } catch { return v
  */
 export const TARIH_BICIMI = 'YYYY-AA-GG (2026-12-27) ya da GG.AA.YYYY (27.12.2026)';
 const gunOku = (v, saat) => {
-  const tr = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(v ?? ''));
-  const s = tr ? `${tr[3]}-${tr[2]}-${tr[1]}` : String(v ?? '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return NaN;
-  const t = Date.parse(`${s}T${saat}+03:00`);
-  return Number.isFinite(t) && new Date(t + 3 * 3_600_000).toISOString().slice(0, 10) === s ? t : NaN;
+  const g = gunCoz(v);
+  return g ? Date.parse(`${g}T${saat}+03:00`) : NaN;
 };
 
 /**
@@ -809,7 +807,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
 
     /** Dışa aktarma (Excel'de açılan CSV): risk kaydı ve DÖF listesi. Okuma yetkisi gerekir; kişisel veri yalnız sorumlu adı. */
     disaRiskler(oturum, q = {}) {
-      const gun = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
+      const gun = (ms) => (ms ? trGunu(ms) : '');
       return {
         // 17 Aralık 2026: değerlendirme ekibi (RD Yön. md. 6, son puan kaydından), ölçek tablosu, tehlike sınıfı ve RD geçerlilik
         // tarihi (md. 11(1)(c), 12(1)). CSV düz tablodur: kurum bilgisi her satırda tekrar eder (Excel'de süzülünce de görünsün).
@@ -827,7 +825,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       };
     },
     disaDoflar(oturum, q = {}) {
-      const gun = (ms) => (ms ? new Date(ms + 3 * 3600e3).toISOString().slice(0, 10) : '');
+      const gun = (ms) => (ms ? trGunu(ms) : '');
       return {
         basliklar: ['DÖF no', 'Risk no', 'Faaliyet', 'Önlem türü', 'Sorumlu', 'Termin', 'Durum', 'Şu an gecikmiş', 'Geç kapandı (gün)', 'Yeniden açılma', 'Açılış', 'Kapanış', 'Son not'],
         satirlar: this.doflar(oturum, q).doflar.map((d) => [d.id, d.risk, d.aciklama, d.onlemTuruAd, d.sorumluAd, gun(d.termin), d.durumAd, d.gecikti, d.kapanis ? Math.max(0, Math.round((gunBasi(d.kapanis) - gunBasi(d.termin)) / GUN)) : '', d.yenidenAcilma, gun(d.olusturma), gun(d.kapanis), d.sonNot]),
@@ -918,7 +916,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (d.kalicilik_tarih) throw new KuralHatasi('Bu DÖF\'ün kalıcılık fotoğrafı zaten var.', { durum: 409 });
       const ilkGun = kalicilikIlkGun(d.yeniden_kontrol ?? gunBasi(d.kapanis) + ayar().yenidenKontrolGun * GUN);
       if (gunBasi(an) < ilkGun) {
-        throw new KuralHatasi(`Kalıcılık fotoğrafı en erken ${new Date(ilkGun + 3 * 3_600_000).toISOString().slice(0, 10).split('-').reverse().join('.')} günü eklenir: işin kalıcı olduğunu ancak o zaman gösterir.`, { kod: 'kalicilik_erken' });
+        throw new KuralHatasi(`Kalıcılık fotoğrafı en erken ${gunYaz(trGunu(ilkGun))} günü eklenir: işin kalıcı olduğunu ancak o zaman gösterir.`, { kod: 'kalicilik_erken' });
       }
       return store.islem(() => {
         const eklenen = fotoEkle(g.fotolar, 'dof', id, 'kalicilik', oturum.kisi, an);

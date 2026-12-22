@@ -66,7 +66,7 @@ function once(t) {
   if (g < 365) return `${Math.round(g / 30)} ay önce`;
   return `${Math.round(g / 365)} yıl önce`;
 }
-const isoGun = (t = Date.now()) => new Date(t + 3 * 3_600_000).toISOString().slice(0, 10);
+const isoGun = (t = Date.now()) => OrtakZaman.trGunu(t);
 
 // --- Durum ---------------------------------------------------------------------------
 const D = { oturum: null, demo: true, alan: false, katalog: null };
@@ -1440,3 +1440,5 @@ setInterval(() => { kuyruk.liste().then((l) => l.length && kuyruguGonder()); }, 
 // Gizlilik bağlantısı (Aralık 2026): yalnız canlı demoda (*.ysfdurak.com) görünür; ölçüm de yalnız orada yapılır.
 // Kurum kurulumunda görünmez: kurumun çalışanı ölçülmez, aydınlatmayı kurum kendisi yapar.
 (() => { const g = document.getElementById('gizlilik-baglanti'); if (g && /(^|\.)ysfdurak\.com$/.test(location.hostname)) g.hidden = false; })();
+
+OrtakArayuz.sayiAlaniKoru();   // sayfayı kaydırmak odaktaki sayı alanını değiştirmesin
