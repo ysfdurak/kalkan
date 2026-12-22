@@ -122,3 +122,19 @@ Testler: `tests/yontem.test.js` (raporun örnekleriyle: R-11'e tek ramak kala, R
 Sınırdaki tek bir "≥" işareti, saha tarafında "işi durdur" ile "kısa sürede önlem al" arasındaki farktır. 216
 birleşimin hepsini referansla taramak bu yüzden yapıldı: örnek değerlerle yazılan test (R = 500, R = 300) sınırı
 hiç denemez.
+
+## 7. Örnek risk listesi dış kaynaklarla karşılaştırıldı (22 Aralık 2026)
+
+Soru: demodaki risk listesi gerçek bir depodaki tehlikeleri kapsıyor mu?
+
+| Kaynak | Öne çıkardığı konu | Kalkan |
+|---|---|---|
+| OSHA, "Warehousing and Storage Hazard Information" (WERC 2018; ABD İşgücü İstatistik Bürosu 2011–2016): ölümlü olaylar | Araç ve forklift kazaları | R-01, R-02, R-10, R-14 vardı |
+| aynı | Alt seviyeye düşme | **Yoktu** → R-15 |
+| aynı | Nesne ya da ekipmanla temas | R-03, R-04, R-09, R-11 vardı |
+| aynı: ölümsüz olaylar | Zorlanma, kayma, takılma | R-05, R-06 vardı |
+| ÇSGB, depolama ve destekleyici faaliyetler teftişi: ayrı aykırılık başlıkları | İş ekipmanı, bina, patlayıcı ortam, acil durum | R-07, R-08, R-12, R-13, R-14 vardı |
+| aynı | Kimyasal maddeler | **Yoktu** → R-16 (akü asidi) |
+
+R-15'in senaryosu (palet üstünde kaldırılan çalışan) OSHA "Fatal Facts" 15'teki gerçek ölümlü kazayla aynıdır. Yeni risklerin
+O, F ve Ş puanları kaynaktan değil, Kalkan'ın kurgusudur; diğerleri gibi İSG uzmanı değerlendirmesi yerine geçmez.
