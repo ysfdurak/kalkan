@@ -458,7 +458,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       }
       return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
     }
-    const foto = /^\/api\/fotograf\/(FA?-\d{5})$/.exec(path);   // adlı F-, anonim ramak kala FA- (bağlanmamış FG- okunmaz)
+    const foto = /^\/api\/fotograf\/(FA?-\d{5,9})$/.exec(path);   // adlı F-, anonim ramak kala FA- (bağlanmamış FG- okunmaz)
     if (foto && yontem === 'GET') {
       const f = store.get("SELECT dosya, sahip_tur, sahip_id FROM fotograf WHERE id = ? AND dosya IS NOT NULL AND sahip_tur != 'bekleyen'", foto[1]);
       if (!f || !servis.fotografGorur(oturum, f) || !existsSync(join(fotoDir, f.dosya))) return json(res, 404, { hata: 'Bulunamadı.' });
@@ -491,29 +491,29 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       if (path === '/api/denetim') return json(res, 200, servis.denetimKaydi(oturum, q));
       if (path === '/api/ayarlar') return json(res, 200, servis.ayarlar(oturum));
       let m;
-      if ((m = /^\/api\/riskler\/(R-\d{2,3})$/.exec(path))) return json(res, 200, servis.riskDetay(oturum, m[1]));
-      if ((m = /^\/api\/dof\/(D-\d{3,4})$/.exec(path))) return json(res, 200, servis.dofDetay(oturum, m[1]));
+      if ((m = /^\/api\/riskler\/(R-\d{2,9})$/.exec(path))) return json(res, 200, servis.riskDetay(oturum, m[1]));
+      if ((m = /^\/api\/dof\/(D-\d{3,9})$/.exec(path))) return json(res, 200, servis.dofDetay(oturum, m[1]));
       return json(res, 404, { hata: 'Bulunamadı.' });
     }
     if (yontem !== 'POST') return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
     const g = await readJson(req);
     let m;
-    if ((m = /^\/api\/bildirimler\/([AB]-\d{4,5})\/isle$/.exec(path))) return json(res, 200, servis.bildirimIsle(oturum, m[1], g));
+    if ((m = /^\/api\/bildirimler\/([AB]-\d{4,9})\/isle$/.exec(path))) return json(res, 200, servis.bildirimIsle(oturum, m[1], g));
     if (path === '/api/riskler') return json(res, 201, servis.riskEkle(oturum, g));
-    if ((m = /^\/api\/riskler\/(R-\d{2,3})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
-    if ((m = /^\/api\/riskler\/(R-\d{2,3})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
+    if ((m = /^\/api\/riskler\/(R-\d{2,9})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
+    if ((m = /^\/api\/riskler\/(R-\d{2,9})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
     if (path === '/api/dof') {
       const r = servis.dofAc(oturum, g);
       kanca.gonder('dof_acildi', { id: r.id, risk: String(g.risk), onlemTuru: g.onlemTuru ?? null, sorumlu: g.sorumlu ?? null, termin: g.termin ?? null });
       return json(res, 201, r);
     }
-    if ((m = /^\/api\/dof\/(D-\d{3,4})\/durum$/.exec(path))) return json(res, 200, servis.dofDurum(oturum, m[1], g));
-    if ((m = /^\/api\/dof\/(D-\d{3,4})\/sorumlu$/.exec(path))) {
+    if ((m = /^\/api\/dof\/(D-\d{3,9})\/durum$/.exec(path))) return json(res, 200, servis.dofDurum(oturum, m[1], g));
+    if ((m = /^\/api\/dof\/(D-\d{3,9})\/sorumlu$/.exec(path))) {
       const r = servis.dofSorumlu(oturum, m[1], g);
       kanca.gonder('dof_sorumlu_degisti', { id: r.id, sorumlu: r.sorumlu, eski: r.eski });
       return json(res, 200, r);
     }
-    if ((m = /^\/api\/dof\/(D-\d{3,4})\/kalicilik$/.exec(path))) return json(res, 200, servis.kalicilik(oturum, m[1], g));
+    if ((m = /^\/api\/dof\/(D-\d{3,9})\/kalicilik$/.exec(path))) return json(res, 200, servis.kalicilik(oturum, m[1], g));
     if (path === '/api/kontroller') return json(res, 201, servis.kontrolEkle(oturum, g));
     // Ayarlar (İSG uzmanı; rol denetimi serviste): eşikler, Fine-Kinney etiket tablosu, kurum (NACE, RD tarihi)
     if (path === '/api/ayarlar') return json(res, 200, servis.ayarKaydet(oturum, g));

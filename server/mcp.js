@@ -31,7 +31,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
     ['risk_kaydi', 'Risk kaydının tamamı, puana göre büyükten küçüğe: bölge, tehlike, O/F/Ş, R, sınıf, açık DÖF ve etkin öneri sayısı.', {},
       () => ({ riskler: s().riskler(OKUYUCU).riskler.map(kisa) })],
     ['risk_detayi', 'Tek riskin puan geçmişi (gerekçe ve kanıtla), bağlı bildirimleri, DÖF\'leri, dayandığı kontroller ve öneriler.', {
-      id: z.string().regex(/^R-\d{2,3}$/).describe('Risk kodu, ör. R-01.'),
+      id: z.string().regex(/^R-\d{2,9}$/).describe('Risk kodu, ör. R-01.'),
     }, (a) => { const r = s().riskDetay(OKUYUCU, a.id); return { ...r, bildirimler: r.bildirimler.map(kisisiz) }; }],
     ['oneri_kuyrugu', 'Kanıt yüzünden uzmanın gözden geçirmesi gereken riskler ve nedenleri (ramak kala eşiği, süresi geçen ya da uygunsuz kontrol, geri gelen DÖF).', {},
       () => ({ oneriler: s().pano(OKUYUCU).oneriKuyrugu })],
@@ -39,7 +39,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
       durum: z.enum(['acik', 'yapiliyor', 'dogrulama', 'kapandi']).optional().describe('Yalnız bu durumdakiler.'),
     }, (a) => s().doflar(OKUYUCU, { durum: a.durum })],
     ['dof_detayi', 'Tek DÖF\'ün olay geçmişi, fotoğraf kanıtları ve kaynak bildirimi.', {
-      id: z.string().regex(/^D-\d{3,4}$/).describe('DÖF kodu, ör. D-005.'),
+      id: z.string().regex(/^D-\d{3,9}$/).describe('DÖF kodu, ör. D-005.'),
     }, (a) => { const d = s().dofDetay(OKUYUCU, a.id); return { ...d, kaynak: d.kaynak && kisisiz(d.kaynak) }; }],
     ['kontrol_durumu', 'Periyodik kontroller (raf, kaldırma ekipmanı, yangın söndürücü, elektrik): sorunlular önce; son kontrol, sonraki tarih, bağlı riskler.', {},
       () => s().kontroller(OKUYUCU)],
@@ -47,7 +47,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
       tur: z.enum(['ramak_kala', 'bulgu']).optional(),
       durum: z.enum(['yeni', 'baglandi', 'kapandi']).optional(),
       bolge: (demo ? z.enum(['MK', 'TP', 'OF', 'YR', 'SJ', 'ST', 'SV']) : z.string().regex(/^[A-Z0-9][A-Z0-9_-]{0,19}$/)).optional(),
-      risk: z.string().regex(/^R-\d{2,3}$/).optional(),
+      risk: z.string().regex(/^R-\d{2,9}$/).optional(),
       limit: z.number().int().min(1).max(200).optional().describe('Dönecek en çok bildirim. Varsayılan 50, en çok 200.'),
     }, (a) => {
       // Liste sessizce kesilmesin (MCP turu 4c, 19 Aralık 2026: demoda 107 bildirimden 50'si dönüyor, kesildiği yazmıyordu;
