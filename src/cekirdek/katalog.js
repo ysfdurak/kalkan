@@ -126,11 +126,12 @@ export const ONLEM_TURLERI = [
  * [doğrulanacak] İş Ekipmanlarının Kullanımında Sağlık ve Güvenlik Şartları Yönetmeliği (kaldırma ekipmanı), yangın
  * söndürücü için TS ISO 11602-2, raf için TS EN 15635 (ücretli standart; yıllık uzman muayenesi yaygın uygulama).
  */
+// raporlu: kontrolü yetkili kişi yapar ve rapor düzenler; kayıtta yapan ve rapor numarası zorunludur (karar 24 Aralık 2026).
 export const KONTROL_TURLERI = [
-  { kod: 'raf', ad: 'Raf sistemi muayenesi', periyotAy: 12, kim: 'Raf muayenesi yetkili kişi', not: 'Haftalık görsel tur ayrıca saha turunda yapılır.' },
-  { kod: 'kaldirma', ad: 'Kaldırma ekipmanı periyodik kontrolü', periyotAy: 12, kim: 'Makine mühendisi (yetkili)', not: 'Forklift ve reach truck.' },
+  { kod: 'raf', raporlu: true, ad: 'Raf sistemi muayenesi', periyotAy: 12, kim: 'Raf muayenesi yetkili kişi', not: 'Haftalık görsel tur ayrıca saha turunda yapılır.' },
+  { kod: 'kaldirma', raporlu: true, ad: 'Kaldırma ekipmanı periyodik kontrolü', periyotAy: 12, kim: 'Makine mühendisi (yetkili)', not: 'Forklift ve reach truck.' },
   { kod: 'yangin', ad: 'Yangın söndürücü bakımı', periyotAy: 12, kim: 'Yetkili servis', not: 'Aylık görsel kontrol ayrıca amir turunda.' },
-  { kod: 'elektrik', ad: 'Elektrik tesisatı ve topraklama ölçümü', periyotAy: 12, kim: 'Elektrik mühendisi (yetkili)', not: 'Pano, şarj istasyonu ve topraklama.' },
+  { kod: 'elektrik', raporlu: true, ad: 'Elektrik tesisatı ve topraklama ölçümü', periyotAy: 12, kim: 'Elektrik mühendisi (yetkili)', not: 'Pano, şarj istasyonu ve topraklama.' },
 ];
 
 /** Kontrol edilen varlıklar. Forklift ve reach truck kodları Arıza Defteri'yle aynıdır. */

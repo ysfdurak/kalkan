@@ -6,7 +6,7 @@ import {
   kisiBul, kontrolTuruBul,
 } from '../src/cekirdek/katalog.js';
 import {
-  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, ayarDogrula, dofDayanagi, dofGecisi, ekipDogrula, esasliTerminUyarisi, gunBasi, hiyerarsiUyarilari,
+  DOF_DURUMLARI, GUN, KONTROL_DURUMLARI, KuralHatasi, TAKIP_ALFABESI, ayarDogrula, dofBitti, dofDayanagi, dofGecisi, ekipDogrula, esasliTerminUyarisi, gunBasi, hiyerarsiUyarilari,
   kalicilikIlkGun, kontrolDurumu, kurumDogrula, olcekDogrula, olcekFarklari, oneriler, onlemDogrula, onlemTuru, puan, puanDegisikligi, rdGecerlilik, sinif, takipKoduGecerli, terminUyarisi,
 } from '../src/cekirdek/kurallar.js';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -85,6 +85,9 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     katalogOnbellek = { hamB, hamV, k: { bolgeler, varliklar, isaretler: [] } };
     return katalogOnbellek.k;
   };
+  /** Kullanım dışı (hurda, satılmış) ekipman: kod → {tarih, gerekce, kim}. Listede ve geçmişte kalır; periyot, pano ve puan kilidine girmez (KAL-02). */
+  const kullanimDisi = () => json(store.meta('kullanim_disi'), {}) || {};
+  const etkinVarliklar = () => { const d = kullanimDisi(); return kat().varliklar.filter((v) => !d[v.kod]); };
   const bolgeAl = (kod) => kat().bolgeler.find((b) => b.kod === kod);
   const varlikAl = (kod) => kat().varliklar.find((v) => v.kod === kod);
   if (!demo && store.meta('kurum_bolgeler') == null) {
@@ -156,12 +159,15 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   };
   /** Riskin kontrolüne dayandığı varlıklar: aynı bölgedeki o türden varlıklar; bölgede yoksa o türün hepsi. */
   const riskVarliklari = (r) => json(r.kontrol, []).flatMap((tur) => {
-    const liste = kat().varliklar;
+    const liste = kat().varliklar, dis = kullanimDisi();
     const ayni = liste.filter((v) => v.tur === tur && v.bolge === r.bolge);
-    return ayni.length ? ayni : liste.filter((v) => v.tur === tur);
+    return (ayni.length ? ayni : liste.filter((v) => v.tur === tur)).filter((v) => !dis[v.kod]);
   });
+  /** Depodaki satır → DÖF: iptal ayrı sütundadır, burada duruma çevrilir. DÖF okuyan her yer bundan geçer. */
+  const dofOku = (d) => (d && d.iptal ? { ...d, durum: 'iptal' } : d);
+  const dofAl = (id) => dofOku(store.get('SELECT * FROM dof WHERE id = ?', id));
   const varlikDurumu = (v, an = simdi()) => {
-    const kayitlar = store.all('SELECT id, rowid AS sira, tarih, kayit, sonuc, not_metni, yapan FROM kontrol WHERE varlik = ?', v.kod);
+    const kayitlar = store.all('SELECT id, rowid AS sira, tarih, kayit, sonuc, not_metni, yapan, rapor_no FROM kontrol WHERE varlik = ?', v.kod);
     return { varlik: v.kod, ad: v.ad, tur: v.tur, bolge: v.bolge, durum: kontrolDurumu(kayitlar, kontrolTuruBul(v.tur), an, ayar()), kayitSayisi: kayitlar.length };
   };
   /** Bu DÖF'e dayanan son puan düşüşünün zamanı (yoksa null). */
@@ -180,7 +186,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         ...store.all("SELECT id, tarih, islem_tarihi AS baglanma, tur FROM bildirim INDEXED BY bildirim_risk_islem WHERE risk = ? AND islem_tarihi > ? AND tarih <= ? AND tur = 'ramak_kala' AND ayni_olay IS NULL", r.id, sonGozden(r.id), an),
       ],
       kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
-      doflar: store.all('SELECT id, durum, onlem_turu AS onlemTuru, yeniden_acilma AS yenidenAcilma, yeniden_acilma_tarihi AS yenidenAcilmaTarihi FROM dof WHERE risk = ?', r.id)
+      doflar: store.all('SELECT id, durum, onlem_turu AS onlemTuru, yeniden_acilma AS yenidenAcilma, yeniden_acilma_tarihi AS yenidenAcilmaTarihi FROM dof WHERE risk = ? AND iptal IS NULL', r.id)
         .map((d) => ({ ...d, dusus: d.yenidenAcilma > 0 && dofDususu(r.id, d.id) != null })),
       sonGozden: sonGozden(r.id),
     }, an, A,
@@ -210,9 +216,10 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     id: d.id, risk: d.risk, aciklama: d.aciklama, onlemTuru: d.onlem_turu, onlemTuruAd: ONLEM_TURLERI.find((t) => t.kod === d.onlem_turu)?.ad ?? null,
     sorumlu: d.sorumlu, sorumluAd: kisiAdi(d.sorumlu), termin: d.termin,
     // Sorumlu artık operasyon yöneticisi değil (kurumda silinmiş ya da rolü değişmiş): iş sahipsiz kalmasın, uzman devretsin.
-    sorumluGecersiz: d.durum !== 'kapandi' && !amirler().some((k) => k.kod === d.sorumlu) || undefined,
+    sorumluGecersiz: !dofBitti(d) && !amirler().some((k) => k.kod === d.sorumlu) || undefined,
     durum: d.durum, durumAd: DOF_DURUMLARI[d.durum], olusturma: d.olusturma, kapanis: d.kapanis,
-    gecikti: d.durum !== 'kapandi' && d.durum !== 'dogrulama' && d.termin < gunBasi(an),
+    ilkTermin: d.ilk_termin ?? null, uzatma: d.uzatma ?? 0,
+    gecikti: !dofBitti(d) && d.durum !== 'dogrulama' && d.termin < gunBasi(an),
     // Denetim 2026-12-02: uzman doğrulamayı listeden yapar; önce/sonra kanıtı listede de gelir
     // Riskin dayandığı uygunsuz kontrol onaydan önce görünür: onarım bitmiş olabilir ama yeniden kontrol girilmemiş demektir.
     ...(d.durum === 'dogrulama' ? { fotolar: fotolar('dof', d.id),
@@ -288,13 +295,14 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
 
   /** Yeniden açılan DÖF'te eski kapanışın izleri silinir: yeni kapanış kendi 30. gün fotoğrafını ister. */
   const dofYenidenAcilir = (id, an) => store.run("UPDATE dof SET durum = 'yapiliyor', yeniden_acilma = yeniden_acilma + 1, yeniden_acilma_tarihi = ?, kapanis = NULL, yeniden_kontrol = NULL, kalicilik_tarih = NULL WHERE id = ?", an, id);
+  const dofIptaliGeriAl = (id) => store.run("UPDATE dof SET durum = 'yapiliyor', iptal = NULL, kapanis = NULL WHERE id = ?", id);
 
   /**
    * Bağlanan bildirim, yakın zamanda kapanmış bir DÖF'ün konusuysa DÖF'ü yeniden açar. Süre bildirimin yazıldığı güne göre
    * sayılır: uzmanın geç bağlaması 30 günü uzatmaz, kapanıştan önce yazılmış bildirim DÖF'ü geri açmaz.
    */
   function dofYenidenAc(riskId, bildirimTarihi, an) {
-    const d = store.get("SELECT * FROM dof WHERE risk = ? AND durum = 'kapandi' AND kapanis <= ? AND kapanis >= ? ORDER BY kapanis DESC LIMIT 1", riskId, bildirimTarihi, gunBasi(bildirimTarihi) - ayar().dofGeriGun * GUN);
+    const d = store.get("SELECT * FROM dof WHERE risk = ? AND durum = 'kapandi' AND iptal IS NULL AND kapanis <= ? AND kapanis >= ? ORDER BY kapanis DESC LIMIT 1", riskId, bildirimTarihi, gunBasi(bildirimTarihi) - ayar().dofGeriGun * GUN);
     if (!d) return null;
     dofGecisi(d, 'yapiliyor', 'sistem');
     dofYenidenAcilir(d.id, an);
@@ -579,7 +587,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (!takipKoduGecerli(k)) throw new KuralHatasi('Takip kodu 8 karakterdir (ör. K7M2Q9PX).');
       const b = store.get('SELECT * FROM bildirim WHERE takip = ?', k);
       if (!b) throw new KuralHatasi('Bu kodla bir bildirim bulunamadı.', { durum: 404 });
-      const d = b.risk ? store.get("SELECT id, durum, aciklama FROM dof WHERE risk = ? AND (bildirim = ? OR durum != 'kapandi') ORDER BY olusturma DESC LIMIT 1", b.risk, b.id) : null;
+      const d = b.risk ? dofOku(store.get("SELECT id, durum, iptal, aciklama FROM dof WHERE risk = ? AND (bildirim = ? OR durum != 'kapandi') ORDER BY olusturma DESC LIMIT 1", b.risk, b.id)) : null;
       return {
         takip: k, tur: b.tur, tarih: b.tarih, kategori: KATEGORILER.find((x) => x.kod === b.kategori)?.ad, bolge: bolgeAl(b.bolge)?.ad ?? b.bolge,
         durum: b.durum, durumAd: { yeni: 'İnceleme bekliyor', baglandi: 'Risk kaydına işlendi', kapandi: 'İncelendi, kapatıldı' }[b.durum],
@@ -665,7 +673,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           kanitlar: json(p.kanitlar, []), onaylayan: kisiAdi(p.onaylayan), ekip: ekipOzet(json(p.ekip, []) || []),
         })),
         bildirimler: gorunenSira(oturum, store.all('SELECT * FROM bildirim WHERE risk = ? ORDER BY tarih DESC LIMIT 30', id).map((b) => bildirimOzet(b, oturum))),
-        doflar: store.all('SELECT * FROM dof WHERE risk = ? ORDER BY olusturma DESC', id).filter((d) => dofGorur(oturum, d)).map((d) => ({ ...dofOzet(d, an), dayanakNedeni: d.durum === 'kapandi' ? dayanakNedeni(d, an) : undefined })),
+        doflar: store.all('SELECT * FROM dof WHERE risk = ? ORDER BY olusturma DESC', id).map(dofOku).filter((d) => dofGorur(oturum, d)).map((d) => ({ ...dofOzet(d, an), dayanakNedeni: d.durum === 'kapandi' ? dayanakNedeni(d, an) : undefined })),
         kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
       };
     },
@@ -705,7 +713,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       yetki(oturum, 'puanla');
       const an = simdi();
       const r = riskSatiri(id);
-      const dof = g.dof ? dayanak(store.get('SELECT * FROM dof WHERE id = ? AND risk = ?', String(g.dof), id)) : null;
+      const dof = g.dof ? dayanak(dofOku(store.get('SELECT * FROM dof WHERE id = ? AND risk = ?', String(g.dof), id))) : null;
       if (g.dof && !dof) throw new KuralHatasi('Seçilen DÖF bu riske ait değil.');
       if (g.yeniOnlem && !g.onlem) throw new KuralHatasi('Yalnız metinle önlem yazmak puan düşüşü için yeterli değil: önlemi sorumlu, uygulama tarihi ve fotoğrafla kaydedin.', { kod: 'kanitsiz_dusus' });
       const yeni = [Number(g.o), Number(g.f), Number(g.s)];
@@ -770,7 +778,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     doflar(oturum, q = {}) {
       yetki(oturum, 'oku');
       const an = simdi();
-      const satirlar = q.durum ? store.all('SELECT * FROM dof WHERE durum = ? ORDER BY olusturma DESC', String(q.durum)) : store.all('SELECT * FROM dof ORDER BY olusturma DESC');
+      const satirlar = store.all('SELECT * FROM dof ORDER BY olusturma DESC').map(dofOku).filter((d) => !q.durum || d.durum === String(q.durum));
       return { doflar: satirlar.filter((d) => dofGorur(oturum, d)).map((d) => dofOzet(d, an)) };
     },
 
@@ -781,9 +789,9 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     dofSorumlu(oturum, id, g) {
       yetki(oturum, 'dof_ac');
       const an = simdi();
-      const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+      const d = dofAl(id);
       if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
-      if (d.durum === 'kapandi') throw new KuralHatasi('Kapanmış DÖF\'ün sorumlusu değiştirilemez.', { durum: 409 });
+      if (dofBitti(d)) throw new KuralHatasi('Kapanmış ya da iptal edilmiş DÖF\'ün sorumlusu değiştirilemez.', { durum: 409 });
       const yeni = amirler().find((k) => k.kod === g?.sorumlu);
       if (!yeni) throw new KuralHatasi('Yeni sorumlu bir operasyon yöneticisi olmalı.');
       if (yeni.kod === d.sorumlu) throw new KuralHatasi('DÖF zaten bu kişide.');
@@ -795,6 +803,50 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           `Sorumlu değişti: ${eskiAd} → ${yeni.ad}${gerekce ? `. Gerekçe: ${gerekce}` : ''}`);
         store.denetim(oturum.kisi, 'dof_sorumlu', id, { eski: d.sorumlu, yeni: yeni.kod, gerekce: gerekce || undefined }, an);
         return { id, sorumlu: yeni.kod, sorumluAd: yeni.ad, eski: d.sorumlu };
+      });
+    },
+
+    /**
+     * Termini değiştirir (yalnız İSG uzmanı, gerekçe zorunlu). İlk termin ve kaçıncı uzatma görünür kalır: yedek parça gecikince iş
+     * kalıcı "gecikmiş" görünmesin, ama öteleme de gizlenmesin (KAL-03, 24 Aralık 2026).
+     */
+    dofTermin(oturum, id, g) {
+      yetki(oturum, 'dof_ac');
+      const an = simdi();
+      const d = dofAl(id);
+      if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
+      if (dofBitti(d)) throw new KuralHatasi('Kapanmış ya da iptal edilmiş DÖF\'ün termini değiştirilemez.', { durum: 409 });
+      const termin = gunOku(g.termin, '00:00:00');
+      if (!Number.isFinite(termin)) throw new KuralHatasi(`Termin takvimde olan bir gün olmalı, biçimi ${TARIH_BICIMI}.`);
+      if (termin < gunBasi(an)) throw new KuralHatasi('Termin geçmiş bir tarih olamaz.');
+      if (termin > an + 366 * GUN) throw new KuralHatasi('Termin en çok bir yıl sonrası olabilir.');
+      if (gunBasi(termin) === gunBasi(d.termin)) throw new KuralHatasi('Termin zaten bu gün.');
+      const gerekce = metin(g.gerekce, 'Gerekçe', { min: 10, max: 300 });
+      const r = riskSatiri(d.risk), R = puan(r.o, r.f, r.s), A = ayar();
+      const uyarilar = [terminUyarisi({ R, termin, simdi: an }, A), esasliTerminUyarisi({ R, termin, simdi: an }, A)].filter(Boolean);
+      const uzadi = termin > d.termin;
+      return store.islem(() => {
+        store.run('UPDATE dof SET termin = ?, ilk_termin = coalesce(ilk_termin, ?), uzatma = uzatma + ? WHERE id = ?', termin, d.termin, uzadi ? 1 : 0, id);
+        store.run("INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni, tur) VALUES (?, ?, ?, ?, ?, ?, 'termin')", id, an, oturum.kisi, d.durum, d.durum,
+          `Termin ${uzadi ? 'uzatıldı' : 'öne alındı'}: ${gunYaz(trGunu(d.termin))} → ${gunYaz(trGunu(termin))}. Gerekçe: ${gerekce}`);
+        store.denetim(oturum.kisi, 'dof_termin', id, { eskiTermin: trGunu(d.termin), yeniTermin: trGunu(termin), gerekce, uyarilar: uyarilar.length ? uyarilar : undefined }, an);
+        return { id, termin, uzatma: (d.uzatma ?? 0) + (uzadi ? 1 : 0), uyarilar };
+      });
+    },
+
+    /** Yanlış açılan DÖF'ü iptal eder (yalnız İSG uzmanı, gerekçe zorunlu). İptal edilen DÖF puan düşüşüne dayanak olmaz; uzman geri açabilir. */
+    dofIptal(oturum, id, g) {
+      yetki(oturum, 'dof_ac');
+      const an = simdi();
+      const d = dofAl(id);
+      if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
+      if (dofBitti(d)) throw new KuralHatasi('DÖF zaten kapanmış ya da iptal edilmiş.', { durum: 409 });
+      const gerekce = metin(g.gerekce, 'Gerekçe', { min: 10, max: 300 });
+      return store.islem(() => {
+        store.run("UPDATE dof SET durum = 'kapandi', iptal = ?, kapanis = ?, yeniden_kontrol = NULL, kalicilik_tarih = NULL, son_not = ? WHERE id = ?", an, an, gerekce, id);
+        store.run("INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni, tur) VALUES (?, ?, ?, ?, 'iptal', ?, 'iptal')", id, an, oturum.kisi, d.durum, `İptal gerekçesi: ${gerekce}`);
+        store.denetim(oturum.kisi, 'dof_iptal', id, { eski: d.durum, gerekce }, an);
+        return { id, durum: 'iptal', durumAd: DOF_DURUMLARI.iptal };
       });
     },
 
@@ -828,13 +880,13 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const gun = (ms) => (ms ? trGunu(ms) : '');
       return {
         basliklar: ['DÖF no', 'Risk no', 'Faaliyet', 'Önlem türü', 'Sorumlu', 'Termin', 'Durum', 'Şu an gecikmiş', 'Geç kapandı (gün)', 'Yeniden açılma', 'Açılış', 'Kapanış', 'Son not'],
-        satirlar: this.doflar(oturum, q).doflar.map((d) => [d.id, d.risk, d.aciklama, d.onlemTuruAd, d.sorumluAd, gun(d.termin), d.durumAd, d.gecikti, d.kapanis ? Math.max(0, Math.round((gunBasi(d.kapanis) - gunBasi(d.termin)) / GUN)) : '', d.yenidenAcilma, gun(d.olusturma), gun(d.kapanis), d.sonNot]),
+        satirlar: this.doflar(oturum, q).doflar.map((d) => [d.id, d.risk, d.aciklama, d.onlemTuruAd, d.sorumluAd, gun(d.termin), d.durumAd, d.gecikti, d.kapanis && d.durum !== 'iptal' ? Math.max(0, Math.round((gunBasi(d.kapanis) - gunBasi(d.termin)) / GUN)) : '', d.yenidenAcilma, gun(d.olusturma), gun(d.kapanis), d.sonNot]),
       };
     },
 
     dofDetay(oturum, id) {
       yetki(oturum, 'oku');
-      const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+      const d = dofAl(id);
       if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
       dofSahibi(oturum, d);
       const r = riskSatiri(d.risk);
@@ -843,7 +895,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         olaylar: store.all('SELECT * FROM dof_olay WHERE dof = ? ORDER BY tarih, id', id).map((o) => ({
           tarih: o.tarih, kim: kisiAdi(o.kim), eski: o.eski && DOF_DURUMLARI[o.eski], yeni: DOF_DURUMLARI[o.yeni], not: o.not_metni, tur: o.tur ?? 'durum',
         })),
-        sorumluSecenekleri: ROLLER[oturum.rol]?.yetki.includes('dof_ac') && d.durum !== 'kapandi' ? amirler().filter((k) => k.kod !== d.sorumlu) : [],
+        sorumluSecenekleri: ROLLER[oturum.rol]?.yetki.includes('dof_ac') && !dofBitti(d) ? amirler().filter((k) => k.kod !== d.sorumlu) : [],
         fotolar: fotolar('dof', id),
         kaynak: d.bildirim ? bildirimOzet(store.get('SELECT * FROM bildirim WHERE id = ?', d.bildirim), oturum) : null,
       };
@@ -883,7 +935,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     dofDurum(oturum, id, g) {
       yetki(oturum, 'dof_yurut');
       const an = simdi();
-      const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+      const d = dofAl(id);
       if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
       dofSahibi(oturum, d);   // amir yalnız kendine atananı yürütür
       const not = String(g.not || '').trim().slice(0, 300) || null;
@@ -897,6 +949,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           store.run('UPDATE dof SET durum = ?, kapanis = ?, yeniden_kontrol = ?, kalicilik_tarih = NULL, son_not = ? WHERE id = ?', 'kapandi', an, gunBasi(an) + ayar().yenidenKontrolGun * GUN, not, id);
         } else {
           if (d.durum === 'kapandi') dofYenidenAcilir(id, an);
+          if (d.durum === 'iptal') dofIptaliGeriAl(id);
           store.run('UPDATE dof SET durum = ?, son_not = ? WHERE id = ?', g.durum, not, id);
         }
         store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, ?, ?, ?)', id, an, oturum.kisi, d.durum, g.durum, not);
@@ -909,7 +962,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     kalicilik(oturum, id, g) {
       yetki(oturum, 'dof_yurut');
       const an = simdi();
-      const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+      const d = dofAl(id);
       if (!d) throw new KuralHatasi('DÖF bulunamadı.', { durum: 404 });
       dofSahibi(oturum, d);
       if (d.durum !== 'kapandi') throw new KuralHatasi('Kalıcılık fotoğrafı yalnız kapanmış DÖF için eklenir.');
@@ -932,14 +985,37 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     kontroller(oturum) {
       yetki(oturum, 'oku');
       const an = simdi();
-      const liste = kat().varliklar.map((v) => {
+      const liste = etkinVarliklar().map((v) => {
         const vd = varlikDurumu(v, an);
         return { ...vd, turAd: kontrolTuruBul(v.tur)?.ad ?? v.tur, bolgeAd: bolgeAl(v.bolge)?.ad ?? v.bolge,
           riskler: store.all('SELECT id, kontrol, bolge FROM risk').filter((r) => riskVarliklari(r).some((x) => x.kod === v.kod)).map((r) => r.id) };
       });
       const sira = { uygunsuz: 0, gecti: 1, yok: 2, yaklasiyor: 3, zamaninda: 4 };
       liste.sort((a, b) => sira[a.durum.durum] - sira[b.durum.durum] || (a.durum.kalanGun ?? 0) - (b.durum.kalanGun ?? 0));
-      return { kontroller: liste };
+      const dis = kullanimDisi();
+      return { kontroller: liste, kullanimDisi: kat().varliklar.filter((v) => dis[v.kod]).map((v) => ({ varlik: v.kod, ad: v.ad, turAd: kontrolTuruBul(v.tur)?.ad ?? v.tur, bolgeAd: bolgeAl(v.bolge)?.ad ?? v.bolge,
+        tarih: dis[v.kod].tarih, gerekce: dis[v.kod].gerekce, kim: kisiAdi(dis[v.kod].kim) })) };
+    },
+
+    /**
+     * Ekipmanı kullanım dışı bırakır ya da yeniden kullanıma alır (yalnız İSG uzmanı, gerekçeyle). Hurdaya ayrılan forklift panoda
+     * sürekli "sorunlu kontrol" kalıyor, bağlı riskin puanı ancak olmayan araca kontrol uydurularak düşürülebiliyordu.
+     */
+    varlikDurumDegistir(oturum, g) {
+      yetki(oturum, 'dof_ac');
+      const an = simdi();
+      const v = varlikAl(g.varlik);
+      if (!v) throw new KuralHatasi('Ekipman bulunamadı.', { durum: 404 });
+      const dis = kullanimDisi();
+      const kapat = g.kullanimDisi === true;
+      if (kapat === !!dis[v.kod]) throw new KuralHatasi(kapat ? 'Bu ekipman zaten kullanım dışı.' : 'Bu ekipman zaten kullanımda.', { durum: 409 });
+      const gerekce = metin(g.gerekce, 'Gerekçe', { min: 5, max: 300 });
+      return store.islem(() => {
+        if (kapat) dis[v.kod] = { tarih: an, gerekce, kim: oturum.kisi }; else delete dis[v.kod];
+        store.meta('kullanim_disi', JSON.stringify(dis));
+        store.denetim(oturum.kisi, kapat ? 'ekipman_kullanim_disi' : 'ekipman_kullanima_alindi', v.kod, { gerekce }, an);
+        return { varlik: v.kod, ad: v.ad, kullanimDisi: kapat };
+      });
     },
 
     kontrolEkle(oturum, g) {
@@ -947,6 +1023,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const an = simdi();
       const v = varlikAl(g.varlik);
       if (!v) throw new KuralHatasi('Kontrol edilen varlığı seçin.');
+      if (kullanimDisi()[v.kod]) throw new KuralHatasi(`${v.ad} kullanım dışı. Yeniden kullanılacaksa önce İSG uzmanı kullanıma alsın.`, { durum: 409 });
       if (!['uygun', 'kismen', 'uygunsuz'].includes(g.sonuc)) throw new KuralHatasi('Sonuç uygun, kısmen ya da uygunsuz olmalı.');
       const tarih = gunOku(g.tarih, '12:00:00');
       if (!Number.isFinite(tarih)) throw new KuralHatasi(`Kontrol tarihi geçerli değil: takvimde olan bir gün, biçimi ${TARIH_BICIMI}.`);
@@ -963,12 +1040,18 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
           throw new KuralHatasi(`Bu ekipmanın son kontrolü uygunsuz${onceki.son.not_metni ? ` ("${onceki.son.not_metni}")` : ''}. Yeni sonucu kaydetmek için yeniden kontrolü kimin yaptığını ve notta neyin onarıldığını yazın.`, { kod: 'onarim_kaniti' });
         }
       }
+      const raporNo = String(g.raporNo || '').trim().slice(0, 40) || null;
+      // Karar (24 Aralık 2026): raf, kaldırma ekipmanı ve elektrik kontrolünü yetkili kişi yapar ve rapor düzenler. Raporsuz "uygun",
+      // aracı tek dokunuşla bir yıl kontrollü gösteriyordu. "Uygunsuz" beklemeden yazılır: tehlikeyi bildirmek belgeye takılmasın.
+      if (g.sonuc !== 'uygunsuz' && kontrolTuruBul(v.tur)?.raporlu && (!yapan || yapan.length < 3 || !raporNo)) {
+        throw new KuralHatasi('Bu kontrolün raporu olmalı: kontrolü yapan kişi ya da firmayı ve rapor numarasını yazın.', { kod: 'rapor_gerekli' });
+      }
       return store.islem(() => {
         const id = store.sonrakiId('kontrol', 'K-', 4);
-        store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, kaydeden, kayit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          id, v.kod, v.tur, tarih, g.sonuc, not, yapan, oturum.kisi, an);
+        store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, rapor_no, kaydeden, kayit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          id, v.kod, v.tur, tarih, g.sonuc, not, yapan, raporNo, oturum.kisi, an);
         fotoEkle(g.fotolar, 'kontrol', id, 'rapor', oturum.kisi, an);
-        store.denetim(oturum.kisi, 'kontrol_eklendi', id, { varlik: v.kod, sonuc: g.sonuc, not: not ?? undefined }, an);
+        store.denetim(oturum.kisi, 'kontrol_eklendi', id, { varlik: v.kod, sonuc: g.sonuc, raporNo: raporNo ?? undefined, not: not ?? undefined }, an);
         return { id, durum: varlikDurumu(v, an).durum };
       });
     },
@@ -986,7 +1069,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         }),
         noktalar: gorunenSira(oturum, store.all("SELECT id, tur, etiket, x, y, bolge, tarih, durum, aciklama, bildiren FROM bildirim WHERE x IS NOT NULL AND ayni_olay IS NULL AND (tarih >= ? OR durum = 'yeni') ORDER BY tarih", an - 30 * GUN)
           .map(({ bildiren, ...b }) => ({ ...b, etiket: b.etiket.split(','), tarih: bildirimSaati(oturum, { ...b, bildiren }) })), { artan: true }),
-        varliklar: kat().varliklar.filter((v) => v.x != null).map((v) => ({ kod: v.kod, ad: v.ad, x: v.x, y: v.y, tur: v.tur, durum: varlikDurumu(v, an).durum.durum })),
+        varliklar: etkinVarliklar().filter((v) => v.x != null).map((v) => ({ kod: v.kod, ad: v.ad, x: v.x, y: v.y, tur: v.tur, durum: varlikDurumu(v, an).durum.durum })),
         isaretler: kat().isaretler,
       };
     },
@@ -995,8 +1078,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       yetki(oturum, 'oku');
       const an = simdi();
       const riskler = store.all('SELECT * FROM risk').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R);
-      const doflar = store.all('SELECT * FROM dof').filter((d) => dofGorur(oturum, d)).map((d) => dofOzet(d, an));
-      const kontroller = kat().varliklar.map((v) => varlikDurumu(v, an));
+      const doflar = store.all('SELECT * FROM dof').map(dofOku).filter((d) => dofGorur(oturum, d)).map((d) => dofOzet(d, an));
+      const kontroller = etkinVarliklar().map((v) => varlikDurumu(v, an));
       const ayBasi = (t) => { const d = new Date(t + 3 * 3_600_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; };
       // 12 ayın sayımı özet tablosundan (bildirim_ay, tetikleyicilerle tutulur; bkz. store.js BUYUK_VERI): eskiden her pano
       // çağrısı bütün bildirimleri ay ay sayıyordu, gece yük testinde 24 bin bildirimde 30 ms ve olay döngüsü doluyordu
@@ -1039,7 +1122,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         },
         enYuksek: riskler.slice(0, 6),
         oneriKuyrugu: riskler.filter((r) => r.oneriler.length).map((r) => ({ id: r.id, tehlike: r.tehlike, R: r.R, sinif: r.sinif, oneriler: r.oneriler })),
-        doflar: doflar.filter((d) => d.durum !== 'kapandi' || d.kalicilikBekliyor),
+        doflar: doflar.filter((d) => !dofBitti(d) || d.kalicilikBekliyor),
         kontroller: kontroller.filter((k) => k.durum.durum !== 'zamaninda').map((k) => ({ ...k, turAd: kontrolTuruBul(k.tur)?.ad ?? k.tur })),
         aylar,
         besS,

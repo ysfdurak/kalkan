@@ -270,8 +270,8 @@ export function alaniDoldur(store, simdi = Date.now(), tohum = 'kalkan-v1') {
     }
     kontroller.sort((a, b) => a.tarih - b.tarih).forEach((k, i) => {
       k.id = `K-${String(i + 1).padStart(4, '0')}`;
-      store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, kaydeden) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        k.id, k.varlik, k.tur, k.tarih, k.sonuc, k.not, k.yapan, UZMAN);
+      store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, rapor_no, kaydeden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        k.id, k.varlik, k.tur, k.tarih, k.sonuc, k.not, k.yapan, k.tur === 'yangin' ? null : `${{ raf: 'RM', kaldirma: 'KE', elektrik: 'ET' }[k.tur]}-${new Date(k.tarih).getUTCFullYear()}-${String(100 + i)}`, UZMAN);
     });
     // Anonim ramak kalanın fotoğrafı kendi serisini alır (FA-00001…), adlılar F- (karar 19 Aralık 2026; sunucudaki fotoEkle ile aynı).
     const fno = { F: 0, FA: 0 };

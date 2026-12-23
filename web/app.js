@@ -245,7 +245,7 @@ const SINIF_AD = () => Object.fromEntries(D.katalog.siniflar.map((s) => [s.kod, 
 function sinifBul(R) { return D.katalog.siniflar.find((s) => (s.ustu ? R > s.alt : R >= s.alt)) || D.katalog.siniflar.at(-1); }
 const R_hesap = (o, f, s) => Math.round(o * f * s * 10) / 10;
 function dofRozet(d) {
-  const sinif = d.gecikti ? 'kotu' : d.durum === 'dogrulama' ? 'uyari' : d.durum === 'kapandi' ? 'iyi' : 'ana';
+  const sinif = d.gecikti ? 'kotu' : d.durum === 'dogrulama' ? 'uyari' : d.durum === 'kapandi' ? 'iyi' : d.durum === 'iptal' ? 'gri' : 'ana';
   return el('span', { class: `rozet ${sinif}` }, d.gecikti ? `${d.durumAd} · termin geçti` : d.kalicilikBekliyor ? `${d.durumAd} · 30. gün fotoğrafı bekleniyor` : d.durumAd);
 }
 const KONTROL_SINIF = { uygunsuz: 'kotu', gecti: 'kotu', yok: 'kotu', yaklasiyor: 'uyari', zamaninda: 'iyi' };
@@ -581,8 +581,8 @@ SAYFALAR.takip = async (main, _p, q) => {
 /** Amirin günü: kendisine atanmış DÖF'ler, 30. gün fotoğrafı, kontroller, açık 5S. */
 SAYFALAR.bugun = async (main) => {
   const [p, b5] = await Promise.all([api('pano'), api('bildirimler?durum=yeni&etiket=5s')]);
-  const benim = p.doflar.filter((d) => d.sorumlu === kisiKodu() && d.durum !== 'kapandi');
-  const digerleri = p.doflar.filter((d) => d.sorumlu !== kisiKodu() && d.durum !== 'kapandi');
+  const benim = p.doflar.filter((d) => d.sorumlu === kisiKodu() && !['kapandi', 'iptal'].includes(d.durum));
+  const digerleri = p.doflar.filter((d) => d.sorumlu !== kisiKodu() && !['kapandi', 'iptal'].includes(d.durum));
   main.append(sayfaBasi(`Bugün · ${D.oturum.ad}`, 'Sana atanmış işler. Başka bir yöneticiye verilmesi gereken iş için İSG uzmanına söyle; sorumluyu o değiştirir.', el('a', { class: 'dugme', href: '#/bildir' }, 'Saha turu bulgusu aç')));
   main.append(bolum('Sana atanmış faaliyetler', 'DÖF "yapıldı" demekle kapanmaz: "sonra" fotoğrafıyla doğrulamaya gönderirsin, uzman onaylar.',
     benim.length ? el('ul', { class: 'liste' }, benim.map((d) => dofSatiri(d, true))) : el('p', { class: 'bos' }, 'Sana atanmış açık iş yok.')));
@@ -730,10 +730,13 @@ function yeniRiskFormu(b, hata) {
 
 const geriCevirmeNotu = (d) => (d.geriCevirme ? el('div', { class: 'oneri' }, `Geri çevrildi (${tarih(d.geriCevirme.tarih)}, ${d.geriCevirme.kim}): ${d.geriCevirme.neden}`) : null);
 
+/** Termin uzatıldıysa ilk termin ve kaçıncı uzatma: öteleme gizlenmez. */
+const uzatmaMetni = (d) => (d.uzatma ? ` (${d.uzatma} kez uzatıldı, ilk termin ${tarih(d.ilkTermin)})` : '');
+
 /** DÖF satırı; eylem=true ise role ve duruma göre düğmeler. */
 function dofSatiri(d, eylem) {
   const li = el('li', {},
-    el('div', { class: 'satir-bas' }, el('a', { href: `#/dof/${d.id}` }, el('b', {}, d.id)), dofRozet(d), el('span', { class: 'soluk kucuk' }, `${d.risk} · ${d.sorumluAd} · termin ${tarih(d.termin)}`),
+    el('div', { class: 'satir-bas' }, el('a', { href: `#/dof/${d.id}` }, el('b', {}, d.id)), dofRozet(d), el('span', { class: 'soluk kucuk' }, `${d.risk} · ${d.sorumluAd} · termin ${tarih(d.termin)}${uzatmaMetni(d)}`),
       d.onlemTuruAd ? el('span', { class: `rozet ${['idari', 'kkd'].includes(d.onlemTuru) ? 'uyari' : 'ana'}`, title: 'Kontrol hiyerarşisindeki yeri' }, d.onlemTuruAd) : null,
       d.yenidenAcilma ? el('span', { class: 'rozet kotu' }, `${d.yenidenAcilma} kez yeniden açıldı`) : null,
       d.sorumluGecersiz ? el('span', { class: 'rozet kotu', title: 'Sorumlu artık operasyon yöneticisi değil' }, 'Sorumlu yok: devret') : null),
@@ -914,7 +917,7 @@ SAYFALAR.dof = async (main, [id]) => {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const { doflar } = await api(`dof${q.get('durum') ? `?durum=${q.get('durum')}` : ''}`);
   const gruplar = [['Termini geçmiş', doflar.filter((d) => d.gecikti)], ['Onay bekliyor', doflar.filter((d) => d.durum === 'dogrulama')],
-    ['Sürüyor', doflar.filter((d) => !d.gecikti && (d.durum === 'acik' || d.durum === 'yapiliyor'))], ['Kapandı', doflar.filter((d) => d.durum === 'kapandi')]];
+    ['Sürüyor', doflar.filter((d) => !d.gecikti && (d.durum === 'acik' || d.durum === 'yapiliyor'))], ['Kapandı', doflar.filter((d) => d.durum === 'kapandi')], ['İptal edildi', doflar.filter((d) => d.durum === 'iptal')]];
   main.append(sayfaBasi('Düzeltici ve önleyici faaliyetler', `${doflar.length} faaliyet. Kapanan bir işin konusu ${D.katalog.ayarlar.dofGeriGun} gün içinde yeniden bildirilirse faaliyet kendiliğinden yeniden açılır.`, disaAktar(`api/disa/dof.csv${q.get('durum') ? `?durum=${encodeURIComponent(q.get('durum'))}` : ''}`)));
   for (const [baslik, liste] of gruplar) if (liste.length) main.append(bolum(`${baslik} (${liste.length})`, null, el('ul', { class: 'liste' }, liste.map((d) => dofSatiri(d, D.oturum.rol === 'uzman' || D.oturum.rol === 'amir')))));
 };
@@ -935,24 +938,54 @@ function sorumluFormu(d) {
     el('p', { class: 'ipucu' }, 'Eski ve yeni sorumlu DÖF\'ün olay geçmişine ve denetim kaydına yazılır.'));
 }
 
+/** İSG uzmanı termini gerekçeyle değiştirir; ilk termin ve uzatma sayısı DÖF'te görünür kalır (24 Aralık 2026). */
+function terminFormu(d) {
+  if (D.oturum.rol !== 'uzman' || ['kapandi', 'iptal'].includes(d.durum)) return null;
+  const yeni = el('input', { type: 'date', min: isoGun() });
+  const gerekce = el('input', { type: 'text', maxlength: 300, placeholder: 'Neden? Ör. Yedek parça 5 Ocak\'ta geliyor.' });
+  const hata = hataKutusu();
+  const b = el('button', { class: 'dugme kucuk ikincil', type: 'button', onclick: () => islem(b, hata, async () => {
+    if (!yeni.value) throw new Error('Yeni termini seç.');
+    const r = await api(`dof/${d.id}/termin`, { termin: yeni.value, gerekce: gerekce.value });
+    toast(r.uyarilar.length ? r.uyarilar.join(' ') : `${d.id}: yeni termin ${tarih(r.termin)}.`); yonlendir();
+  }) }, 'Termini değiştir');
+  return el('details', {}, el('summary', {}, 'Termini değiştir'), el('label', {}, 'Yeni termin', yeni), el('label', {}, 'Gerekçe (zorunlu)', gerekce), el('div', { class: 'dugmeler' }, b), hata);
+}
+
+/** Yanlış açılan DÖF: uzman gerekçeyle iptal eder, gerekirse yeniden açar. */
+function iptalFormu(d) {
+  if (D.oturum.rol !== 'uzman' || d.durum === 'kapandi') return null;
+  const hata = hataKutusu();
+  if (d.durum === 'iptal') {
+    const g = el('button', { class: 'dugme kucuk ikincil', type: 'button', onclick: () => islem(g, hata, async () => { await api(`dof/${d.id}/durum`, { durum: 'yapiliyor' }); toast(`${d.id} yeniden açıldı.`); yonlendir(); }) }, 'İptali geri al');
+    return el('div', {}, el('div', { class: 'dugmeler' }, g), hata);
+  }
+  const gerekce = el('input', { type: 'text', maxlength: 300, placeholder: 'Neden? Ör. Aynı iş D-004 ile zaten açık.' });
+  const b = el('button', { class: 'dugme kucuk ikincil', type: 'button', onclick: () => islem(b, hata, async () => {
+    await api(`dof/${d.id}/iptal`, { gerekce: gerekce.value }); toast(`${d.id} iptal edildi.`); yonlendir();
+  }) }, 'DÖF\'ü iptal et');
+  return el('details', {}, el('summary', {}, 'Yanlış açıldı: iptal et'), el('label', {}, 'Gerekçe (zorunlu)', gerekce), el('div', { class: 'dugmeler' }, b), hata,
+    el('p', { class: 'ipucu' }, 'İptal edilen faaliyet geçmişte kalır, puan düşürmeye dayanak olmaz.'));
+}
+
 async function dofDetay(main, id) {
   const d = await api(`dof/${id}`);
   main.append(sayfaBasi(`${d.id} · ${d.riskOzet.tehlike}`, d.aciklama, el('a', { class: 'dugme ikincil', href: `#/risk/${d.risk}` }, `${d.risk} risk kartı`)));
   main.append(el('div', { class: 'izgara-2' },
     el('div', {}, bolum('Durum', null, el('div', { class: 'satir-bas' }, dofRozet(d), d.yenidenAcilma ? el('span', { class: 'rozet kotu' }, `${d.yenidenAcilma} kez yeniden açıldı`) : null),
-      el('p', { class: 'kucuk' }, `Sorumlu ${d.sorumluAd} · termin ${tarih(d.termin)} · açılış ${tarih(d.olusturma)}${d.kapanis ? ` · kapanış ${tarih(d.kapanis)}` : ''}`),
+      el('p', { class: 'kucuk' }, `Sorumlu ${d.sorumluAd} · termin ${tarih(d.termin)}${uzatmaMetni(d)} · açılış ${tarih(d.olusturma)}${d.kapanis ? ` · ${d.durum === 'iptal' ? 'iptal' : 'kapanış'} ${tarih(d.kapanis)}` : ''}`),
       d.kalicilikBekliyor ? el('p', { class: 'oneri' }, `Kalıcılık fotoğrafı bekleniyor (${tarih(d.yenidenKontrol)}).`) : null,
       d.kalicilik ? el('p', { class: 'kucuk' }, `30. gün fotoğrafı ${tarih(d.kalicilik)} tarihinde eklendi.`) : null,
-      geriCevirmeNotu(d), dofEylemleri(d), sorumluFormu(d)),
+      geriCevirmeNotu(d), dofEylemleri(d), terminFormu(d), sorumluFormu(d), iptalFormu(d)),
     bolum('Fotoğraf kanıtları', null, fotoSira(d.fotolar) || el('p', { class: 'bos' }, 'Henüz fotoğraf yok.')),
     d.kaynak ? bolum('Kaynak bildirim', null, el('ul', { class: 'liste' }, bildirimSatiri(d.kaynak))) : null),
     bolum('Olaylar', 'Kim, ne zaman, hangi durumdan hangisine.', el('ul', { class: 'zaman' }, d.olaylar.map((o) => el('li', {},
-      el('div', { class: 'satir-bas' }, el('b', {}, o.tur === 'sorumlu' ? 'Sorumlu değişti' : o.eski && o.eski !== o.yeni ? `${o.eski} → ${o.yeni}` : o.yeni), el('span', { class: 'soluk kucuk' }, `${tarihSaat(o.tarih)} · ${o.kim}`)),
+      el('div', { class: 'satir-bas' }, el('b', {}, o.tur === 'sorumlu' ? 'Sorumlu değişti' : o.tur === 'termin' ? 'Termin değişti' : o.eski && o.eski !== o.yeni ? `${o.eski} → ${o.yeni}` : o.yeni), el('span', { class: 'soluk kucuk' }, `${tarihSaat(o.tarih)} · ${o.kim}`)),
       o.not ? el('div', { class: 'kucuk' }, o.not) : null))))));
 }
 
 SAYFALAR.kontroller = async (main) => {
-  const { kontroller } = await api('kontroller');
+  const { kontroller, kullanimDisi = [] } = await api('kontroller');
   const sorunlu = kontroller.filter((k) => ['uygunsuz', 'gecti', 'yok'].includes(k.durum.durum)).length;
   main.append(sayfaBasi('Periyodik kontroller', `${kontroller.length} ekipman. ${sorunlu ? `${sorunlu} tanesinin kontrolü sorunlu.` : 'Hepsi zamanında ya da yaklaşıyor.'} Periyotlar ayar tablosundadır; iş yerinin kendi programı esastır.`));
   if (D.oturum.rol === 'amir' || D.oturum.rol === 'uzman') main.append(kontrolFormu(kontroller));
@@ -960,7 +993,27 @@ SAYFALAR.kontroller = async (main) => {
     el('tbody', {}, kontroller.map((k) => el('tr', {}, el('td', {}, el('b', {}, k.ad), el('div', { class: 'soluk kucuk' }, `${k.varlik} · ${k.bolgeAd}`)), el('td', {}, k.turAd), el('td', {}, kontrolRozet(k.durum)),
       el('td', { 'data-ad': 'Son' }, k.durum.son ? [tarih(k.durum.son.tarih), k.durum.son.sonuc !== 'uygun' ? el('div', { class: 'soluk kucuk' }, `${k.durum.son.sonuc === 'kismen' ? 'Kısmen uygun' : 'Uygunsuz'}: ${k.durum.son.not_metni || ''}`) : null] : '–'),
       el('td', { 'data-ad': 'Sonraki' }, sonrakiKontrol(k.durum)), el('td', {}, k.riskler.map((r) => el('a', { href: `#/risk/${r}`, class: 'rozet ana' }, r)))))))));
+  if (D.oturum.rol === 'uzman') main.append(ekipmanDurumFormu(kontroller, kullanimDisi));
+  else if (kullanimDisi.length) main.append(bolum('Kullanım dışı ekipman', null, kullanimDisiListe(kullanimDisi)));
 };
+
+const kullanimDisiListe = (liste) => el('ul', { class: 'liste' }, liste.map((k) => el('li', {}, el('b', {}, `${k.ad} (${k.varlik})`), el('div', { class: 'soluk kucuk' }, `${tarih(k.tarih)} · ${k.kim} · ${k.gerekce}`))));
+
+/** Hurdaya ayrılan ya da satılan ekipman: İSG uzmanı gerekçeyle kullanım dışı bırakır; periyot ve puan kilidine girmez, geçmişi kalır. */
+function ekipmanDurumFormu(kontroller, dis) {
+  const sec = el('select', {}, el('option', { value: '' }, 'Ekipman seç'), el('optgroup', { label: 'Kullanım dışı bırak' }, kontroller.map((k) => el('option', { value: `1:${k.varlik}` }, `${k.ad} (${k.varlik})`))),
+    dis.length ? el('optgroup', { label: 'Yeniden kullanıma al' }, dis.map((k) => el('option', { value: `0:${k.varlik}` }, `${k.ad} (${k.varlik})`))) : null);
+  const gerekce = el('input', { type: 'text', maxlength: 300, placeholder: 'Neden? Ör. Hurdaya ayrıldı, tutanak 2026/14.' });
+  const hata = hataKutusu();
+  const b = el('button', { class: 'dugme ikincil', type: 'button', onclick: () => islem(b, hata, async () => {
+    if (!sec.value) throw new Error('Ekipmanı seç.');
+    const r = await api('kontroller/ekipman', { varlik: sec.value.slice(2), kullanimDisi: sec.value[0] === '1', gerekce: gerekce.value });
+    toast(`${r.ad} ${r.kullanimDisi ? 'kullanım dışı' : 'yeniden kullanımda'}.`); yonlendir();
+  }) }, 'Kaydet');
+  return el('details', { class: 'kart' }, el('summary', {}, `Kullanım dışı ekipman (${dis.length})`), dis.length ? kullanimDisiListe(dis) : null,
+    el('div', { class: 'izgara' }, el('label', {}, 'Ekipman', sec), el('label', {}, 'Gerekçe (zorunlu)', gerekce)), el('div', { class: 'dugmeler' }, b), hata,
+    el('p', { class: 'ipucu' }, 'Kullanım dışı ekipmanın kontrolü beklenmez ve bağlı risklerin puanını kilitlemez. Geçmiş kontrolleri silinmez.'));
+}
 
 function kontrolFormu(kontroller) {
   // Boş açılır: hazır "Uygun", kimsenin vermediği bir sonucu kayda geçirebilir.
@@ -968,6 +1021,7 @@ function kontrolFormu(kontroller) {
   const tarihG = el('input', { type: 'date', value: isoGun(), max: isoGun() });
   const sonuc = el('select', { required: true }, [['', 'Sonuç seç'], ['uygun', 'Uygun'], ['kismen', 'Kısmen uygun'], ['uygunsuz', 'Uygunsuz']].map(([v, a]) => el('option', { value: v }, a)));
   const yapan = el('input', { type: 'text', maxlength: 80, placeholder: 'Kontrolü yapan kişi / firma' });
+  const raporNo = el('input', { type: 'text', maxlength: 40, placeholder: 'Ör. KE-2026-118 (raf, forklift ve elektrikte zorunlu)' });
   const not = el('input', { type: 'text', maxlength: 300, placeholder: 'Bulgu ya da onarım (uygunsuz, kısmen ya da son kontrolü uygunsuz ekipmanda zorunlu)' });
   const foto = fotoSecici({ etiket: 'Rapor fotoğrafı (isteğe bağlı)', enCok: 1 });
   const hata = hataKutusu();
@@ -975,11 +1029,11 @@ function kontrolFormu(kontroller) {
     if (!varlik.value) throw new Error('Kontrol edilen ekipmanı seç.');
     if (!tarihG.value) throw new Error('Kontrol tarihini seç.');
     if (!sonuc.value) throw new Error('Kontrolün sonucunu seç.');
-    const r = await api('kontroller', { varlik: varlik.value, tarih: tarihG.value, sonuc: sonuc.value, yapan: yapan.value, not: not.value, fotolar: await foto.al() });
+    const r = await api('kontroller', { varlik: varlik.value, tarih: tarihG.value, sonuc: sonuc.value, yapan: yapan.value, raporNo: raporNo.value, not: not.value, fotolar: await foto.al() });
     toast(`Kontrol kaydedildi: ${D.katalog.kontrolDurumlari[r.durum.durum]}.`); yonlendir();
   }) }, 'Kaydet');
   return el('details', { class: 'kart' }, el('summary', {}, 'Kontrol kaydı gir'), el('div', { class: 'izgara' }, el('label', {}, 'Ekipman', varlik), el('label', {}, 'Tarih', tarihG), el('label', {}, 'Sonuç', sonuc)),
-    el('div', { class: 'izgara' }, el('label', {}, 'Yapan', yapan), el('label', {}, 'Bulgu', not)), foto.dugum, el('div', { class: 'dugmeler' }, d), hata);
+    el('div', { class: 'izgara' }, el('label', {}, 'Yapan', yapan), el('label', {}, 'Rapor no', raporNo), el('label', {}, 'Bulgu', not)), foto.dugum, el('div', { class: 'dugmeler' }, d), hata);
 }
 
 SAYFALAR.harita = async (main, _p, q) => {
@@ -1300,7 +1354,7 @@ function olcekBolumu(a, yaz) {
 SAYFALAR.denetim = async (main) => {
   const { kayitlar } = await api('denetim?limit=150');
   const EYLEM = { bildirim_eklendi: 'Bildirim geldi', bildirim_islendi: 'Bildirim işlendi', puan_degisti: 'Puan değişti', gozden_gecirildi: 'Gözden geçirildi', risk_eklendi: 'Risk eklendi',
-    dof_acildi: 'DÖF açıldı', dof_durum: 'DÖF durumu', dof_yeniden_acildi: 'DÖF yeniden açıldı', dof_kalicilik: '30. gün fotoğrafı', kontrol_eklendi: 'Kontrol girildi', sentetik_veri: 'Sentetik veri üretildi', giris: 'Giriş', hesap_kilitlendi: 'Hesap kilitlendi (çok yanlış parola)', hesap_kilidi_acildi: 'Hesap kilidi açıldı', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_silindi: 'Kullanıcı silindi', kullanici_rolu: 'Kullanıcı rolü değişti', foto_silindi: 'Fotoğraf silindi', anonimlik_duzeltmesi: 'Anonim kayıttan ad silindi',
+    dof_acildi: 'DÖF açıldı', dof_durum: 'DÖF durumu', dof_yeniden_acildi: 'DÖF yeniden açıldı', dof_kalicilik: '30. gün fotoğrafı', dof_termin: 'DÖF termini değişti', dof_iptal: 'DÖF iptal edildi', ekipman_kullanim_disi: 'Ekipman kullanım dışı', ekipman_kullanima_alindi: 'Ekipman yeniden kullanımda', kontrol_eklendi: 'Kontrol girildi', sentetik_veri: 'Sentetik veri üretildi', giris: 'Giriş', hesap_kilitlendi: 'Hesap kilitlendi (çok yanlış parola)', hesap_kilidi_acildi: 'Hesap kilidi açıldı', kullanici_eklendi: 'Kullanıcı eklendi', kullanici_silindi: 'Kullanıcı silindi', kullanici_rolu: 'Kullanıcı rolü değişti', foto_silindi: 'Fotoğraf silindi', anonimlik_duzeltmesi: 'Anonim kayıttan ad silindi',
     ayar_degisti: 'Eşik değişti', kurum_degisti: 'Kurum bilgisi değişti', olcek_tablosu_degisti: 'Fine-Kinney tablosu değişti', olcek_gecisi: 'Etiketi değişen riskler listelendi', olcek_gecisi_goruldu: 'Etiket listesi görüldü' };
   main.append(sayfaBasi('Denetim kaydı', 'Kim, ne zaman, neyi değiştirdi. Yalnız eklenir; düzenlenemez, silinemez. Son 150 kayıt.'),
     el('div', { class: 'kart tablo-sar' }, el('table', { class: 'kartli' }, el('thead', {}, el('tr', {}, ['Zaman', 'Kim', 'Eylem', 'Kayıt', 'Ayrıntı'].map((b) => el('th', {}, b)))),
@@ -1323,7 +1377,7 @@ function ayrintiMetni(k) {
   if (/^olcek_/.test(k.eylem)) return [a.eski && a.yeni ? `${a.eski} → ${a.yeni}` : null, a.kaynak ? `kaynak: ${a.kaynak}` : null, a.degisen?.length ? `basamak: ${a.degisen.join(', ').replace(/olasilik/g, 'O').replace(/frekans/g, 'F').replace(/siddet/g, 'Ş')}` : null,
     a.riskler ? `riskler: ${a.riskler.join(', ') || 'yok'}` : null, a.gerekce ? `gerekçe: ${a.gerekce}` : null].filter(Boolean).join(' · ');
   if (Array.isArray(a.ekip)) k = { ...k, ayrinti: { ...a, ekip: ekipYaz(a.ekip) } };
-  const AD = { terminGerekce: 'uzun termin gerekçesi', tur: 'tür', etiket: 'etiket', foto: 'fotoğraf', gecikmeli: 'bağlantısız yazıldı', islem: 'işlem', risk: 'risk', yenidenAcilanDof: 'yeniden açılan DÖF', not: 'not', R: 'puan', eski: 'eski', yeni: 'yeni',
+  const AD = { eskiTermin: 'eski termin', yeniTermin: 'yeni termin', raporNo: 'rapor no', terminGerekce: 'uzun termin gerekçesi', tur: 'tür', etiket: 'etiket', foto: 'fotoğraf', gecikmeli: 'bağlantısız yazıldı', islem: 'işlem', risk: 'risk', yenidenAcilanDof: 'yeniden açılan DÖF', not: 'not', R: 'puan', eski: 'eski', yeni: 'yeni',
     dof: 'dayanak DÖF', onlem: 'önlem kaydı', gerekce: 'gerekçe', ekip: 'değerlendirme ekibi', uyarilar: 'okunan uyarı', sorumlu: 'sorumlu', onlemTuru: 'önlem türü', varlik: 'ekipman', sonuc: 'sonuç', adet: 'adet', neden: 'neden', yontem: 'yöntem', rol: 'rol', kaynak: 'kaynak', bildirim: 'bildirim', kontrol: 'kontrol' };
   const bul = (liste, kod) => liste.find((x) => x.kod === kod)?.ad;
   const DEGER = { tur: { ramak_kala: 'ramak kala', bulgu: 'saha bulgusu' }, etiket: { isg: 'İSG', '5s': '5S', '5s,isg': '5S ve İSG' }, islem: { bagla: 'riske bağlandı', yeni_risk: 'yeni risk açıldı', kapat: 'kapatıldı' },

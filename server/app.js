@@ -513,6 +513,9 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       kanca.gonder('dof_sorumlu_degisti', { id: r.id, sorumlu: r.sorumlu, eski: r.eski });
       return json(res, 200, r);
     }
+    if ((m = /^\/api\/dof\/(D-\d{3,9})\/termin$/.exec(path))) return json(res, 200, servis.dofTermin(oturum, m[1], g));
+    if ((m = /^\/api\/dof\/(D-\d{3,9})\/iptal$/.exec(path))) return json(res, 200, servis.dofIptal(oturum, m[1], g));
+    if (path === '/api/kontroller/ekipman') return json(res, 200, servis.varlikDurumDegistir(oturum, g));
     if ((m = /^\/api\/dof\/(D-\d{3,9})\/kalicilik$/.exec(path))) return json(res, 200, servis.kalicilik(oturum, m[1], g));
     if (path === '/api/kontroller') return json(res, 201, servis.kontrolEkle(oturum, g));
     // Ayarlar (İSG uzmanı; rol denetimi serviste): eşikler, Fine-Kinney etiket tablosu, kurum (NACE, RD tarihi)

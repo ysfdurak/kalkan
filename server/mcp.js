@@ -36,7 +36,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
     ['oneri_kuyrugu', 'Kanıt yüzünden uzmanın gözden geçirmesi gereken riskler ve nedenleri (ramak kala eşiği, süresi geçen ya da uygunsuz kontrol, geri gelen DÖF).', {},
       () => ({ oneriler: s().pano(OKUYUCU).oneriKuyrugu })],
     ['dof_listesi', 'Düzeltici/önleyici faaliyetler: sorumlu, termin, durum, gecikme ve 30. gün kalıcılık durumu.', {
-      durum: z.enum(['acik', 'yapiliyor', 'dogrulama', 'kapandi']).optional().describe('Yalnız bu durumdakiler.'),
+      durum: z.enum(['acik', 'yapiliyor', 'dogrulama', 'kapandi', 'iptal']).optional().describe('Yalnız bu durumdakiler.'),
     }, (a) => s().doflar(OKUYUCU, { durum: a.durum })],
     ['dof_detayi', 'Tek DÖF\'ün olay geçmişi, fotoğraf kanıtları ve kaynak bildirimi.', {
       id: z.string().regex(/^D-\d{3,9}$/).describe('DÖF kodu, ör. D-005.'),
