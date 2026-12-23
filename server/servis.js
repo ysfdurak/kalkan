@@ -28,9 +28,9 @@ const sayiMi = (v) => typeof v === 'number' && Number.isFinite(v);
  */
 export const yeniYuklemeAnahtari = () => `FG-${randomBytes(12).toString('hex')}`;
 /** Bağlanabilecek yükleme: geçici anahtar ya da 0.6.3'ten önce yüklenip bekleyen F- numarası. */
-const YUKLEME_ANAHTARI = /^(FG-[0-9a-f]{24}|F-\d{5})$/;
+const YUKLEME_ANAHTARI = /^(FG-[0-9a-f]{24}|F-\d{5,9})$/;
 /** Bildirim numarası: adlı bildirim ve bulgu B-0001…, anonim ramak kala A-0001… (19 Aralık 2026'dan önceki anonimler B- kalır). */
-export const BILDIRIM_NO = /^[AB]-\d{4,5}$/;
+export const BILDIRIM_NO = /^[AB]-\d{4,9}$/;
 const GECIKME_MS = 5 * 60_000; // telefon saati ile varış arasında bundan kısa fark bağlantısızlık sayılmaz
 const json = (s, varsayilan) => { try { return JSON.parse(s); } catch { return varsayilan; } };
 /**
