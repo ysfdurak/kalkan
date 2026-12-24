@@ -18,7 +18,8 @@ const OKUMA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false
 
 export const MCP_ARAC_ADLARI = ['pano_ozeti', 'risk_kaydi', 'risk_detayi', 'oneri_kuyrugu', 'dof_listesi', 'dof_detayi', 'kontrol_durumu', 'bildirimler'];
 
-const talimat = (demo) => `Kalkan, Yıldız Ev & Yaşam deposunun yaşayan İSG risk kaydıdır: ramak kala bildirimleri, saha turu bulguları, DÖF'ler ve periyodik kontroller.
+/** Kurumda kurgusal şirket anlatılmaz: Claude gerçek kaydı demo sanardı (24 Aralık 2026). */
+export const mcpTalimati = (demo) => `Kalkan, ${demo ? 'Yıldız Ev & Yaşam deposunun' : 'deponun'} yaşayan İSG risk kaydıdır: ramak kala bildirimleri, saha turu bulguları, DÖF'ler ve periyodik kontroller.
 ${demo ? 'Veri SENTETİKTİR (hikâyeli desenlerle üretilmiş demo). Cevaplarda bunu belirt.\n' : ''}Puan Fine-Kinney ile verilir: R = O × F × Ş. Sınıflar: 400+ tolerans gösterilemez, 200-400 esaslı, 70-200 önemli, 20-70 olası, 20 altı önemsiz.
 Öneriler puanı değiştirmez; uzmanın gözden geçirmesi gereken riskleri gösterir. Puanı yalnız İSG uzmanı değiştirir.
 ${demo ? 'Kodlar: risk R-01, DÖF D-001, bildirim B-0001 (anonim ramak kala A-0001), bölge MK/TP/OF/YR/SJ/ST/SV, varlık RAF-A, FL-07, YT-05, EP-02.' : 'Kodlar: risk R-01, DÖF D-001, bildirim B-0001 (anonim ramak kala A-0001); bölge ve ekipman kodları kurumun yüklediği listededir (kontrol_durumu).'}
@@ -63,7 +64,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
   ];
 
   function buildServer(okuyucu) {
-    const server = new McpServer({ name: 'kalkan', version: '0.1.0' }, { instructions: talimat(demo) });
+    const server = new McpServer({ name: 'kalkan', version: '0.1.0' }, { instructions: mcpTalimati(demo) });
     for (const [name, description, inputSchema, calistir] of araclar(okuyucu)) {
       server.registerTool(name, { description, inputSchema: kati(inputSchema), annotations: OKUMA }, async (args) => {
         try {

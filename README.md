@@ -16,6 +16,7 @@ Demo, kurgusal Yıldız Ev & Yaşam deposunun son 12 ayının **sentetik** veris
 - **Bağlantısız bildirim (0.3.0):** Saha ağı koparsa bildirim (fotoğrafıyla) telefonda bekler, bağlantı gelince bir kez gönderilir; saat yazıldığı an olarak kaydedilir.
 - **Kuruma hazır (0.3.0):** Kurum hesabıyla giriş (OIDC: Entra ID, Google Workspace, Keycloak; gruptan rol), risk kaydı ve DÖF'ü Excel'e aktarma, olayları kurumun sistemine gönderen web kancası, yedek aracı. 500 kullanıcılık yük testiyle ölçüldü (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
 - **Kontrol hiyerarşisi (0.2.0):** Her DÖF ortadan kaldırma, ikame, mühendislik, idari ya da KKD olarak işaretlenir. Yüksek risk yalnız talimat ya da KKD ile düşürülürse Kalkan uyarır (6331 md. 5, ISO 45001 8.1.2).
+- **Düzeltme (0.7.0):** Yanlış riske bağlanan bildirim geri alınır, yanlış tarihli kontrol düzeltilir. Yetki İSG uzmanı ve depo müdüründe, gerekçe zorunlu; eski kayıt silinmez, hesaba girmez.
 - **DÖF ve doğrulama:** "Yapıldı" demek DÖF'ü kapatmaz. Operasyon yöneticisi "sonra" fotoğrafıyla doğrulamaya gönderir, uzman onaylar ya da gerekçeyle geri çevirir; 30. gün kalıcılık fotoğrafı istenir. Kapanan işin konusu 30 gün içinde yeniden bildirilirse DÖF kendiliğinden yeniden açılır.
 - **Periyodik kontroller:** Raf, kaldırma ekipmanı, yangın söndürücü, elektrik tesisatı. Süresi geçen ya da uygunsuz kontrol, ona dayanan riskleri gözden geçirme kuyruğuna alır.
 - **Risk haritası ve pano:** Bölgeler en yüksek riskin sınıfına göre renkli; müdür için "bu hafta karar gerektirenler" tek cümle.

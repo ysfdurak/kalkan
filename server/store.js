@@ -9,7 +9,8 @@
 //   bildirim_ay    panonun ay sayımı (tetikleyicilerle tutulur; demo alanında aynı adlı görünüm), bkz. BUYUK_VERI
 //   fotograf       kanıt fotoğrafları: demoda hazır sahne kodu, kurumda diskteki dosyanın adı
 //   dof            düzeltici/önleyici faaliyet (önlem türüyle: eleme … KKD); dof_olay her durum ve sorumlu değişikliği
-//   kontrol        periyodik kontrol kayıtları
+//   kontrol        periyodik kontrol kayıtları (iptal dolu: yanlış girilmiş, düzeltildi; durur ama hiçbir hesaba girmez)
+//   duzeltme       geri alınan bildirim işlemi ve düzeltilen kontrol: eski hâli, gerekçe, kim (yalnız eklenir)
 //   kullanici, oturum   yalnız kurum kurulumunda (demoda rol seçilir)
 //   denetim        kim, ne zaman, neyi değiştirdi (yalnız eklenir)
 import { DatabaseSync } from 'node:sqlite';
@@ -54,6 +55,10 @@ const SEMA = `
     id TEXT PRIMARY KEY, varlik TEXT NOT NULL, tur TEXT NOT NULL, tarih INTEGER NOT NULL,
     sonuc TEXT NOT NULL CHECK (sonuc IN ('uygun', 'kismen', 'uygunsuz')), not_metni TEXT, yapan TEXT, kaydeden TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS kontrol_varlik ON kontrol (varlik, tarih);
+  CREATE TABLE IF NOT EXISTS duzeltme (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, tarih INTEGER NOT NULL, kim TEXT NOT NULL, tur TEXT NOT NULL, nesne TEXT NOT NULL,
+    gerekce TEXT NOT NULL, eski TEXT NOT NULL, yeni TEXT);
+  CREATE INDEX IF NOT EXISTS duzeltme_nesne ON duzeltme (nesne);
   CREATE TABLE IF NOT EXISTS kullanici (
     eposta TEXT PRIMARY KEY, ad TEXT NOT NULL, rol TEXT NOT NULL, kisi TEXT, parola TEXT NOT NULL, olusturma INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS oturum (ozet TEXT PRIMARY KEY, eposta TEXT NOT NULL, bitis INTEGER NOT NULL);
@@ -183,6 +188,8 @@ export function openStore(dosya, { gecici = false } = {}) {
   const dofSutun = new Set(db.prepare('PRAGMA table_info(dof)').all().map((c) => c.name));
   for (const [ad, tip] of [['ilk_termin', 'INTEGER'], ['uzatma', 'INTEGER NOT NULL DEFAULT 0'], ['iptal', 'INTEGER']]) if (!dofSutun.has(ad)) db.exec(`ALTER TABLE dof ADD COLUMN ${ad} ${tip}`);
   if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'rapor_no')) db.exec('ALTER TABLE kontrol ADD COLUMN rapor_no TEXT');
+  // 24 Aralık 2026 (KAL-05): yanlış girilen kontrol silinmez, bu sütunla hesaptan çıkar (servis.gecerliKontrol).
+  if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'iptal')) db.exec('ALTER TABLE kontrol ADD COLUMN iptal INTEGER');
   if (!gecici) eskiIzler(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   if (gecici) {

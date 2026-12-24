@@ -10,7 +10,7 @@ Yaşayan belge: kod değişince aynı commit'te güncellenir. Ortak altyapı (Gi
 | **Kimin için** | Depo ve üretim sahası: çalışan, operasyon yöneticisi, İSG uzmanı, depo müdürü |
 | **Canlı adres** | https://kalkan.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | github.com/ysfdurak/kalkan (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
-| **Durum** | 0.1.0: V1 (çekirdek + periyodik kontroller) bitti, yerelde commit'li. V2: kaza kaydı ve kök neden |
+| **Durum** | Yayında, sürüm 0.7.0. Gerçek bir iş yerinde pilot henüz yok (ölçütler: §9). V2: kaza kaydı ve kök neden |
 | **Kapsam belgesi** | "Kalkan — Kapsam belgesi" (Claude Docs) |
 | **Aşama** | Portföy 2. aşama: sunucu var, ücretli API yok |
 
@@ -25,7 +25,7 @@ Yaşayan belge: kod değişince aynı commit'te güncellenir. Ortak altyapı (Gi
 | Puanı uzman **kaydeder**; Kalkan öneri üretir, puanı kendisi değiştirmez | Risk değerlendirmesini işveren yapar ya da yaptırır ve işverenin kurduğu **ekip** gerçekleştirir: işveren ya da vekili, iş güvenliği uzmanı, işyeri hekimi, çalışan temsilcisi, destek elemanı, bilgi sahibi çalışanlar (RD Yönetmeliği md. 5–6); dokümanı gerçekleştirenlerin hepsi parafe edip imzalar (md. 11(2)). Kalkan'da kaydı uzman girer, puan kaydına "değerlendirme ekibinde kimler vardı" yazılır (isteğe bağlı, ekranda görünür, Excel aktarımında sütun). Otomatik puan savunulamazdı | Ekip onayı akışı yok (karar 17 Aralık 2026): ekip kaydı beyandır, imzanın yerini tutmaz. Uzman bakmazsa öneriler birikir (pano sayıyla gösterir) |
 | **Puan düşüşü kanıt ister** (doğrulanmış DÖF ya da kanıtlı önlem kaydı: sorumlu, uygulama tarihi, "sonra" fotoğrafı; 1 Aralık 2026'dan önce yalnız metin yetiyordu, denetim GH-016) | "Kâğıt üstünde iyileşme"yi engeller; denetimin en çok sorduğu soru budur | Uzman için bir alan daha |
 | DÖF "yapıldı" ile kapanmaz: sonra fotoğrafı + uzman onayı + 30. gün fotoğrafı | Sahada en sık görülen sorun: kapanan iş birkaç hafta sonra eskiye döner | Amire iki fotoğraf işi |
-| Kapanan DÖF'ün konusu 30 gün içinde geri gelirse **sistem yeniden açar** | Bağı insan kurmak zorunda kalmasın | Yanlış bağlanan bildirim DÖF'ü gereksiz açabilir (uzman bağlarken görür) |
+| Kapanan DÖF'ün konusu 30 gün içinde geri gelirse **sistem yeniden açar** | Bağı insan kurmak zorunda kalmasın | Yanlış bağlanan bildirim DÖF'ü gereksiz açabilir; geri alınınca DÖF eski kapanışına döner (0.7.0, §9e) |
 | Ramak kala **anonim** olabilir, takip koduyla geri bildirim | Ramak kala ancak bildiren cezalandırılmayacağına inanırsa gelir | Anonim bildirimde ek soru sorulamaz |
 | Demoda **gerçek fotoğraf yok**, hazır sahne görselleri | Ziyaretçi iş yeri fotoğrafı (yüz, plaka, ticari sır) yükleyebilirdi | Demo daha az "gerçek" görünür |
 | Demo: **ziyaretçi başına ayrı SQLite dosyası** | Herkes her rolü özgürce dener, birbirinin verisini bozmaz; silmek dosya silmek kadar basit | Disk: alan başına ~200 KB, 200 alan sınırı |
@@ -108,7 +108,7 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 
 ## 7. Testler
 
-`npm test` (19 test) + tarayıcı duman testi (CI'da Chrome ile).
+`npm test`: 180 test (24 Aralık 2026) + tarayıcı testleri (CI'da Chrome ile). Başlıcaları:
 
 | Test dosyası | Neyi korur |
 | --- | --- |
@@ -119,6 +119,9 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | `on-test-18.test.js` | Kör test ön testi (18 Aralık 2026): DÖF'ü doğrulamaya gönderen uzman kendisi kapatabilir (dört göz kullanıcı kararıyla geri alındı; personel kodlu uzman dahil, geçmişte kim gönderdi/kapattı), takvimde olmayan gün, uygunsuz ekipmanın kanıtsız "uygun"a dönmemesi |
 | `tests/ekran/ekran.json` | Tarayıcıda ekran testleri (her PR'da): ekranlar arası sayı eşitliği, boş ve geçersiz form, rastgele kullanım, telefon düzeni |
 | `api.test.js` | Güvenlik başlıkları, dizin gezme yok, başka siteden istek reddi, roller (çalışan risk kaydını göremez, amir puan değiştiremez), demo IP sınırı, kurum girişi ve çıkışı, bildirim kodu, JPEG'den EXIF/GPS'in silinmesi, bağlanmamış fotoğrafın 1 gün sonra silinmesi, MCP anahtarı ve salt okuma |
+| `duzeltme.test.js`, `tarayici/duzeltme_test.py` | Geri alınan bildirim riskin sayısından ve önerisinden çıkar; yeniden açılan DÖF eski kapanışına döner; yanlış tarihli kontrol hesaba girmez, eskisi silinmez; operasyon yöneticisi düzeltemez |
+| `denetim-24.test.js`, `kontroller-buyuk.test.js` | Kullanım dışı ekipman, DÖF termini ve iptali, raporlu kontrol; 1.000 ekipmanda Kontroller ekranı |
+| `durum-belgesi.test.js` | `DURUM.md` geride kalmış bir sürümü "sonraki adım" diye göstermez |
 | `tests/tarayici/duman_test.py` | Dört rolün ana sayfası üç görünümde (masaüstü, koyu, telefon) açılır; konsol hatası, CSP ihlali, yatay taşma yok |
 
 **Örneklem (27.11.2026, yerel, Chromium 390 px):**
@@ -227,7 +230,8 @@ kararı uzmanda bırakıp izini saklar.
 - **Kaza sonrası işe dönüş:** Çalışanların İSG Eğitimlerinin Usul ve Esasları Hakkında Yönetmelik (RG 02.04.2026/33212; 2013 tarihli yönetmeliği kaldırdı) md. 19, iş kazası sonrası işe dönüşte ilave eğitim istiyor. Kalkan eğitim süresi ya da periyodu hesaplamaz (KIYAS.md §3: eğitim kayıtları Zimmet'te). Kaza kaydı kapanınca Zimmet'in yetki kapısına "işe dönüş eğitimi gerekli" işareti gidecek (Zimmet'te kural hazır; iki uygulamayı bağlayan MCP çağrısı V2'de).
 - **V1.1:** Pusula'ya tek yönlü DÖF aktarımı (MCP ile), 5×5 matris seçeneği.
 - Fotoğraftan otomatik tehlike tespiti yok (3. aşama, görüntü modeli ister).
-- Kurumda e-posta/parola girişi var; Microsoft/Google ile giriş yok.
+- Kurumda e-posta/parola ve kurum hesabı (OIDC) girişi var; gerçek Entra ya da Google hesabıyla denenmedi.
+- Geri alma, yanlış bağlamadan sonra değiştirilmiş puanı geri çevirmez; uzman puanı ayrıca düzeltir.
 - Demo alanı ziyaretçi başına; bir ziyaretçinin yaptığını başkası görmez (bilinçli).
 - Arayüz Türkçe; İngilizce yok.
 
@@ -297,6 +301,41 @@ Kör test öncesi ön testin sorularına kullanıcının kararları ve neden bö
 | 5S kapanışı fotoğrafla | 5S etiketli bulgu (İSG+5S dahil) "sonra" fotoğrafı olmadan kapanmaz; kurumda yüklenen fotoğraf, demoda hazır sahne. Not boş açılır. | Hazır not ("Alan düzenlendi, teşekkürler.") kanıt yerine geçiyordu. |
 | Dört göz geri alındı (kullanıcı kararıyla, 0.5.1) | 0.4.1'de eklenen "DÖF'ü doğrulamaya gönderen kişi onu kapatamaz" denetimi `servis.dofDurum`'dan kaldırıldı; gönderen uzman kapatabilir. Olağan akış aynı: amir gönderir, uzman kapatır; amir kapatamaz. Kim gönderdi, kim kapattı `dof_olay` ve denetimde kalır. 0.4.1'in öteki düzeltmeleri ve bu bölümdeki kararlar yerinde. | Kullanıcı kararı (18 Aralık 2026). Alternatif kuralı korumaktı (ikinci uzman ya da amir göndermeli); kanıt ("sonra" fotoğrafı zorunluluğu) ve iz kaydı yerinde kaldığı için kapanış yine izlenebilir. |
 
+## 9e. Yanlış tıklamayı düzeltmek, izi silmeden (0.7.0, 24 Aralık 2026)
+
+**Neden var.** Denetimde iki tek tıklama hatası denendi. Bildirim yanlış riske bağlandı: "zaten işlenmiş" denip geri alınamadı,
+üstelik kapanmış D-001'i yeniden açtı. Yangın tüpünün kontrolü 340 gün önceki rapor yerine bugünün tarihiyle girildi: doğru
+tarih sonradan girilince geçerli olmadı, çünkü en yeni tarih kazanıyordu; ekipman bir yıl "Zamanında" kaldı.
+
+**Kavram: düzeltme silme değildir.** Muhasebede yanlış fiş yırtılmaz, ters kayıt atılır. Denetçi hem hatayı hem düzeltmeyi görür.
+
+| | Yanlış işlenen bildirim | Yanlış girilen kontrol |
+| --- | --- | --- |
+| Nerede | Masam › Son işlenen bildirimler; risk kartındaki bildirim | Kontroller › Yanlış kontrol kaydını düzelt |
+| Ne olur | Gelen kutusuna döner, riskin sayısından ve önerisinden çıkar | Eski kayıt hesaptan çıkar; doğrusu aynı anda yazılabilir |
+| Eski kayıt | `duzeltme` tablosunda: hangi riskti, hangi not, kim, neden | `kontrol` satırı durur, `iptal` sütunu dolar |
+| Kim | İSG uzmanı ve depo müdürü, gerekçeyle | Aynı |
+
+**İçeride ne oluyor.** Kontrolün geçerliliği tek yerden süzülür; durum, periyot, puan kilidi ve pano aynı sorguyu kullandığı için
+ayrı ayrı değiştirilmeleri gerekmedi:
+
+```js
+const varlikDurumu = (v, an, kayitlar = store.all(`SELECT … FROM kontrol WHERE varlik = ? AND iptal IS NULL`, v.kod), …)
+```
+
+Düzeltme ve yeni kayıt **tek işlemdedir**: yeni kayıt kurala uymuyorsa (gelecek tarih, rapor numarası yok) eskisi de geçerli kalır.
+
+**DÖF'ü geri kapatmak.** Yanlış bağlama bir DÖF'ü yeniden açtıysa geri alma onu eski kapanış günüyle kapatır. Ama o arada biri
+üzerinde çalıştıysa dokunmaz ve "açık kaldı" der: başkasının işini sessizce silmek, düzelttiği hatadan büyük olurdu.
+
+| Karar | Neden | Elenen yol |
+| --- | --- | --- |
+| Operasyon yöneticisi düzeltemez | "Uygunsuz" sonucunu kendi işini etkileyen kişi kaldırabilirdi | Girenin 10 dakika içinde kendi kaydını düzeltmesi (ileride eklenebilir) |
+| Birleştirilmiş bildirim ya da açık DÖF varsa önce o çözülür | Zincirin ortasından çekmek öbür kayıtları sahipsiz bırakır | Hepsini birden geri almak |
+| Bildirimden açılan risk silinmez, kaldığı söylenir | Risk kaydı silinmez kuralı | Riski de silmek |
+
+**Kendini sına:** Yanlış "uygunsuz" kaydı düzeltilince riskin puanı kendiliğinden düşer mi? (Hayır. Yalnız kilit kalkar; puanı uzman kanıtla değiştirir.)
+
 ## 10. Mülakat soruları
 
 **S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
@@ -319,6 +358,9 @@ C: Her ziyaretçiye ayrı SQLite dosyası. Alan açılınca sentetik veri ~10 ms
 
 **S: Bu projede en zor karar neydi?**
 C: Anonim bildirim. Anonimlik ramak kala sayısını artırır ama uzman soru soramaz. Ortası takip kodu oldu: bildiren adını vermeden uzmanın notunu ve açılan faaliyeti görebiliyor. Bu, bildirmenin bir işe yaradığını göstererek bir sonraki bildirimi teşvik ediyor.
+
+**S: Yanlış girilen kaydı neden silmiyorsun?**
+C: Denetçi ilk olarak silinenin ne olduğunu sorar. Kayıt "düzeltildi" diye durur, hesaba girmez; ne yanlıştı, kim, neden düzeltti bellidir. Yetki uzman ve depo müdüründe, gerekçe zorunlu.
 
 Kıyas sorusu: **Bir İSG denetçisi DÖF listene bakınca ilk neyi sorar?** "Bu önlem hiyerarşinin neresinde?" Kalkan'da
 her DÖF'ün türü var; yüksek risk yalnız talimat ya da KKD ile düşürülürse uyarı çıkar, çünkü 6331 md. 5 toplu
@@ -348,6 +390,8 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-24 | 0.7.0 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
+| 2026-12-24 | 0.7.0 | KAL-05: işlenmiş bildirim gerekçeyle geri alınır (yeniden açtığı DÖF eski kapanışına döner), yanlış kontrol düzeltilir ya da hesaptan çıkar; `duzeltme` tablosu, `kontrol.iptal` sütunu (§9e). KAL-08: DURUM.md güncellendi, eskirse test kırmızı olur. |
 | 2026-12-24 | 0.6.8 | KAL-01: Kontroller ekranı her ekipman için bütün riskleri yeniden okuyup bütün ekipmanı süzüyordu (1.000 ekipmanda 14 sn, sunucu tek iş parçacıklı olduğu için herkes bekliyordu). Eşleme istek başında bir kez kurulur, kontrol kayıtları tek sorguda gelir: 0,1 sn. Yavaşlık satır sayısının karesiyle büyür; 30 ekipmanlı demoda görünmez, bu yüzden test 1.000 ekipmanla koşar. |
 | 2026-12-24 | – | Portföy denetimi: hurdaya ayrılan ekipman gerekçeyle kullanım dışı bırakılır (periyot ve puan kilidine girmez, geçmişi kalır); DÖF termini gerekçeyle uzatılır, ilk termin ve uzatma sayısı görünür; yanlış açılan DÖF iptal edilir (puana dayanak olmaz, geri alınabilir); raf, forklift ve elektrik kontrolünde yapan ve rapor numarası zorunlu (kullanıcı kararı), "uygunsuz" kaydı belge beklemez. |
 | 2026-12-22 | – | Ortak çatının tarih, arayüz ve MCP parçaları bağlandı. Odaktaki sayı alanı tekerlekle değişmez; gün hesapları tek yerden gelir. |

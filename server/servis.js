@@ -167,11 +167,11 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   const dofOku = (d) => (d && d.iptal ? { ...d, durum: 'iptal' } : d);
   const dofAl = (id) => dofOku(store.get('SELECT * FROM dof WHERE id = ?', id));
   const KONTROL_SUTUN = 'varlik, id, rowid AS sira, tarih, kayit, sonuc, not_metni, yapan, rapor_no';
-  const varlikDurumu = (v, an = simdi(), kayitlar = store.all(`SELECT ${KONTROL_SUTUN} FROM kontrol WHERE varlik = ?`, v.kod), A = ayar()) =>
+  const varlikDurumu = (v, an = simdi(), kayitlar = store.all(`SELECT ${KONTROL_SUTUN} FROM kontrol WHERE varlik = ? AND iptal IS NULL`, v.kod), A = ayar()) =>
     ({ varlik: v.kod, ad: v.ad, tur: v.tur, bolge: v.bolge, durum: kontrolDurumu(kayitlar.map(({ varlik: _, ...k }) => k), kontrolTuruBul(v.tur), an, A), kayitSayisi: kayitlar.length });
   /** Bütün ekipmanın durumu: kontrol kayıtları ekipman başına değil bir kez okunur (KAL-01, 24 Aralık 2026). */
   const varlikDurumlari = (liste, an) => {
-    const A = ayar(), grup = Map.groupBy(store.all(`SELECT ${KONTROL_SUTUN} FROM kontrol`), (k) => k.varlik);
+    const A = ayar(), grup = Map.groupBy(store.all(`SELECT ${KONTROL_SUTUN} FROM kontrol WHERE iptal IS NULL`), (k) => k.varlik);
     return liste.map((v) => varlikDurumu(v, an, grup.get(v.kod) ?? [], A));
   };
   /** Bu DÖF'e dayanan son puan düşüşünün zamanı (yoksa null). */
@@ -309,10 +309,12 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     const d = store.get("SELECT * FROM dof WHERE risk = ? AND durum = 'kapandi' AND iptal IS NULL AND kapanis <= ? AND kapanis >= ? ORDER BY kapanis DESC LIMIT 1", riskId, bildirimTarihi, gunBasi(bildirimTarihi) - ayar().dofGeriGun * GUN);
     if (!d) return null;
     dofGecisi(d, 'yapiliyor', 'sistem');
+    // Eski kapanışın izleri denetime yazılır: bağlama yanlışsa DÖF aynen geri kapatılabilsin (bildirimGeriAl)
+    const once = { kapanis: d.kapanis, yeniden_kontrol: d.yeniden_kontrol, kalicilik_tarih: d.kalicilik_tarih, yeniden_acilma_tarihi: d.yeniden_acilma_tarihi };
     dofYenidenAcilir(d.id, an);
     store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, ?, ?, ?)', d.id, an, 'sistem', 'kapandi', 'yapiliyor',
       `Kapanıştan ${Math.round((gunBasi(bildirimTarihi) - gunBasi(d.kapanis)) / GUN)} gün sonra aynı konu yeniden bildirildi; DÖF yeniden açıldı.`);
-    store.denetim('sistem', 'dof_yeniden_acildi', d.id, { risk: riskId }, an);
+    store.denetim('sistem', 'dof_yeniden_acildi', d.id, { risk: riskId, once }, an);
     return d.id;
   }
 
@@ -338,6 +340,27 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       return { id: b.id, durum: asil.durum, risk: asil.risk, ayniOlay: asil.id, yenidenAcilanDof: null };
     });
   }
+
+  /** Yanlış bağlamanın yeniden açtığı DÖF'ü eski hâliyle kapatır. O arada üzerinde çalışıldıysa dokunulmaz: null döner. */
+  function dofGeriKapat(id, bildirim, gerekce, kim, an) {
+    const d = store.get('SELECT * FROM dof WHERE id = ?', id);
+    const son = store.get('SELECT * FROM dof_olay WHERE dof = ? ORDER BY id DESC LIMIT 1', id);
+    if (d?.durum !== 'yapiliyor' || son?.kim !== 'sistem' || son.eski !== 'kapandi') return null;
+    const satir = store.get("SELECT ayrinti FROM denetim WHERE eylem = 'dof_yeniden_acildi' AND nesne = ? ORDER BY id DESC LIMIT 1", id);
+    // 0.6.8 ve öncesinde açılan DÖF'te eski değerler yazılmamıştı: kapanış günü olaylardan bulunur
+    const kapanis = store.get("SELECT max(tarih) t FROM dof_olay WHERE dof = ? AND yeni = 'kapandi' AND eski != 'kapandi' AND id < ?", id, son.id).t ?? son.tarih;
+    const once = json(satir?.ayrinti, {}).once ?? { kapanis, yeniden_kontrol: gunBasi(kapanis) + ayar().yenidenKontrolGun * GUN,
+      kalicilik_tarih: store.get("SELECT max(tarih) t FROM dof_olay WHERE dof = ? AND eski = 'kapandi' AND yeni = 'kapandi' AND tarih >= ?", id, kapanis).t, yeniden_acilma_tarihi: null };
+    store.run("UPDATE dof SET durum = 'kapandi', kapanis = ?, yeniden_kontrol = ?, kalicilik_tarih = ?, yeniden_acilma_tarihi = ?, yeniden_acilma = max(0, yeniden_acilma - 1) WHERE id = ?",
+      once.kapanis, once.yeniden_kontrol, once.kalicilik_tarih, once.yeniden_acilma_tarihi, id);
+    store.run("INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni, tur) VALUES (?, ?, ?, 'yapiliyor', 'kapandi', ?, 'duzeltme')", id, an, kim, `${bildirim} yanlış bağlanmıştı, geri alındı; DÖF eski kapanışıyla durur. Gerekçe: ${gerekce}`);
+    return id;
+  }
+  const duzeltmeYaz = (oturum, tur, nesne, gerekce, eski, yeni, an) => {
+    store.run('INSERT INTO duzeltme (tarih, kim, tur, nesne, gerekce, eski, yeni) VALUES (?, ?, ?, ?, ?, ?, ?)', an, oturum.kisi, tur, nesne, gerekce, JSON.stringify(eski), yeni ? JSON.stringify(yeni) : null);
+    store.denetim(oturum.kisi, tur === 'kontrol' ? 'kontrol_duzeltildi' : 'bildirim_geri_alindi', nesne, { ...eski, ...(yeni ? { yeniKayit: yeni.id } : {}), gerekce }, an);
+  };
+  const kontrolSatiri = (k) => ({ id: k.id, varlik: k.varlik, ad: varlikAl(k.varlik)?.ad ?? k.varlik, tarih: k.tarih, sonuc: k.sonuc, yapan: k.yapan, raporNo: k.rapor_no, not: k.not_metni });
 
   const yeniTakip = () => {
     for (;;) {
@@ -652,6 +675,62 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         store.denetim(oturum.kisi, 'bildirim_islendi', id, { islem: g.islem, risk: riskId, yenidenAcilanDof: yeniden, not, foto: foto || undefined }, an);
         return { id, durum: riskId ? 'baglandi' : 'kapandi', risk: riskId, yenidenAcilanDof: yeniden };
       });
+    },
+
+    // --- Düzeltme (KAL-05, 24 Aralık 2026): tek tıklama hatası sayıları kalıcı bozmasın -----------------
+    /**
+     * İşlenmiş bildirimi gelen kutusuna döndürür (İSG uzmanı ve depo müdürü, gerekçeyle). Eski bağ "düzeltme" kaydında durur; risk
+     * sayımına, eğilim uyarısına ve mevzuat önerisine artık girmez. Bağlama kapanmış bir DÖF'ü yeniden açtıysa DÖF de eski hâline
+     * döner; o arada üzerinde çalışıldıysa açık kalır ve bu söylenir. Bildirimden açılan risk silinmez.
+     */
+    bildirimGeriAl(oturum, id, g) {
+      yetki(oturum, 'duzelt');
+      const an = simdi();
+      const b = store.get('SELECT * FROM bildirim WHERE id = ?', id);
+      if (!b) throw new KuralHatasi('Bildirim bulunamadı.', { durum: 404 });
+      if (b.durum === 'yeni') throw new KuralHatasi('Bu bildirim henüz işlenmemiş; geri alınacak bir şey yok.', { durum: 409 });
+      const gerekce = metin(g?.gerekce, 'Gerekçe', { min: 5, max: 300 });
+      const birlesen = store.all('SELECT id FROM bildirim WHERE ayni_olay = ?', id).map((r) => r.id);
+      if (birlesen.length) throw new KuralHatasi(`Bu bildirimle birleştirilmiş kayıt var (${birlesen.slice(0, 5).join(', ')}). Önce onu geri alın.`, { durum: 409 });
+      const dof = b.ayni_olay ? null : store.get("SELECT id FROM dof WHERE bildirim = ? AND iptal IS NULL AND durum != 'kapandi'", id);
+      if (dof) throw new KuralHatasi(`Bu bildirime dayanarak ${dof.id} açılmış. Önce faaliyeti iptal edin.`, { durum: 409 });
+      const islem = json(store.get("SELECT ayrinti FROM denetim WHERE eylem = 'bildirim_islendi' AND nesne = ? ORDER BY id DESC LIMIT 1", id)?.ayrinti, {});
+      return store.islem(() => {
+        const acilan = islem.yenidenAcilanDof ?? null;
+        const kapanan = acilan && dofGeriKapat(acilan, id, gerekce, oturum.kisi, an);
+        store.run("UPDATE bildirim SET durum = 'yeni', risk = NULL, ayni_olay = NULL, uzman_notu = NULL, islem_tarihi = NULL, isleyen = NULL WHERE id = ?", id);
+        duzeltmeYaz(oturum, 'bildirim', id, gerekce, { islem: islem.islem ?? (b.risk ? 'bagla' : 'kapat'), risk: b.risk ?? undefined, asil: b.ayni_olay ?? undefined, not: b.uzman_notu ?? undefined, islemTarihi: b.islem_tarihi, isleyen: b.isleyen, dofKapandi: kapanan ?? undefined }, null, an);
+        return { id, durum: 'yeni', eskiRisk: b.risk, dofKapandi: kapanan, dofAcikKaldi: acilan && !kapanan && dofAl(acilan)?.durum !== 'kapandi' ? acilan : null, kalanRisk: islem.islem === 'yeni_risk' ? b.risk : null };
+      });
+    },
+
+    /** Yanlış girilen kontrolü hesaptan çıkarır; yeni verilirse doğrusu aynı işlemde ve aynı kurallarla yazılır (hep ya hiç). */
+    kontrolDuzelt(oturum, id, g) {
+      yetki(oturum, 'duzelt');
+      const an = simdi();
+      const k = store.get('SELECT * FROM kontrol WHERE id = ?', id);
+      if (!k) throw new KuralHatasi('Kontrol kaydı bulunamadı.', { durum: 404 });
+      if (k.iptal) throw new KuralHatasi('Bu kontrol kaydı zaten düzeltilmiş.', { durum: 409 });
+      const gerekce = metin(g?.gerekce, 'Gerekçe', { min: 5, max: 300 });
+      return store.islem(() => {
+        store.run('UPDATE kontrol SET iptal = ? WHERE id = ?', an, id);
+        const yeni = g.yeni ? this.kontrolEkle(oturum, { ...g.yeni, varlik: g.yeni.varlik || k.varlik }, { duzeltme: true }) : null;
+        const { id: _, ...eski } = kontrolSatiri(k);
+        duzeltmeYaz(oturum, 'kontrol', id, gerekce, { varlik: eski.varlik, kontrolTarihi: trGunu(k.tarih), sonuc: k.sonuc, yapan: k.yapan ?? undefined, raporNo: k.rapor_no ?? undefined, not: k.not_metni ?? undefined }, yeni && { id: yeni.id }, an);
+        const v = varlikAl(k.varlik);
+        return { id, yeniId: yeni?.id ?? null, durum: v ? varlikDurumu(v, an).durum : null };
+      });
+    },
+
+    /** Düzeltilebilecek son kayıtlar ve düzeltme geçmişi. */
+    duzeltmeler(oturum) {
+      yetki(oturum, 'duzelt');
+      const risk = new Map(store.all('SELECT id, tehlike FROM risk').map((r) => [r.id, r.tehlike]));
+      return {
+        bildirimler: store.all("SELECT * FROM bildirim WHERE durum != 'yeni' ORDER BY islem_tarihi DESC LIMIT 20").map((b) => ({ ...bildirimOzet(b, oturum), riskAd: risk.get(b.risk) ?? null })),
+        kontroller: store.all('SELECT * FROM kontrol WHERE iptal IS NULL ORDER BY rowid DESC LIMIT 200').map(kontrolSatiri),
+        gecmis: store.all('SELECT * FROM duzeltme ORDER BY id DESC LIMIT 50').map((x) => ({ id: x.id, tarih: x.tarih, kim: kisiAdi(x.kim), tur: x.tur, nesne: x.nesne, gerekce: x.gerekce, eski: json(x.eski, {}), yeni: json(x.yeni, null) })),
+      };
     },
 
     // --- Risk kaydı -----------------------------------------------------------------
@@ -1023,8 +1102,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       });
     },
 
-    kontrolEkle(oturum, g) {
-      yetki(oturum, 'kontrol_gir');
+    kontrolEkle(oturum, g, { duzeltme = false } = {}) {
+      if (!duzeltme) yetki(oturum, 'kontrol_gir');   // düzeltmede yetki ve işlem kontrolDuzelt'tedir
       const an = simdi();
       const v = varlikAl(g.varlik);
       if (!v) throw new KuralHatasi('Kontrol edilen varlığı seçin.');
@@ -1051,7 +1130,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       if (g.sonuc !== 'uygunsuz' && kontrolTuruBul(v.tur)?.raporlu && (!yapan || yapan.length < 3 || !raporNo)) {
         throw new KuralHatasi('Bu kontrolün raporu olmalı: kontrolü yapan kişi ya da firmayı ve rapor numarasını yazın.', { kod: 'rapor_gerekli' });
       }
-      return store.islem(() => {
+      return (duzeltme ? (fn) => fn() : store.islem)(() => {
         const id = store.sonrakiId('kontrol', 'K-', 4);
         store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, rapor_no, kaydeden, kayit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           id, v.kod, v.tur, tarih, g.sonuc, not, yapan, raporNo, oturum.kisi, an);
