@@ -108,7 +108,7 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 
 ## 7. Testler
 
-`npm test`: 178 test (24 Aralık 2026) + tarayıcı testleri (CI'da Chrome ile). Başlıcaları:
+`npm test`: 180 test (24 Aralık 2026) + tarayıcı testleri (CI'da Chrome ile). Başlıcaları:
 
 | Test dosyası | Neyi korur |
 | --- | --- |
@@ -390,6 +390,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-24 | 0.7.0 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
 | 2026-12-24 | 0.7.0 | KAL-05: işlenmiş bildirim gerekçeyle geri alınır (yeniden açtığı DÖF eski kapanışına döner), yanlış kontrol düzeltilir ya da hesaptan çıkar; `duzeltme` tablosu, `kontrol.iptal` sütunu (§9e). KAL-08: DURUM.md güncellendi, eskirse test kırmızı olur. |
 | 2026-12-24 | 0.6.8 | KAL-01: Kontroller ekranı her ekipman için bütün riskleri yeniden okuyup bütün ekipmanı süzüyordu (1.000 ekipmanda 14 sn, sunucu tek iş parçacıklı olduğu için herkes bekliyordu). Eşleme istek başında bir kez kurulur, kontrol kayıtları tek sorguda gelir: 0,1 sn. Yavaşlık satır sayısının karesiyle büyür; 30 ekipmanlı demoda görünmez, bu yüzden test 1.000 ekipmanla koşar. |
 | 2026-12-24 | – | Portföy denetimi: hurdaya ayrılan ekipman gerekçeyle kullanım dışı bırakılır (periyot ve puan kilidine girmez, geçmişi kalır); DÖF termini gerekçeyle uzatılır, ilk termin ve uzatma sayısı görünür; yanlış açılan DÖF iptal edilir (puana dayanak olmaz, geri alınabilir); raf, forklift ve elektrik kontrolünde yapan ve rapor numarası zorunlu (kullanıcı kararı), "uygunsuz" kaydı belge beklemez. |

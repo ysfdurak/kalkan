@@ -8,7 +8,7 @@
 import { createHash, createHmac, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { gercekIp } from './gercek-ip.js';
+import { gercekIp, sinirAnahtari } from './gercek-ip.js';
 import { KuralHatasi, servisOlustur, yeniYuklemeAnahtari } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { alanYoneticisi } from './alanlar.js';
@@ -90,7 +90,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   const anaSayfa = dosyalar.get('/index.html');
   if (anaSayfa) anaSayfa.icerik = Buffer.from(geriBildirimMeta(anaSayfa.icerik.toString('utf8'), config.geriBildirim));
 
-  const ziyaretci = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
+  const ziyaretci = (req) => ozet(tuz + sinirAnahtari(gercekIp(req))).toString('base64url').slice(0, 22);
   // Geçici yük testi anahtarı (YUK_TESTI_ANAHTARI): yalnız tanımlıyken ve X-Yuk-Testi başlığı tutuyorsa istek
   // sınırlara girmez. Tek IP'den çok kullanıcıyı taklit eden test, korumayı değil kapasiteyi ölçebilsin diye.
   const yukOzet = config.yukTestiAnahtari ? ozet(config.yukTestiAnahtari) : null;
