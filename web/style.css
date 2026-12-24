@@ -77,6 +77,7 @@ p { margin: 0 0 .7em; }
 .menu a { color: #dfeef2; text-decoration: none; padding: 6px 10px; border-radius: 8px; font-size: .95rem; }
 .menu a[aria-current="page"], .menu a:hover { background: rgba(255, 255, 255, .14); color: #fff; }
 .rol-kutu { display: flex; align-items: center; gap: 6px; font-size: .9rem; }
+.rol-kutu > span:first-child { white-space: nowrap; }   /* "Rol:" iki satıra kırılıyordu (KAL-09) */
 .rol-kutu select { background: rgba(255, 255, 255, .12); color: #fff; border: 1px solid rgba(255, 255, 255, .35); border-radius: 8px; padding: 5px 8px; font: inherit; }
 .rol-kutu option { color: #111; }
 .rol-kutu button { background: none; border: 1px solid rgba(255, 255, 255, .35); color: #fff; border-radius: 8px; padding: 5px 10px; font: inherit; cursor: pointer; }

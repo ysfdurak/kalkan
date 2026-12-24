@@ -35,6 +35,8 @@ jobs:
           python3 tests/tarayici/duman_test.py "$(which google-chrome)" http://localhost:8080/
       - name: Bekleyen bildirim kuyruğu (kurum kipi, Chrome)
         run: python3 tests/tarayici/kuyruk_test.py "$(which google-chrome)"
+      - name: Bağlantı yokken QR ile bildirim (KAL-06)
+        run: python3 tests/tarayici/cevrimdisi_test.py "$(which google-chrome)"
       - name: Ortak cihazda takip kodu saklanmaz (kurum kipi, Chrome)
         run: python3 tests/tarayici/ortak_cihaz_test.py "$(which google-chrome)"
       - name: Hesap kilidini İSG uzmanı açar (kurum kipi, Chrome, 1280 ve 390 px)

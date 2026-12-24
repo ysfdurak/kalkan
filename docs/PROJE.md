@@ -10,7 +10,7 @@ Yaşayan belge: kod değişince aynı commit'te güncellenir. Ortak altyapı (Gi
 | **Kimin için** | Depo ve üretim sahası: çalışan, operasyon yöneticisi, İSG uzmanı, depo müdürü |
 | **Canlı adres** | https://kalkan.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | github.com/ysfdurak/kalkan (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
-| **Durum** | Yayında, sürüm 0.7.0. Gerçek bir iş yerinde pilot henüz yok (ölçütler: §9). V2: kaza kaydı ve kök neden |
+| **Durum** | Yayında, sürüm 0.8.0. Gerçek bir iş yerinde pilot henüz yok (ölçütler: §9). V2: kaza kaydı ve kök neden |
 | **Kapsam belgesi** | "Kalkan — Kapsam belgesi" (Claude Docs) |
 | **Aşama** | Portföy 2. aşama: sunucu var, ücretli API yok |
 
@@ -336,6 +336,31 @@ Düzeltme ve yeni kayıt **tek işlemdedir**: yeni kayıt kurala uymuyorsa (gele
 
 **Kendini sına:** Yanlış "uygunsuz" kaydı düzeltilince riskin puanı kendiliğinden düşer mi? (Hayır. Yalnız kilit kalkar; puanı uzman kanıtla değiştirir.)
 
+## 9f. Risk kaydı yaşar: düzeltme, geçerlilik, bağlantısız açılış (0.8.0, 24 Aralık 2026)
+
+**Risk düzeltme (KAL-07).** Risk eklendikten sonra metni değişmiyor, kaldırılan makinenin riski listede kalıyordu.
+
+| Karar | Neden |
+| --- | --- |
+| Silme yok, `risk.gecersiz` işareti | Denetçi "bu makinenin riski neydi, ne zaman kalktı?" diye sorar. Kart, puan geçmişi ve Excel satırı ("Artık geçerli değil") durur |
+| Yalnız İSG uzmanı, gerekçe zorunlu | Risk kaydı uzmanın imzasıdır; müdürün düzeltme yetkisi bildirim ve kontrol içindir |
+| Buradan yalnız tehlike, risk metni ve bölge değişir | Puan, önlem ve kontrol türünün kendi kuralları var; serbest düzeltme onları aşardı |
+| Uygunsuz ya da süresi geçmiş kontrol varken bölge değişmez | Risk, bölgesindeki ekipmanın kontrolüne dayanır. Bölge değiştirip puan kilidini aşmak mümkün olurdu |
+| Açık DÖF varken geçersiz yapılmaz | İş sahipsiz kalmasın: önce kapatılır ya da iptal edilir |
+
+**Bağlantı yokken açılış (KAL-06).** Bildirim kuyruğu vardı ama sayfa açılamadığı için işe yaramıyordu. `web/sw.js` yalnız
+sayfanın kendi dosyalarını saklar.
+
+- **Servis çalışanı neden tehlikelidir?** Dosyayı saklandığı yerden verirse yeni sürüm çıkınca eski ekran kalır, hatta yeni
+  sayfa eski betikle karışır. Burada bağlantı varken saklanan hiç kullanılmaz; bütün dosyalar tek seferde yenilenir; saklanandan
+  açılan pencere bütün dosyalarını saklanandan alır.
+- Zayıf çekimde istek asılı kalmasın diye 6 saniye sonra saklanan sayfa açılır.
+- Telefonda bölge ve "ne oldu" listesi durur; kişi adı, ekipman, risk ve oturum durmaz. Çevrimdışı form bu yüzden hep anonimdir.
+- **Sınır:** o telefonda sayfa bir kez bağlantıyla açılmış olmalı. Kapsama olmayan yerin QR'ını işe girişte bir kez okutmak yeter.
+- Test: `tests/risk-duzeltme.test.js`, `tests/tarayici/cevrimdisi_test.py`.
+
+> 🧪 **Burada bir test daha yapalım:** gerçek Android telefonda uçak kipinde QR okutmak.
+
 ## 10. Mülakat soruları
 
 **S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
@@ -390,6 +415,8 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-24 | 0.8.0 | Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (157 → 44 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
+| 2026-12-24 | 0.8.0 | KAL-07: risk kaydı düzeltme ve "artık geçerli değil"; KAL-06: bildirim sayfası bağlantı yokken açılır (`web/sw.js`); KAL-09: üst çubukta "Rol:" kırılmaz (bkz. 9f). |
 | 2026-12-24 | 0.7.0 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
 | 2026-12-24 | 0.7.0 | KAL-05: işlenmiş bildirim gerekçeyle geri alınır (yeniden açtığı DÖF eski kapanışına döner), yanlış kontrol düzeltilir ya da hesaptan çıkar; `duzeltme` tablosu, `kontrol.iptal` sütunu (§9e). KAL-08: DURUM.md güncellendi, eskirse test kırmızı olur. |
 | 2026-12-24 | 0.6.8 | KAL-01: Kontroller ekranı her ekipman için bütün riskleri yeniden okuyup bütün ekipmanı süzüyordu (1.000 ekipmanda 14 sn, sunucu tek iş parçacıklı olduğu için herkes bekliyordu). Eşleme istek başında bir kez kurulur, kontrol kayıtları tek sorguda gelir: 0,1 sn. Yavaşlık satır sayısının karesiyle büyür; 30 ekipmanlı demoda görünmez, bu yüzden test 1.000 ekipmanla koşar. |

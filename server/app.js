@@ -20,6 +20,7 @@ import { FOTO_SINIRI, fotoTemizle } from './foto.js';
 import { ICE_AKTAR_SINIRI } from './ice-aktar.js';
 import { KISILER, ROLLER } from '../src/cekirdek/katalog.js';
 import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
+import { statikSunucu } from './statik.js';
 import { trGunu } from '../src/cekirdek/ortak-zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
@@ -75,6 +76,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   const mcp = config.mcpEnabled ? createMcpHandler({ servis: () => servisAl(config.demo ? alanlar.vitrin() : kurumStore), demo: config.demo, log }) : null;
 
   // Arayüz dosyaları açılışta belleğe alınır (web/ ve bir alt klasör); yalnız bilinen türler (dizin gezme olmaz).
+  const statikGonder = statikSunucu();
   const dosyalar = new Map();
   const yukle = (dizin, onek) => {
     for (const ad of readdirSync(dizin)) {
@@ -505,6 +507,8 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if (path === '/api/riskler') return json(res, 201, servis.riskEkle(oturum, g));
     if ((m = /^\/api\/riskler\/(R-\d{2,9})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
     if ((m = /^\/api\/riskler\/(R-\d{2,9})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
+    if ((m = /^\/api\/riskler\/(R-\d{2,9})\/duzelt$/.exec(path))) return json(res, 200, servis.riskDuzelt(oturum, m[1], g));
+    if ((m = /^\/api\/riskler\/(R-\d{2,9})\/gecerlilik$/.exec(path))) return json(res, 200, servis.riskGecerlilik(oturum, m[1], g));
     if (path === '/api/dof') {
       const r = servis.dofAc(oturum, g);
       kanca.gonder('dof_acildi', { id: r.id, risk: String(g.risk), onlemTuru: g.onlemTuru ?? null, sorumlu: g.sorumlu ?? null, termin: g.termin ?? null });
@@ -568,7 +572,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       res.statusCode = 200;
       res.setHeader('Content-Type', dosya.tur);
       res.setHeader('Cache-Control', dosya.tur.startsWith('text/html') ? 'no-cache' : 'public, max-age=300');
-      return res.end(req.method === 'HEAD' ? undefined : dosya.icerik);
+      return statikGonder(req, res, path === '/' ? '/index.html' : path, dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
       if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.ayrinti !== undefined ? { ayrinti: err.ayrinti } : {}) });
