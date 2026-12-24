@@ -415,6 +415,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-24 | 0.8.0 | Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (157 → 44 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | 0.8.0 | KAL-07: risk kaydı düzeltme ve "artık geçerli değil"; KAL-06: bildirim sayfası bağlantı yokken açılır (`web/sw.js`); KAL-09: üst çubukta "Rol:" kırılmaz (bkz. 9f). |
 | 2026-12-24 | 0.7.0 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
 | 2026-12-24 | 0.7.0 | KAL-05: işlenmiş bildirim gerekçeyle geri alınır (yeniden açtığı DÖF eski kapanışına döner), yanlış kontrol düzeltilir ya da hesaptan çıkar; `duzeltme` tablosu, `kontrol.iptal` sütunu (§9e). KAL-08: DURUM.md güncellendi, eskirse test kırmızı olur. |

@@ -20,6 +20,7 @@ import { FOTO_SINIRI, fotoTemizle } from './foto.js';
 import { ICE_AKTAR_SINIRI } from './ice-aktar.js';
 import { KISILER, ROLLER } from '../src/cekirdek/katalog.js';
 import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
+import { statikSunucu } from './statik.js';
 import { trGunu } from '../src/cekirdek/ortak-zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json' };
@@ -75,6 +76,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   const mcp = config.mcpEnabled ? createMcpHandler({ servis: () => servisAl(config.demo ? alanlar.vitrin() : kurumStore), demo: config.demo, log }) : null;
 
   // Arayüz dosyaları açılışta belleğe alınır (web/ ve bir alt klasör); yalnız bilinen türler (dizin gezme olmaz).
+  const statikGonder = statikSunucu();
   const dosyalar = new Map();
   const yukle = (dizin, onek) => {
     for (const ad of readdirSync(dizin)) {
@@ -570,7 +572,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
       res.statusCode = 200;
       res.setHeader('Content-Type', dosya.tur);
       res.setHeader('Cache-Control', dosya.tur.startsWith('text/html') ? 'no-cache' : 'public, max-age=300');
-      return res.end(req.method === 'HEAD' ? undefined : dosya.icerik);
+      return statikGonder(req, res, path === '/' ? '/index.html' : path, dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
       if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.ayrinti !== undefined ? { ayrinti: err.ayrinti } : {}) });
