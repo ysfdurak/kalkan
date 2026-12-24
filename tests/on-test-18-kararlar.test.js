@@ -240,7 +240,7 @@ test('K4 kurum boş katalogla açılır (demo deposunun 29 ekipmanı yok); şabl
   assert.deepEqual(kontroller.map((k) => k.varlik).sort(), ['FL-1', 'YT-9']);
   assert.equal(kontroller.find((k) => k.varlik === 'FL-1').ad, 'Forklift 1 & ataşman');
   // Kullanım: kontrol, bildirim; kontrol kaydı olan ekipmanın türü değişmez; kod silinmez
-  assert.equal((await s.amir('/api/kontroller', { varlik: 'FL-1', sonuc: 'uygun', tarih: gun(Date.now()), yapan: 'Muayene firması' })).durum, 201);
+  assert.equal((await s.amir('/api/kontroller', { varlik: 'FL-1', sonuc: 'uygun', tarih: gun(Date.now()), yapan: 'Muayene firması', raporNo: 'KE-1' })).durum, 201);
   assert.equal((await s.tarayici()('/api/bildirim', { ...ramakKala, bolge: 'RMP', kod: 'depoqr2026' })).durum, 201);
   r = await yukle('varliklar', 'Kod;Ad;Kontrol türü;Bölge kodu\nFL-1;Forklift 1;elektrik;DEP-A\n');
   assert.equal(r.durum, 400);

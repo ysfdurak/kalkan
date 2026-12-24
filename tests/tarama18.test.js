@@ -49,7 +49,7 @@ test('T18-A2 eski sürümün denetime yazdığı ad, dosya açılınca silinir; 
 test('T18-G1 bugün tarihli kontrol günün her saatinde sayılır; yarın tarihli hiçbir saatte girilemez', () => {
   for (let sa = 0; sa < 24; sa++) {
     const { servis, saat } = alan(`2026-12-17T${String(sa).padStart(2, '0')}:05:00+03:00`);
-    const kontrol = (varlik, sonuc, tarih) => servis.kontrolEkle(AMIR, { varlik, sonuc, tarih, yapan: 'Ekol Muayene', not: sonuc === 'uygun' ? 'Fren onarıldı, test edildi' : 'Fren tutmuyor' }).durum.durum;
+    const kontrol = (varlik, sonuc, tarih) => servis.kontrolEkle(AMIR, { varlik, sonuc, tarih, yapan: 'Ekol Muayene', raporNo: 'KE-1', not: sonuc === 'uygun' ? 'Fren onarıldı, test edildi' : 'Fren tutmuyor' }).durum.durum;
     assert.equal(kontrol('FL-05', 'uygunsuz', gun(saat.an)), 'uygunsuz', `saat ${sa}`);
     assert.ok(servis.pano(UZMAN).oneriKuyrugu.some((r) => r.id === 'R-10'), `saat ${sa}: R-10 kuyrukta`);
     assert.equal(kontrol('FL-05', 'uygun', gun(saat.an)), 'zamaninda', `saat ${sa}: aynı gün sonra girilen geçerli`);
@@ -99,7 +99,7 @@ test('T18-P1 dayandığı kontrol uygunsuz ya da süresi geçmişken puan düşm
   const onlem = { aciklama: 'Üst seviye palet düzeltildi', tur: 'muhendislik', sorumlu: 'K-SKARA', uygulama: gun(saat.an), fotolar: ['raf-darbe'] };
   assert.equal(kod(() => servis.puanGuncelle(UZMAN, 'R-04', { o: 0.5, f: 6, s: 15, gerekce: 'Paletler düzeltildi', onlem })), 'kontrol_sorunlu', 'raf C muayenesinin süresi geçti');
   assert.ok(servis.puanGuncelle(UZMAN, 'R-14', { o: 3, f: 6, s: 15, gerekce: 'Fren yine tutmadı, artış' }).yeniR > 90, 'artış serbest');
-  servis.kontrolEkle(AMIR, { varlik: 'FL-07', sonuc: 'uygun', tarih: gun(saat.an), yapan: 'Ekol Muayene', not: 'Fren ve korna onarıldı, yeniden muayene' });
+  servis.kontrolEkle(AMIR, { varlik: 'FL-07', sonuc: 'uygun', tarih: gun(saat.an), yapan: 'Ekol Muayene', raporNo: 'KE-1', not: 'Fren ve korna onarıldı, yeniden muayene' });
   assert.equal(dusur().yon, 'dusus');
 });
 

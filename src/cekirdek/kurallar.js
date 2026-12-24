@@ -166,7 +166,10 @@ export const DOF_DURUMLARI = {
   yapiliyor: 'Yapılıyor',
   dogrulama: 'Doğrulama bekliyor',
   kapandi: 'Kapandı',
+  iptal: 'İptal edildi',
 };
+/** İşi bitmiş DÖF: kapanmış ya da iptal edilmiş. Gecikme, devir ve "açık" sayılarına girmez. */
+export const dofBitti = (d) => d.durum === 'kapandi' || d.durum === 'iptal';
 const GECISLER = [
   // [nereden, nereye, kimler]
   ['acik', 'yapiliyor', ['amir', 'uzman']],
@@ -175,6 +178,7 @@ const GECISLER = [
   ['dogrulama', 'kapandi', ['uzman']],
   ['dogrulama', 'yapiliyor', ['uzman']],
   ['kapandi', 'yapiliyor', ['uzman', 'sistem']],
+  ['iptal', 'yapiliyor', ['uzman']],   // yanlış iptal geri alınır; iptal ayrı uçtan, gerekçeyle yapılır (servis.dofIptal)
 ];
 
 /**

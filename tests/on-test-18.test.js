@@ -56,16 +56,16 @@ test('OT18-2 takvimde olmayan gün (30 Şubat, 31 Nisan) sessizce sonraki aya ka
 test('OT18-3 uygunsuz çıkan ekipman, kim kontrol ettiği ve ne onarıldığı yazılmadan "uygun" olmaz', () => {
   const { servis, saat } = alan('2026-12-17T10:00:00+03:00');
   const bugun = gun(saat.an);
-  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygunsuz', tarih: bugun, not: 'Fren tutmuyor', yapan: 'Ekol Muayene' });
+  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygunsuz', tarih: bugun, not: 'Fren tutmuyor', yapan: 'Ekol Muayene', raporNo: 'KE-1' });
   const durum = () => servis.kontroller(UZMAN).kontroller.find((k) => k.varlik === 'FL-05').durum.durum;
   assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun })), 'onarim_kaniti');
-  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun, yapan: 'Ekol Muayene' })), 'onarim_kaniti');
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun, yapan: 'Ekol Muayene', raporNo: 'KE-1' })), 'onarim_kaniti');
   assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'kismen', tarih: bugun, not: 'Korna zayıf' })), 'onarim_kaniti');
   assert.equal(durum(), 'uygunsuz', 'reddedilen kayıt durumu değiştirmez');
-  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun, yapan: 'Ekol Muayene', not: 'Fren balataları değişti, test edildi' });
+  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: bugun, yapan: 'Ekol Muayene', raporNo: 'KE-1', not: 'Fren balataları değişti, test edildi' });
   assert.equal(durum(), 'zamaninda');
   // Uygunsuzdan ÖNCEKİ bir güne girilen kayıt onu geçmez; kural ona bakmaz.
-  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygunsuz', tarih: bugun, not: 'Yine fren', yapan: 'Ekol Muayene' });
-  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', tarih: gun(saat.an - 3 * GUN_MS) })), 'kabul');
+  servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygunsuz', tarih: bugun, not: 'Yine fren', yapan: 'Ekol Muayene', raporNo: 'KE-1' });
+  assert.equal(kod(() => servis.kontrolEkle(AMIR, { varlik: 'FL-05', sonuc: 'uygun', yapan: 'Ekol Muayene', raporNo: 'KE-2', tarih: gun(saat.an - 3 * GUN_MS) })), 'kabul');
   assert.equal(durum(), 'uygunsuz');
 });

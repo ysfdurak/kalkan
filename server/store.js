@@ -178,6 +178,11 @@ export function openStore(dosya, { gecici = false } = {}) {
   // (NULL = durum değişikliği, 'sorumlu' = sorumlu değişikliği; geri çevirme yalnız durum olaylarına bakar).
   if (!db.prepare('PRAGMA table_info(bildirim)').all().some((c) => c.name === 'ayni_olay')) db.exec('ALTER TABLE bildirim ADD COLUMN ayni_olay TEXT');
   if (!db.prepare('PRAGMA table_info(dof_olay)').all().some((c) => c.name === 'tur')) db.exec('ALTER TABLE dof_olay ADD COLUMN tur TEXT');
+  // 24 Aralık 2026 (KAL-03, KAL-04): termin uzatma izi, DÖF iptali ve kontrol rapor numarası. İptal, durum sütununun CHECK'i eski
+  // dosyalarda değiştirilemediği için ayrı sütundadır: satır 'kapandi' durur, servis 'iptal' olarak okur (servis.dofOku).
+  const dofSutun = new Set(db.prepare('PRAGMA table_info(dof)').all().map((c) => c.name));
+  for (const [ad, tip] of [['ilk_termin', 'INTEGER'], ['uzatma', 'INTEGER NOT NULL DEFAULT 0'], ['iptal', 'INTEGER']]) if (!dofSutun.has(ad)) db.exec(`ALTER TABLE dof ADD COLUMN ${ad} ${tip}`);
+  if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'rapor_no')) db.exec('ALTER TABLE kontrol ADD COLUMN rapor_no TEXT');
   if (!gecici) eskiIzler(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   if (gecici) {
