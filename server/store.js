@@ -170,6 +170,8 @@ export function openStore(dosya, { gecici = false } = {}) {
   for (const tablo of ['dof', 'onlem']) {
     if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some((c) => c.name === 'onlem_turu')) db.exec(`ALTER TABLE ${tablo} ADD COLUMN onlem_turu TEXT`);
   }
+  // Artık geçerli olmayan risk (0.8.0, KAL-07): kaldırılan makinenin riski silinmez, işaretlenir; değer işaretlenme anı
+  if (!db.prepare('PRAGMA table_info(risk)').all().some((c) => c.name === 'gecersiz')) db.exec('ALTER TABLE risk ADD COLUMN gecersiz INTEGER');
   // Bağlantısız bildirim: telefonda bekleyen bildirim tekrar gönderilirse bir kez yazılsın (istemci kimliği).
   if (!db.prepare('PRAGMA table_info(bildirim)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE bildirim ADD COLUMN istemci_id TEXT');
   // Aralık 2026: kontrolün girildiği an (uzman, görmediği kaydı sonradan girilse de kuyrukta görür) ve yüklenen fotoğrafın

@@ -505,6 +505,8 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if (path === '/api/riskler') return json(res, 201, servis.riskEkle(oturum, g));
     if ((m = /^\/api\/riskler\/(R-\d{2,9})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
     if ((m = /^\/api\/riskler\/(R-\d{2,9})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
+    if ((m = /^\/api\/riskler\/(R-\d{2,9})\/duzelt$/.exec(path))) return json(res, 200, servis.riskDuzelt(oturum, m[1], g));
+    if ((m = /^\/api\/riskler\/(R-\d{2,9})\/gecerlilik$/.exec(path))) return json(res, 200, servis.riskGecerlilik(oturum, m[1], g));
     if (path === '/api/dof') {
       const r = servis.dofAc(oturum, g);
       kanca.gonder('dof_acildi', { id: r.id, risk: String(g.risk), onlemTuru: g.onlemTuru ?? null, sorumlu: g.sorumlu ?? null, termin: g.termin ?? null });

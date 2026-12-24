@@ -123,7 +123,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   function olcekGecisiYaz(eski, yeni, an, kim) {
     const degisen = olcekFarklari(eski, yeni);
     const SUTUN = { olasilik: 'o', frekans: 'f', siddet: 's' };
-    const riskler = store.all('SELECT id, o, f, s FROM risk ORDER BY id').filter((r) => degisen.some((d) => r[SUTUN[d.olcek]] === d.deger)).map((r) => r.id);
+    const riskler = store.all('SELECT id, o, f, s FROM risk WHERE gecersiz IS NULL ORDER BY id').filter((r) => degisen.some((d) => r[SUTUN[d.olcek]] === d.deger)).map((r) => r.id);
     const onceki = json(store.meta('olcek_bekleyen'), null);
     if (riskler.length) {
       store.meta('olcek_bekleyen', JSON.stringify({
@@ -157,6 +157,16 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     if (!r) throw new KuralHatasi('Risk bulunamadı.', { durum: 404 });
     return r;
   };
+  /** Üzerinde işlem yapılacak risk: artık geçerli olmayan riske puan, DÖF ya da bildirim eklenmez (KAL-07). */
+  const etkinRisk = (id) => {
+    const r = riskSatiri(id);
+    if (r.gecersiz) throw new KuralHatasi(`${r.id} artık geçerli değil diye işaretli. İşlem için İSG uzmanı önce risk kartından yeniden geçerli yapmalı.`, { durum: 409, kod: 'gecersiz' });
+    return r;
+  };
+  const RISK_ALANLARI = { bolge: 'Bölge', tehlike: 'Tehlike', risk: 'Risk' };
+  /** Riskin düzeltme geçmişi (yeniden eskiye): kim, ne zaman, neden, eski ve yeni metin. */
+  const riskDuzeltmeleri = (id) => store.all("SELECT * FROM duzeltme WHERE tur = 'risk' AND nesne = ? ORDER BY id DESC", id)
+    .map((x) => ({ tarih: x.tarih, kim: kisiAdi(x.kim), gerekce: x.gerekce, islem: json(x.eski, {}).islem, eski: json(x.eski, {}).degerler ?? null, yeni: json(x.yeni, null) }));
   /** Riskin kontrolüne dayandığı varlıklar: aynı bölgedeki o türden varlıklar; bölgede yoksa o türün hepsi. */
   const riskVarliklari = (r) => json(r.kontrol, []).flatMap((tur) => {
     const liste = kat().varliklar, dis = kullanimDisi();
@@ -201,9 +211,9 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   const riskOzet = (r, an = simdi()) => {
     const R = puan(r.o, r.f, r.s);
     return {
-      id: r.id, bolge: r.bolge, bolgeAd: bolgeAl(r.bolge)?.ad ?? r.bolge, tehlike: r.tehlike, risk: r.risk, onlem: r.onlem,
+      id: r.id, bolge: r.bolge, bolgeAd: bolgeAl(r.bolge)?.ad ?? r.bolge, tehlike: r.tehlike, risk: r.risk, onlem: r.onlem, gecersiz: r.gecersiz ?? null,
       o: r.o, f: r.f, s: r.s, R, sinif: sinif(R).kod, sinifAd: sinif(R).ad,
-      oneriler: riskOnerileri(r, an),
+      oneriler: r.gecersiz ? [] : riskOnerileri(r, an),
       acikDof: store.get("SELECT count(*) n FROM dof WHERE risk = ? AND durum != 'kapandi'", r.id).n,
       bildirim90: store.get("SELECT count(*) n FROM bildirim WHERE risk = ? AND tarih >= ? AND ayni_olay IS NULL", r.id, an - 90 * GUN).n,
     };
@@ -229,7 +239,8 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     ...(d.durum === 'dogrulama' ? { fotolar: fotolar('dof', d.id),
       uygunsuzKontroller: riskVarliklari(riskSatiri(d.risk)).map((v) => varlikDurumu(v, an)).filter((k) => k.durum.durum === 'uygunsuz').map((k) => ({ ad: k.ad, tarih: k.durum.son.tarih, not: k.durum.son.not_metni })) } : {}),
     yenidenKontrol: d.yeniden_kontrol, kalicilik: d.kalicilik_tarih, kalicilikIlk: d.yeniden_kontrol == null ? null : kalicilikIlkGun(d.yeniden_kontrol),
-    kalicilikBekliyor: d.durum === 'kapandi' && !d.kalicilik_tarih && d.yeniden_kontrol != null,
+    // Artık geçerli olmayan riskte 30. gün fotoğrafı beklenmez: makine yerinde yok
+    kalicilikBekliyor: d.durum === 'kapandi' && !d.kalicilik_tarih && d.yeniden_kontrol != null && !store.get('SELECT gecersiz FROM risk WHERE id = ?', d.risk)?.gecersiz,
     yenidenAcilma: d.yeniden_acilma, sonNot: d.son_not, geriCevirme: geriCevirme(d),
   });
   /**
@@ -358,7 +369,10 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   }
   const duzeltmeYaz = (oturum, tur, nesne, gerekce, eski, yeni, an) => {
     store.run('INSERT INTO duzeltme (tarih, kim, tur, nesne, gerekce, eski, yeni) VALUES (?, ?, ?, ?, ?, ?, ?)', an, oturum.kisi, tur, nesne, gerekce, JSON.stringify(eski), yeni ? JSON.stringify(yeni) : null);
-    store.denetim(oturum.kisi, tur === 'kontrol' ? 'kontrol_duzeltildi' : 'bildirim_geri_alindi', nesne, { ...eski, ...(yeni ? { yeniKayit: yeni.id } : {}), gerekce }, an);
+    const { degerler, ...sade } = eski;   // riskte eski metinler nesnedir: denetim satırında okunur cümle olur
+    const degisen = degerler ? Object.keys(degerler).map((a) => `${RISK_ALANLARI[a]}: "${degerler[a]}" → "${yeni[a]}"`).join('; ') : undefined;
+    const islem = tur === 'risk' ? { duzelt: 'metin düzeltildi', gecersiz: 'artık geçerli değil', gecerli: 'yeniden geçerli' }[eski.islem] : eski.islem;
+    store.denetim(oturum.kisi, { kontrol: 'kontrol_duzeltildi', bildirim: 'bildirim_geri_alindi', risk: 'risk_duzeltildi' }[tur], nesne, { ...sade, islem, degisen, ...(yeni ? { yeniKayit: yeni.id } : {}), gerekce }, an);
   };
   const kontrolSatiri = (k) => ({ id: k.id, varlik: k.varlik, ad: varlikAl(k.varlik)?.ad ?? k.varlik, tarih: k.tarih, sonuc: k.sonuc, yapan: k.yapan, raporNo: k.rapor_no, not: k.not_metni });
 
@@ -476,7 +490,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       return {
         eskiAd: b.eskiAd, yeniAd: b.yeniAd, tarih: b.tarih,
         degisen: b.degisen.map((d) => ({ ...d, olcekAd: OLCEK_AD[d.olcek] })),
-        riskler: b.riskler.map((id) => store.get('SELECT id, tehlike, o, f, s FROM risk WHERE id = ?', id)).filter(Boolean).map((r) => {
+        riskler: b.riskler.map((id) => store.get('SELECT id, tehlike, o, f, s FROM risk WHERE id = ? AND gecersiz IS NULL', id)).filter(Boolean).map((r) => {
           const R = puan(r.o, r.f, r.s);
           return { id: r.id, tehlike: r.tehlike, o: r.o, f: r.f, s: r.s, R, sinif: sinif(R).kod, sinifAd: sinif(R).ad,
             basamaklar: b.degisen.filter((d) => r[SUTUN[d.olcek]] === d.deger).map((d) => `${OLCEK_AD[d.olcek]} ${d.deger}: ${etiket(d.olcek, d.deger)}`) };
@@ -664,7 +678,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         }
         if (g.islem === 'bagla') {
           if (sadece5S) throw new KuralHatasi('Yalnız 5S etiketli bulgu risk kaydına bağlanmaz; alan düzenlenince kapatılır.');
-          riskId = riskSatiri(String(g.risk)).id;
+          riskId = etkinRisk(String(g.risk)).id;
           yeniden = dofYenidenAc(riskId, b.tarih, an);
         } else if (g.islem === 'yeni_risk') {
           if (sadece5S) throw new KuralHatasi('Yalnız 5S etiketli bulgudan risk açılmaz.');
@@ -737,8 +751,13 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     riskler(oturum) {
       yetki(oturum, 'oku');
       const an = simdi();
-      const liste = store.all('SELECT * FROM risk').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R || a.id.localeCompare(b.id));
-      return { riskler: liste };
+      const liste = store.all('SELECT * FROM risk WHERE gecersiz IS NULL').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R || a.id.localeCompare(b.id));
+      // Artık geçerli olmayanlar silinmez: ayrı listede, neden ve tarihle (KAL-07)
+      const gecersizler = store.all('SELECT * FROM risk WHERE gecersiz IS NOT NULL ORDER BY gecersiz DESC').map((r) => {
+        const d = riskDuzeltmeleri(r.id).find((x) => x.islem === 'gecersiz');
+        return { ...riskOzet(r, an), gerekce: d?.gerekce ?? '', kim: d?.kim ?? '' };
+      });
+      return { riskler: liste, gecersizler };
     },
 
     riskDetay(oturum, id) {
@@ -758,7 +777,61 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         bildirimler: gorunenSira(oturum, store.all('SELECT * FROM bildirim WHERE risk = ? ORDER BY tarih DESC LIMIT 30', id).map((b) => bildirimOzet(b, oturum))),
         doflar: store.all('SELECT * FROM dof WHERE risk = ? ORDER BY olusturma DESC', id).map(dofOku).filter((d) => dofGorur(oturum, d)).map((d) => ({ ...dofOzet(d, an), dayanakNedeni: d.durum === 'kapandi' ? dayanakNedeni(d, an) : undefined })),
         kontroller: riskVarliklari(r).map((v) => varlikDurumu(v, an)),
+        duzeltmeler: riskDuzeltmeleri(id),
       };
+    },
+
+    /**
+     * Risk kaydının metnini ya da bölgesini düzeltir (yalnız İSG uzmanı, gerekçe zorunlu; KAL-07, 24 Aralık 2026). Eski değer
+     * düzeltme kaydında durur. Puan, önlem ve dayandığı kontrol türleri buradan değişmez: puanın kendi kuralları vardır. Bölge
+     * değişince riskin dayandığı ekipman da değişir; uygunsuz ya da süresi geçmiş kontrol varken bölge değişmez, yoksa puan
+     * kilidi bölge değiştirilerek aşılırdı.
+     */
+    riskDuzelt(oturum, id, g) {
+      yetki(oturum, 'puanla');
+      const an = simdi();
+      const r = etkinRisk(id);
+      const gerekce = metin(g?.gerekce, 'Gerekçe', { min: 5, max: 300 });
+      const yeni = {
+        bolge: g.bolge === undefined ? r.bolge : bolgeAl(g.bolge)?.kod,
+        tehlike: g.tehlike === undefined ? r.tehlike : metin(g.tehlike, 'Tehlike', { min: 5, max: 200 }),
+        risk: g.risk === undefined ? r.risk : metin(g.risk, 'Risk', { min: 5, max: 200 }),
+      };
+      if (!yeni.bolge) throw new KuralHatasi('Bölge seçin.');
+      const degisen = Object.keys(RISK_ALANLARI).filter((a) => yeni[a] !== r[a]);
+      if (!degisen.length) throw new KuralHatasi('Hiçbir değer değişmedi.');
+      if (degisen.includes('bolge')) {
+        const sorun = riskVarliklari(r).map((v) => varlikDurumu(v, an)).filter((k) => ['uygunsuz', 'gecti'].includes(k.durum.durum));
+        if (sorun.length) throw new KuralHatasi(`Bölge şu an değişmez: ${sorun.map((k) => k.ad).join(', ')} için kontrol uygunsuz ya da süresi geçmiş ve bu risk ona dayanıyor. Önce yeni kontrol kaydını girin.`, { durum: 409, kod: 'kontrol' });
+      }
+      const sec = (x) => Object.fromEntries(degisen.map((a) => [a, a === 'bolge' ? bolgeAl(x[a])?.ad ?? x[a] : x[a]]));
+      return store.islem(() => {
+        store.run('UPDATE risk SET bolge = ?, tehlike = ?, risk = ? WHERE id = ?', yeni.bolge, yeni.tehlike, yeni.risk, id);
+        duzeltmeYaz(oturum, 'risk', id, gerekce, { islem: 'duzelt', degerler: sec(r) }, sec(yeni), an);
+        return { id, degisen };
+      });
+    },
+
+    /**
+     * Riski "artık geçerli değil" diye işaretler ya da geri alır (yalnız İSG uzmanı, gerekçeyle). Silinmez: listeden, haritadan,
+     * panodan ve önerilerden çıkar; kartı, puan geçmişi ve Excel satırı durur. Açık DÖF varken işaretlenmez.
+     */
+    riskGecerlilik(oturum, id, g) {
+      yetki(oturum, 'puanla');
+      const an = simdi();
+      const r = riskSatiri(id);
+      if (typeof g?.gecerli !== 'boolean') throw new KuralHatasi('gecerli true ya da false olmalı.');
+      const gerekce = metin(g.gerekce, 'Gerekçe', { min: 5, max: 300 });
+      if (g.gecerli === !r.gecersiz) throw new KuralHatasi(r.gecersiz ? 'Bu risk zaten "artık geçerli değil" diye işaretli.' : 'Bu risk zaten geçerli.', { durum: 409 });
+      if (!g.gecerli) {
+        const acik = store.all("SELECT id FROM dof WHERE risk = ? AND durum != 'kapandi' ORDER BY id", id).map((d) => d.id);
+        if (acik.length) throw new KuralHatasi(`Bu riskin açık faaliyeti var (${acik.slice(0, 5).join(', ')}). Önce kapatın ya da iptal edin.`, { durum: 409, kod: 'acik_dof' });
+      }
+      return store.islem(() => {
+        store.run('UPDATE risk SET gecersiz = ? WHERE id = ?', g.gecerli ? null : an, id);
+        duzeltmeYaz(oturum, 'risk', id, gerekce, { islem: g.gecerli ? 'gecerli' : 'gecersiz' }, null, an);
+        return { id, gecersiz: g.gecerli ? null : an };
+      });
     },
 
     riskEkle(oturum, g, { islemIcinde = false } = {}) {
@@ -795,7 +868,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     puanGuncelle(oturum, id, g) {
       yetki(oturum, 'puanla');
       const an = simdi();
-      const r = riskSatiri(id);
+      const r = etkinRisk(id);
       const dof = g.dof ? dayanak(dofOku(store.get('SELECT * FROM dof WHERE id = ? AND risk = ?', String(g.dof), id))) : null;
       if (g.dof && !dof) throw new KuralHatasi('Seçilen DÖF bu riske ait değil.');
       if (g.yeniOnlem && !g.onlem) throw new KuralHatasi('Yalnız metinle önlem yazmak puan düşüşü için yeterli değil: önlemi sorumlu, uygulama tarihi ve fotoğrafla kaydedin.', { kod: 'kanitsiz_dusus' });
@@ -846,7 +919,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     gozdenGecir(oturum, id, g) {
       yetki(oturum, 'puanla');
       const an = simdi();
-      const r = riskSatiri(id);
+      const r = etkinRisk(id);
       const gerekce = metin(g.gerekce, 'Gerekçe', { min: 10, max: 400 });
       const ekip = ekipDogrula(g.ekip);
       store.islem(() => {
@@ -951,9 +1024,10 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         satirlar: (() => {
           const k = kurumBilgisi(), t = olcek();
           const son = (id) => store.get('SELECT tarih, ekip FROM puan_gecmisi WHERE risk = ? ORDER BY tarih DESC, id DESC LIMIT 1', id);
-          return this.riskler(oturum).riskler.filter((r) => !q.bolge || r.bolge === q.bolge).map((r) => {
+          const { riskler, gecersizler } = this.riskler(oturum);
+          return [...riskler, ...gecersizler].filter((r) => !q.bolge || r.bolge === q.bolge).map((r) => {
             const p = son(r.id);
-            return [r.id, r.bolgeAd, r.tehlike, r.risk, r.onlem, r.o, r.f, r.s, r.R, r.sinifAd, r.acikDof, r.oneriler.length ? 'Gözden geçir' : '', r.bildirim90,
+            return [r.id, r.bolgeAd, r.tehlike, r.risk, r.onlem, r.o, r.f, r.s, r.R, r.sinifAd, r.acikDof, r.gecersiz ? 'Artık geçerli değil' : r.oneriler.length ? 'Gözden geçir' : '', r.bildirim90,
               gun(p?.tarih), ekipMetni(json(p?.ekip, []) || []), t.ad, k?.nace ?? '', k?.sinifAd ?? '', k?.rdTarihi ?? '', k?.gecerlilik ? gun(k.gecerlilik.gecerlilik) : '', gun(simdi())];
           });
         })(),
@@ -987,7 +1061,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     dofAc(oturum, g) {
       yetki(oturum, 'dof_ac');
       const an = simdi();
-      const r = riskSatiri(String(g.risk));
+      const r = etkinRisk(String(g.risk));
       const aciklama = metin(g.aciklama, 'Faaliyet', { min: 10, max: 400 });
       const tur = onlemTuru(g.onlemTuru);
       const sorumlu = amirler().find((k) => k.kod === g.sorumlu);
@@ -1028,6 +1102,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         const yeniFoto = fotoEkle(g.fotolar, 'dof', id, g.durum === 'dogrulama' ? 'sonra' : 'once', oturum.kisi, an);
         // Her tur kendi "sonra" fotoğrafını ister: geri çevrilen ya da yeniden açılan işin eski fotoğrafı yeni kanıt değildir.
         dofGecisi(d, g.durum, oturum.rol, { sonraFotoSayisi: g.durum === 'dogrulama' ? yeniFoto.length : 0, not });
+        if (dofBitti(d)) etkinRisk(d.risk);   // kapanmış ya da iptal edilmiş iş, artık geçerli olmayan riskte yeniden açılmaz
         if (g.durum === 'kapandi') {
           store.run('UPDATE dof SET durum = ?, kapanis = ?, yeniden_kontrol = ?, kalicilik_tarih = NULL, son_not = ? WHERE id = ?', 'kapandi', an, gunBasi(an) + ayar().yenidenKontrolGun * GUN, not, id);
         } else {
@@ -1071,7 +1146,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       // Risk → ekipman eşlemesi istek başında bir kez kurulur. Her ekipman için bütün riskler yeniden okunup bütün ekipman
       // süzülüyordu: 1.000 ekipmanda ekranı açan bir kişi sunucuyu 14 saniye herkese kapatıyordu (KAL-01).
       const riskleri = new Map();
-      for (const r of store.all('SELECT id, kontrol, bolge FROM risk')) for (const kod of new Set(riskVarliklari(r).map((v) => v.kod))) riskleri.set(kod, [...(riskleri.get(kod) ?? []), r.id]);
+      for (const r of store.all('SELECT id, kontrol, bolge FROM risk WHERE gecersiz IS NULL')) for (const kod of new Set(riskVarliklari(r).map((v) => v.kod))) riskleri.set(kod, [...(riskleri.get(kod) ?? []), r.id]);
       const liste = varlikDurumlari(etkinVarliklar(), an).map((vd) =>
         ({ ...vd, turAd: kontrolTuruBul(vd.tur)?.ad ?? vd.tur, bolgeAd: bolgeAl(vd.bolge)?.ad ?? vd.bolge, riskler: riskleri.get(vd.varlik) ?? [] }));
       const sira = { uygunsuz: 0, gecti: 1, yok: 2, yaklasiyor: 3, zamaninda: 4 };
@@ -1144,7 +1219,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     harita(oturum) {
       yetki(oturum, 'oku');
       const an = simdi();
-      const riskler = store.all('SELECT * FROM risk').map((r) => ({ ...r, R: puan(r.o, r.f, r.s) }));
+      const riskler = store.all('SELECT * FROM risk WHERE gecersiz IS NULL').map((r) => ({ ...r, R: puan(r.o, r.f, r.s) }));
       return {
         bolgeler: kat().bolgeler.map((b) => {
           const br = riskler.filter((r) => r.bolge === b.kod);
@@ -1161,7 +1236,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     pano(oturum) {
       yetki(oturum, 'oku');
       const an = simdi();
-      const riskler = store.all('SELECT * FROM risk').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R);
+      const riskler = store.all('SELECT * FROM risk WHERE gecersiz IS NULL').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R);
       const doflar = store.all('SELECT * FROM dof').map(dofOku).filter((d) => dofGorur(oturum, d)).map((d) => dofOzet(d, an));
       const kontroller = varlikDurumlari(etkinVarliklar(), an);
       const ayBasi = (t) => { const d = new Date(t + 3 * 3_600_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; };
