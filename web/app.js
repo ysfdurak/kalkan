@@ -124,7 +124,8 @@ function kuyrukIslem(mod, fn) {
       const t = ac.result.transaction('bildirim', mod);
       const r = fn(t.objectStore('bildirim'));
       t.oncomplete = () => { ac.result.close(); ok(r?.result); };
-      t.onerror = () => red(t.error);
+      // Depo dolunca tarayıcı bazen yalnız abort der (error gelmez): dinlenmezse söz hiç bitmez, bildirim sessizce kaybolurdu
+      t.onerror = t.onabort = () => { ac.result.close(); red(t.error || new Error('depo')); };
     };
   });
 }
