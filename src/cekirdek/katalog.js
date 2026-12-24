@@ -199,8 +199,8 @@ export const evrenAd = (kod) => kisi(kod).ad;
 export const ROLLER = {
   calisan: { ad: 'Çalışan', yetki: ['bildir'] },
   amir: { ad: 'Operasyon yöneticisi', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir'] },
-  uzman: { ad: 'İSG uzmanı', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir', 'sinifla', 'puanla', 'dof_ac', 'dof_onayla', 'denetim', 'ayar'] },
-  mudur: { ad: 'Depo müdürü', yetki: ['bildir', 'oku', 'denetim'] },
+  uzman: { ad: 'İSG uzmanı', yetki: ['bildir', 'bulgu', 'oku', 'dof_yurut', 'kontrol_gir', 'sinifla', 'puanla', 'dof_ac', 'dof_onayla', 'denetim', 'ayar', 'duzelt'] },
+  mudur: { ad: 'Depo müdürü', yetki: ['bildir', 'oku', 'denetim', 'duzelt'] },
 };
 
 /**

@@ -488,6 +488,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
         return csvGonder(res, `kalkan-${path.endsWith('riskler.csv') ? 'risk-kaydi' : 'dof'}-${gun}.csv`, csv(basliklar, satirlar));
       }
       if (path === '/api/kontroller') return json(res, 200, servis.kontroller(oturum));
+      if (path === '/api/duzeltmeler') return json(res, 200, servis.duzeltmeler(oturum));
       if (path === '/api/denetim') return json(res, 200, servis.denetimKaydi(oturum, q));
       if (path === '/api/ayarlar') return json(res, 200, servis.ayarlar(oturum));
       let m;
@@ -499,6 +500,8 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     const g = await readJson(req);
     let m;
     if ((m = /^\/api\/bildirimler\/([AB]-\d{4,9})\/isle$/.exec(path))) return json(res, 200, servis.bildirimIsle(oturum, m[1], g));
+    if ((m = /^\/api\/bildirimler\/([AB]-\d{4,9})\/geri-al$/.exec(path))) return json(res, 200, servis.bildirimGeriAl(oturum, m[1], g));
+    if ((m = /^\/api\/kontroller\/(K-\d{4,9})\/duzelt$/.exec(path))) return json(res, 200, servis.kontrolDuzelt(oturum, m[1], g));
     if (path === '/api/riskler') return json(res, 201, servis.riskEkle(oturum, g));
     if ((m = /^\/api\/riskler\/(R-\d{2,9})\/puan$/.exec(path))) return json(res, 200, servis.puanGuncelle(oturum, m[1], g));
     if ((m = /^\/api\/riskler\/(R-\d{2,9})\/gozden$/.exec(path))) return json(res, 200, servis.gozdenGecir(oturum, m[1], g));
