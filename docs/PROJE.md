@@ -348,6 +348,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-24 | 0.6.8 | KAL-01: Kontroller ekranı her ekipman için bütün riskleri yeniden okuyup bütün ekipmanı süzüyordu (1.000 ekipmanda 14 sn, sunucu tek iş parçacıklı olduğu için herkes bekliyordu). Eşleme istek başında bir kez kurulur, kontrol kayıtları tek sorguda gelir: 0,1 sn. Yavaşlık satır sayısının karesiyle büyür; 30 ekipmanlı demoda görünmez, bu yüzden test 1.000 ekipmanla koşar. |
 | 2026-12-24 | – | Portföy denetimi: hurdaya ayrılan ekipman gerekçeyle kullanım dışı bırakılır (periyot ve puan kilidine girmez, geçmişi kalır); DÖF termini gerekçeyle uzatılır, ilk termin ve uzatma sayısı görünür; yanlış açılan DÖF iptal edilir (puana dayanak olmaz, geri alınabilir); raf, forklift ve elektrik kontrolünde yapan ve rapor numarası zorunlu (kullanıcı kararı), "uygunsuz" kaydı belge beklemez. |
 | 2026-12-22 | – | Ortak çatının tarih, arayüz ve MCP parçaları bağlandı. Odaktaki sayı alanı tekerlekle değişmez; gün hesapları tek yerden gelir. |
 | 2026-12-22 | — | Bölge ve ekipman CSV'si ortak çatının içe aktarma paketiyle okunur (`src/cekirdek/ice-aktarma.js`): ayraç bütün tablodan seçilir, UTF-16 kaydı okunur. `tests/ortak-ice-aktarma.test.js`. Bu belgenin adı `PROJE_REHBERI.md` idi |

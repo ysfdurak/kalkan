@@ -166,9 +166,13 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
   /** Depodaki satır → DÖF: iptal ayrı sütundadır, burada duruma çevrilir. DÖF okuyan her yer bundan geçer. */
   const dofOku = (d) => (d && d.iptal ? { ...d, durum: 'iptal' } : d);
   const dofAl = (id) => dofOku(store.get('SELECT * FROM dof WHERE id = ?', id));
-  const varlikDurumu = (v, an = simdi()) => {
-    const kayitlar = store.all('SELECT id, rowid AS sira, tarih, kayit, sonuc, not_metni, yapan, rapor_no FROM kontrol WHERE varlik = ?', v.kod);
-    return { varlik: v.kod, ad: v.ad, tur: v.tur, bolge: v.bolge, durum: kontrolDurumu(kayitlar, kontrolTuruBul(v.tur), an, ayar()), kayitSayisi: kayitlar.length };
+  const KONTROL_SUTUN = 'varlik, id, rowid AS sira, tarih, kayit, sonuc, not_metni, yapan, rapor_no';
+  const varlikDurumu = (v, an = simdi(), kayitlar = store.all(`SELECT ${KONTROL_SUTUN} FROM kontrol WHERE varlik = ?`, v.kod), A = ayar()) =>
+    ({ varlik: v.kod, ad: v.ad, tur: v.tur, bolge: v.bolge, durum: kontrolDurumu(kayitlar.map(({ varlik: _, ...k }) => k), kontrolTuruBul(v.tur), an, A), kayitSayisi: kayitlar.length });
+  /** Bütün ekipmanın durumu: kontrol kayıtları ekipman başına değil bir kez okunur (KAL-01, 24 Aralık 2026). */
+  const varlikDurumlari = (liste, an) => {
+    const A = ayar(), grup = Map.groupBy(store.all(`SELECT ${KONTROL_SUTUN} FROM kontrol`), (k) => k.varlik);
+    return liste.map((v) => varlikDurumu(v, an, grup.get(v.kod) ?? [], A));
   };
   /** Bu DÖF'e dayanan son puan düşüşünün zamanı (yoksa null). */
   const dofDususu = (risk, dof) => store.get("SELECT max(tarih) t FROM puan_gecmisi WHERE risk = ? AND dof = ? AND tur = 'degisiklik' AND yeni_o * yeni_f * yeni_s < eski_o * eski_f * eski_s", risk, dof).t;
@@ -985,11 +989,12 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
     kontroller(oturum) {
       yetki(oturum, 'oku');
       const an = simdi();
-      const liste = etkinVarliklar().map((v) => {
-        const vd = varlikDurumu(v, an);
-        return { ...vd, turAd: kontrolTuruBul(v.tur)?.ad ?? v.tur, bolgeAd: bolgeAl(v.bolge)?.ad ?? v.bolge,
-          riskler: store.all('SELECT id, kontrol, bolge FROM risk').filter((r) => riskVarliklari(r).some((x) => x.kod === v.kod)).map((r) => r.id) };
-      });
+      // Risk → ekipman eşlemesi istek başında bir kez kurulur. Her ekipman için bütün riskler yeniden okunup bütün ekipman
+      // süzülüyordu: 1.000 ekipmanda ekranı açan bir kişi sunucuyu 14 saniye herkese kapatıyordu (KAL-01).
+      const riskleri = new Map();
+      for (const r of store.all('SELECT id, kontrol, bolge FROM risk')) for (const kod of new Set(riskVarliklari(r).map((v) => v.kod))) riskleri.set(kod, [...(riskleri.get(kod) ?? []), r.id]);
+      const liste = varlikDurumlari(etkinVarliklar(), an).map((vd) =>
+        ({ ...vd, turAd: kontrolTuruBul(vd.tur)?.ad ?? vd.tur, bolgeAd: bolgeAl(vd.bolge)?.ad ?? vd.bolge, riskler: riskleri.get(vd.varlik) ?? [] }));
       const sira = { uygunsuz: 0, gecti: 1, yok: 2, yaklasiyor: 3, zamaninda: 4 };
       liste.sort((a, b) => sira[a.durum.durum] - sira[b.durum.durum] || (a.durum.kalanGun ?? 0) - (b.durum.kalanGun ?? 0));
       const dis = kullanimDisi();
@@ -1069,7 +1074,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
         }),
         noktalar: gorunenSira(oturum, store.all("SELECT id, tur, etiket, x, y, bolge, tarih, durum, aciklama, bildiren FROM bildirim WHERE x IS NOT NULL AND ayni_olay IS NULL AND (tarih >= ? OR durum = 'yeni') ORDER BY tarih", an - 30 * GUN)
           .map(({ bildiren, ...b }) => ({ ...b, etiket: b.etiket.split(','), tarih: bildirimSaati(oturum, { ...b, bildiren }) })), { artan: true }),
-        varliklar: etkinVarliklar().filter((v) => v.x != null).map((v) => ({ kod: v.kod, ad: v.ad, x: v.x, y: v.y, tur: v.tur, durum: varlikDurumu(v, an).durum.durum })),
+        varliklar: ((l) => varlikDurumlari(l, an).map((vd, i) => ({ kod: l[i].kod, ad: l[i].ad, x: l[i].x, y: l[i].y, tur: l[i].tur, durum: vd.durum.durum })))(etkinVarliklar().filter((v) => v.x != null)),
         isaretler: kat().isaretler,
       };
     },
@@ -1079,7 +1084,7 @@ export function servisOlustur({ store, simdi = Date.now, demo = true, fotoTazele
       const an = simdi();
       const riskler = store.all('SELECT * FROM risk').map((r) => riskOzet(r, an)).sort((a, b) => b.R - a.R);
       const doflar = store.all('SELECT * FROM dof').map(dofOku).filter((d) => dofGorur(oturum, d)).map((d) => dofOzet(d, an));
-      const kontroller = etkinVarliklar().map((v) => varlikDurumu(v, an));
+      const kontroller = varlikDurumlari(etkinVarliklar(), an);
       const ayBasi = (t) => { const d = new Date(t + 3 * 3_600_000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 3 * 3_600_000; };
       // 12 ayın sayımı özet tablosundan (bildirim_ay, tetikleyicilerle tutulur; bkz. store.js BUYUK_VERI): eskiden her pano
       // çağrısı bütün bildirimleri ay ay sayıyordu, gece yük testinde 24 bin bildirimde 30 ms ve olay döngüsü doluyordu
