@@ -262,6 +262,9 @@ test('T18-A4 MCP risk_detayi ve dof_detayi bildiren adını taşımaz', async (t
   t.after(s.kapat);
   const b = s.tarayici(), bas = { authorization: `Bearer ${'k'.repeat(40)}`, accept: 'application/json, text/event-stream', 'content-type': 'application/json' };
   const cagir = async (name, args) => JSON.parse((await b('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, bas)).veri.result.content[0].text);
+  // Tanınmayan alan her araçta reddedilir ve söylenir (MCP turu, 24 Aralık 2026)
+  const ham = async (method, params) => (await b('/mcp', { jsonrpc: '2.0', id: 1, method, params }, bas)).veri.result;
+  for (const { name } of (await ham('tools/list', {})).tools) assert.match(JSON.stringify(await ham('tools/call', { name, arguments: { boyle_bir_alan_yok: 1 } })), /boyle_bir_alan_yok.*Geçerli alanlar/, name);
   for (const { id } of (await cagir('risk_kaydi', {})).riskler) for (const x of (await cagir('risk_detayi', { id })).bildirimler) assert.ok(!('bildiren' in x) && !('fotolar' in x), `${id} ${x.id}`);
   for (const { id } of (await cagir('dof_listesi', {})).doflar) { const k = (await cagir('dof_detayi', { id })).kaynak; assert.ok(!k || !('bildiren' in k), id); }
 });
