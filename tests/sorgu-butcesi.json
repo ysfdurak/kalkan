@@ -1,0 +1,19 @@
+{
+  "_aciklama": "Uç → en çok SQL sorgusu (küçük veride ölçülen + yaklaşık %20). Test: tests/sorgu-butcesi.test.js; şablon: ysfdurak.com/sablonlar/sorgu-butcesi. Sayı veriyle büyürse ya da bütçeyi aşarsa kırmızı. Bütçeyi yükseltmeden önce satır başına sorgu olmadığını doğrula; düzeltme sayıyı düşürünce bütçe de düşer (gevşek bütçe kırmızı). Demo kipi (ziyaretçi alanı).",
+  "uclar": {
+    "POST /api/bildirim": 10,
+    "GET /api/katalog": 2,
+    "GET /api/bildirimler": 3,
+    "GET /api/harita": 5,
+    "GET /api/riskler": 14,
+    "GET /api/riskler/:id": 23,
+    "GET /api/dof": 9,
+    "GET /api/dof/:id": 11,
+    "POST /api/dof": 10,
+    "GET /api/kontroller": 4,
+    "GET /api/duzeltmeler": 6,
+    "GET /api/denetim": 2,
+    "GET /api/ayarlar": 5,
+    "GET /api/pano": 29
+  }
+}
