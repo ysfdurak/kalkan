@@ -1,0 +1,70 @@
+{
+  "_not": "Rol × ekran okuma testi (tests/yuk/rol_ekran.py, şablon ysfdurak.com/sablonlar/kurum-paketi/yuk): her rol menüsünden açılan her ekranı açar; açılıştaki okuma istekleri 401/403/404/5xx almamalı. Yönlendiriciye (web/app.js SAYFALAR) yeni ekran eklenince buraya örnek adresi, rol menüsüne (MENU) girince 'roller'a da eklenir; yoksa test kırmızı. Rolün menüsünde olmayan ekranın 'Bu sayfa bu rol için değil' kartı doğru davranıştır, denenmez.",
+  "api": "/api/",
+  "yonlendirici": {
+    "dosya": "web/app.js",
+    "desen": "SAYFALAR\\.([a-z0-9]+) = "
+  },
+  "ekranlar": {
+    "bildir": "#/bildir",
+    "takip": "#/takip",
+    "bugun": "#/bugun",
+    "masa": "#/masa",
+    "riskler": "#/riskler",
+    "risk": {
+      "kaynak": "#/riskler",
+      "baglanti": "a[href^='#/risk/']"
+    },
+    "dof": "#/dof",
+    "dof-detay": {
+      "kaynak": "#/dof",
+      "baglanti": "a[href^='#/dof/']"
+    },
+    "kontroller": "#/kontroller",
+    "harita": "#/harita",
+    "pano": "#/pano",
+    "ayarlar": "#/ayarlar",
+    "denetim": "#/denetim",
+    "giris": "atla: giriş ekranı; oturum açıkken açılmaz, girişi senaryonun basla() adımı dener"
+  },
+  "roller": {
+    "calisan": [
+      "bildir",
+      "takip"
+    ],
+    "amir": [
+      "bugun",
+      "bildir",
+      "kontroller",
+      "harita",
+      "riskler",
+      "risk"
+    ],
+    "uzman": [
+      "masa",
+      "riskler",
+      "risk",
+      "dof",
+      "dof-detay",
+      "kontroller",
+      "harita",
+      "denetim",
+      "ayarlar",
+      "bildir"
+    ],
+    "mudur": [
+      "pano",
+      "riskler",
+      "risk",
+      "dof",
+      "dof-detay",
+      "harita",
+      "denetim",
+      "ayarlar"
+    ]
+  },
+  "menu_ogeleri": {
+    "secici": "#menu a[href^='#/']",
+    "oznitelik": "href"
+  }
+}
