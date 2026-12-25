@@ -34,6 +34,7 @@ export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
   const acik = new Map(); // kimlik → { store, son, kullanan }
   const ipSayac = new Map(); // ip özeti → [zamanlar]
   const enCok = acikEnCok(config.demoMax);
+  let istek = 0, yenidenAcilis = 0; // alan isteyen istek ve diskten yeniden açılan alan sayısı (TANI satırı okur ve sıfırlar)
   if (config.demoMax > ACIK_TAVAN) log(`UYARI: DEMO_MAX ${config.demoMax}, bellekte en çok ${ACIK_TAVAN} demo alanı açık tutulur; fazlası her istekte diskten açılır.`);
 
   const dosya = (id) => join(demoDir, `${id}.db`);
@@ -64,20 +65,32 @@ export function alanYoneticisi({ config, simdi = Date.now, log = () => {} }) {
     ac(id, sahip) {
       if (typeof id !== 'string' || !KIMLIK.test(id)) return null;
       const an = simdi();
+      istek++;
       let a = acik.get(id);
       if (!a) {
         if (!existsSync(dosya(id))) return null;
         a = { store: openStore(dosya(id), { gecici: true }), son: 0, kullanan: 0 };
         acik.set(id, a);
+        yenidenAcilis++;
       }
       if (sahip) {
         a.kullanan++;
         sahip.once('close', () => { a.kullanan--; kapatFazla(); });
       }
-      kapatFazla();
       if (an - a.son > 60_000) { try { utimesSync(dosya(id), new Date(an), new Date(an)); } catch { /* dosya silinmiş olabilir */ } }
+      // Son kullanım kapatmadan önce yazılır (Zimmet'teki düzeltme): yeniden açılan alan (son = 0) sahipsiz çağrıda en eski
+      // sayılıp az önce açıldığı halde kapanmasın, çağıran kapalı veritabanı almasın.
       a.son = an;
+      kapatFazla();
       return a.store;
+    },
+    /** TANI satırı için: açık ve kullanımdaki alan; son okumadan beri alan isteyen istek ve diskten yeniden açılan alan. */
+    tani() {
+      let kullanimda = 0;
+      for (const a of acik.values()) if (a.kullanan) kullanimda++;
+      const sonuc = { acik: acik.size, kullanimda, istek, yenidenAcilis };
+      istek = 0; yenidenAcilis = 0;
+      return sonuc;
     },
     /** Süresi dolan demo alanlarını siler. Saatlik çağrılır. */
     temizle() {
