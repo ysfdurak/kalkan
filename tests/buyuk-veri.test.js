@@ -90,7 +90,9 @@ test('pano süresi bildirim sayısıyla büyümez (600 → 24 bin bildirim)', ()
   const olc = () => {
     servis.pano(UZMAN);
     let en = Infinity;
-    for (let i = 0; i < 7; i++) { const t = performance.now(); servis.pano(UZMAN); en = Math.min(en, performance.now() - t); }
+    // 25 ölçümün en küçüğü: paylaşılan CI makinesinde 7 ölçüm gürültüyü ayıklamaya yetmedi (26 Aralık 2026, ana dalda
+    // 0,95 → 4,22 ms ile kırmızı; aynı kod yeniden koşunca yeşil).
+    for (let i = 0; i < 25; i++) { const t = performance.now(); servis.pano(UZMAN); en = Math.min(en, performance.now() - t); }
     return en;
   };
   doldur(store, saat.an, 600);
@@ -98,7 +100,9 @@ test('pano süresi bildirim sayısıyla büyümez (600 → 24 bin bildirim)', ()
   store.db.exec("DELETE FROM bildirim WHERE id LIKE 'Y-%'");
   doldur(store, saat.an, 24_000);
   const cok = olc();
-  assert.ok(cok < Math.max(4 * az, 3), `pano 600 bildirimde ${az.toFixed(2)} ms, 24 binde ${cok.toFixed(2)} ms`);
+  // Sınır 6 kat: dizinler yerindeyken oran ~2,4, liste dizinleri silinince ~10 (yerel ölçüm). 4 kat sağlam kodu da
+  // gürültüyle kırmızıya düşürüyordu.
+  assert.ok(cok < Math.max(6 * az, 3), `pano 600 bildirimde ${az.toFixed(2)} ms, 24 binde ${cok.toFixed(2)} ms`);
 });
 
 test('kurum girişi oturum tablosunu taramaz ve tek yazma işlemiyle oturum açar', async (t) => {
