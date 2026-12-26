@@ -611,7 +611,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
   const kapat = () => { kanca.kapat(); alanlar?.kapat(); kurumStore?.close(); };
 
   // servisAl: kullanıcı aracı (tools/kullanici.js) kişi silinmeden açık DÖF'lerini devretmek için servisi kullanır.
-  return { handle, bakim, kapat, parolaOzeti, kurumStore, servis: () => (kurumStore ? servisAl(kurumStore) : null) };
+  return { handle, bakim, kapat, parolaOzeti, kurumStore, servis: () => (kurumStore ? servisAl(kurumStore) : null), alanTani: () => alanlar?.tani() ?? null };
 }
 
 /** <meta name="geri-bildirim"> etiketine kurum ayarını ekler; adres yalnız [A-Za-z0-9.@_+-] (config.js süzer). */

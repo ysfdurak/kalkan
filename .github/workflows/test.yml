@@ -12,7 +12,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -48,9 +48,32 @@ jobs:
           DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ DAKIKALIK_ISTEK=5000 DEMO_PER_IP_HOUR=100 npm start > ekran.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
+          # Zaman matrisi: saati değiştirilebilir sunucuyla (tests/ekran/zaman-sunucu.js) saate bağlı ekranlar 38 anda
+          DATA_DIR=./tmp/zaman PORT=8083 APP_URL=http://localhost:8083/ DAKIKALIK_ISTEK=5000 DEMO_PER_IP_HOUR=100 node tests/ekran/zaman-sunucu.js > zaman.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:8083/healthz && break; sleep 1; done
+          python3 tests/ekran/zaman_matrisi.py --adres http://localhost:8083/ --ayar tests/ekran/ekran.json
           python3 tests/tarayici/duzeltme_test.py "$(which google-chrome)" http://localhost:8082/   # yanlış işlemin geri alınması (KAL-05)
       # Yük senaryosu duman testi ve yalın ölçüm (20 Aralık 2026): gece testi ve ajan bu senaryoyla girer; adım düşerse ya da
       # bir işin dokunuş/ekran sayısı tabandan (tests/yuk/yalin.json) artarsa kırmızı. Bilerek artırıldıysa tabanı yeniden üret:
       # python3 tests/yuk/senaryo_duman.py --adres <adres> --senaryo tests/yuk/senaryo.py --yalin tests/yuk/yalin.json
       - name: Yük senaryosu duman testi ve yalın ölçüm
         run: python3 tests/yuk/senaryo_duman.py --adres http://localhost:8082/ --senaryo tests/yuk/senaryo.py --yalin /tmp/yalin.json --yalin-taban tests/yuk/yalin.json
+      # Kurum kipi PR'da (25 Aralık 2026): gece ortak yük testi Kalkan'ı kurum kipinde de (kalkan-kurum) koşuyor ama PR yalnız
+      # demo kipini deniyordu; kurumda bozulan giriş, QR bildirimi ya da rol ekranı ilk kez gece görülürdü.
+      # Rol × ekran: her rol menüsündeki her ekranı açar; okuma istekleri 401/403/404/5xx almamalı (Nabız'da PIN'siz şefin
+      # Özet'i 403 alıyordu). Yeni ekran tests/yuk/ekranlar.json'a girmezse kırmızı.
+      - name: Kurum kipi senaryo duman testi ve rol × ekran okuma yetkisi (demo ve kurum)
+        run: |
+          python3 tests/yuk/rol_ekran.py --adres http://localhost:8082/ --senaryo tests/yuk/senaryo.py --ekranlar tests/yuk/ekranlar.json
+          # Kurum değişkenleri demo koşusundan SONRA verilir: senaryo YUK_KURUM_PAROLA görünce kurum girişine geçer.
+          export YUK_KURUM_PAROLA=duman-testi-parola-2026 YUK_BILDIRIM_KODU=duman2026
+          mkdir -p tmp/kurum
+          export DATA_DIR=./tmp/kurum DEMO_MODE=false BILDIRIM_KODU=duman2026 YUK_TESTI_ANAHTARI=duman-testi-anahtari-0123456789abcdef
+          YUK_KURUM_TOHUM=1 node tools/yuk-kurum-tohum.mjs
+          PORT=8084 APP_URL=http://localhost:8084/ DAKIKALIK_ISTEK=5000 npm start > kurum.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:8084/healthz && break; sleep 1; done
+          python3 tests/yuk/senaryo_duman.py --adres http://localhost:8084/ --senaryo tests/yuk/senaryo.py --tekrar 3
+          python3 tests/yuk/rol_ekran.py --adres http://localhost:8084/ --senaryo tests/yuk/senaryo.py --ekranlar tests/yuk/ekranlar.json
+      - name: Hata olursa servis kayıtları
+        if: failure()
+        run: tail -n 40 sunucu.log ekran.log kurum.log || true

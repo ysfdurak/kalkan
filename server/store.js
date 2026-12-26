@@ -13,6 +13,7 @@
 //   duzeltme       geri alınan bildirim işlemi ve düzeltilen kontrol: eski hâli, gerekçe, kim (yalnız eklenir)
 //   kullanici, oturum   yalnız kurum kurulumunda (demoda rol seçilir)
 //   denetim        kim, ne zaman, neyi değiştirdi (yalnız eklenir)
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 const SEMA = `
@@ -162,9 +163,9 @@ function eskiIzler(db) {
   try { db.exec('VACUUM'); db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').all(); } catch (e) { console.warn(`Kalkan: dosya sıkıştırılamadı (${e.message})`); }
 }
 
-/** Bir çalışma alanı dosyasını açar (yoksa oluşturur). gecici: demo alanı (bkz. SEMA_GECICI). */
-export function openStore(dosya, { gecici = false } = {}) {
-  const db = new DatabaseSync(dosya);
+/** Şema, göçler ve dizinler (CREATE … IF NOT EXISTS, eksik sütunlar). Kurum dosyasında her açılışta, demo alanında şema özeti
+ *  değişince çalışır (bkz. openStore). */
+function semaKur(db, gecici) {
   db.exec(gecici ? SEMA_GECICI : SEMA);
   // Önlem türü (kontrol hiyerarşisi, Aralık 2026): eski dosyalara sütun eklenir; eski kayıtlarda boş kalır.
   for (const tablo of ['dof', 'onlem']) {
@@ -200,6 +201,31 @@ export function openStore(dosya, { gecici = false } = {}) {
     db.exec(`CREATE VIEW IF NOT EXISTS bildirim_ay AS SELECT ${AY_SQL('')} AS ay, sum(tur = 'ramak_kala') AS ramak_kala,
       sum(tur = 'bulgu' AND etiket LIKE '%isg%') AS isg_bulgu, sum(tur = 'bulgu' AND etiket LIKE '%5s%') AS bes_s FROM bildirim WHERE ayni_olay IS NULL GROUP BY 1`);
   } else buyukVeriHazirla(db);
+}
+
+// Demo alanı bağlantı ayarları (her açılışta; dosyada kalıcı değiller). Yük testi (25 Aralık 2026, Zimmet'te ölçüldü, aynı
+// desen): okuma işletim sisteminin sayfa önbelleğinden bellek eşlemesiyle (mmap) yapılır, SQLite'ın kendi sayfa önbelleği
+// küçük tutulur. Varsayılanda her açık alan dosyasının kopyasını kendi önbelleğinde de tutuyordu (aynı sayfa iki kez
+// bellekte); 384 MB kap sınırında işletim sisteminin önbelleğinden düşen sayfa yeniden açılışta diskten, sayfa sayfa
+// (4 KB'lık ayrı okumalar) okunuyor ve olay döngüsünü blokluyordu. mmap'te eksik sayfa komşularıyla birlikte tek okumada gelir.
+const AYAR_GECICI = 'PRAGMA journal_mode = TRUNCATE; PRAGMA synchronous = OFF; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA cache_size = -64; PRAGMA mmap_size = 8388608;';
+// Şeması güncel demo alanında şema ve göçler atlanır (Zimmet'teki çözüm, 15 Aralık 2026): yük testi profilinde demo alanını
+// yeniden açmak işlemcinin %24'üydü; her açılışta 30'u aşkın "CREATE … IF NOT EXISTS" ve 12 "PRAGMA table_info" yeniden
+// derleniyordu. Dosyanın hangi şemayla kurulduğu PRAGMA user_version'da durur; değer şema ve göç kodunun özetidir (şema
+// değişince elle artırılması gerekmez). Kurum dosyası her açılışta tam yoldan geçer (sunucu başına bir kez açılır).
+export const SEMA_OZETI = createHash('sha256').update(SEMA + BUYUK_VERI + semaKur.toString() + buyukVeriHazirla.toString()).digest().readUInt32BE(0) >>> 1 || 1;
+
+/** Bir çalışma alanı dosyasını açar (yoksa oluşturur). gecici: demo alanı (bkz. AYAR_GECICI). */
+export function openStore(dosya, { gecici = false } = {}) {
+  const db = new DatabaseSync(dosya);
+  if (!gecici) semaKur(db, false);
+  else {
+    db.exec(AYAR_GECICI);
+    if (db.prepare('PRAGMA user_version').get().user_version !== SEMA_OZETI) {
+      semaKur(db, true);
+      db.exec(`PRAGMA user_version = ${SEMA_OZETI}`);
+    }
+  }
   const hazir = new Map();
   /** Hazırlanmış sorgular önbelleklenir (aynı SQL tekrar derlenmez). */
   const q = (sql) => {
