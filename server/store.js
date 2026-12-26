@@ -208,7 +208,10 @@ function semaKur(db, gecici) {
 // küçük tutulur. Varsayılanda her açık alan dosyasının kopyasını kendi önbelleğinde de tutuyordu (aynı sayfa iki kez
 // bellekte); 384 MB kap sınırında işletim sisteminin önbelleğinden düşen sayfa yeniden açılışta diskten, sayfa sayfa
 // (4 KB'lık ayrı okumalar) okunuyor ve olay döngüsünü blokluyordu. mmap'te eksik sayfa komşularıyla birlikte tek okumada gelir.
-const AYAR_GECICI = 'PRAGMA journal_mode = TRUNCATE; PRAGMA synchronous = OFF; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA cache_size = -64; PRAGMA mmap_size = 8388608;';
+// Yeni demo dosyası 1 KB'lık sayfalarla kurulur (page_size yalnız boş dosyada etkili; Zimmet 0.7.2'de ~372 → ~268 KB, ekran
+// sorguları aynı hızda). 26 Aralık 2026 gece yük testi: Kalkan tek kipte disk beklemesi %19 (sınır %15); açık 300 alan ve
+// 1000 ziyaretçinin dosya sayfaları 384 MB kaba sığmadı, düşen sayfalar yeniden açılışta diskten okundu.
+const AYAR_GECICI = 'PRAGMA page_size = 1024; PRAGMA journal_mode = TRUNCATE; PRAGMA synchronous = OFF; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA cache_size = -64; PRAGMA mmap_size = 8388608;';
 // Şeması güncel demo alanında şema ve göçler atlanır (Zimmet'teki çözüm, 15 Aralık 2026): yük testi profilinde demo alanını
 // yeniden açmak işlemcinin %24'üydü; her açılışta 30'u aşkın "CREATE … IF NOT EXISTS" ve 12 "PRAGMA table_info" yeniden
 // derleniyordu. Dosyanın hangi şemayla kurulduğu PRAGMA user_version'da durur; değer şema ve göç kodunun özetidir (şema

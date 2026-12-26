@@ -30,6 +30,8 @@ test('demo alanı okumayı işletim sisteminin önbelleğinden yapar; kurum dosy
     assert.equal(demo.db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1, 'şema atlansa da bağlantı ayarları her açılışta');
     assert.equal(kurum.db.prepare('PRAGMA mmap_size').get().mmap_size, 0, 'kurum dosyası mmap kullanmaz');
     assert.equal(kurum.db.prepare('PRAGMA cache_size').get().cache_size, -2000, 'kurum dosyası varsayılan önbellekte');
+    assert.equal(demo.db.prepare('PRAGMA page_size').get().page_size, 1024, 'yeni demo dosyası 1 KB sayfalı (küçük dosya, az disk sayfası)');
+    assert.equal(kurum.db.prepare('PRAGMA page_size').get().page_size, 4096, 'kurum dosyası varsayılan sayfa boyutunda');
   } finally { alanlar.kapat(); kurum.close(); rmSync(d, { recursive: true, force: true }); }
 });
 
@@ -71,7 +73,7 @@ test('önbellek doluyken diskten açılan alan, az önce açıldığı için kap
   } finally { alanlar.kapat(); rmSync(d, { recursive: true, force: true }); }
 });
 
-// Bütçe: bellek tavanındaki (ACIK_TAVAN 300) açık alanlar kap sınırının (384 MB) en çok %40'ı; kalanı Node ve etkin alanların
+// Bütçe: bellek tavanındaki (ACIK_TAVAN 200) açık alanlar kap sınırının (384 MB) en çok %40'ı; kalanı Node ve etkin alanların
 // dosya sayfaları içindir. Ölçüm (Node 26, 25 Aralık 2026, uzman ve amir ekranları): alan başına ~0,44 MB. Kalkan'ın demo
 // dosyası küçük (~200 KB), sayfa önbelleğinin payı ~0,04 MB; asıl kazanç şemanın atlanması (açılış 0,71 → 0,14 ms).
 // Ölçüm ayrı süreçte (aynı süreçte serbest kalan bellek yeniden kullanılıp ölçümü sıfırlıyordu).
@@ -122,5 +124,12 @@ test('açık demo alanı başına bellek bütçeyi aşmaz (ekranlar açıldıkta
     assert.ok(alanBasina <= varsayilanda + 0.02, 'demo bağlantısı SQLite varsayılanından fazla bellek kullanmamalı');
     if (Number(process.versions.node.split('.')[0]) >= 26) assert.ok(alanBasina <= ALAN_BASINA_MB, `açık alan başına ${alanBasina.toFixed(2)} MB (bütçe ${ALAN_BASINA_MB} MB)`);
     assert.ok((acikEnCok(1000) - 1) * ALAN_BASINA_MB <= KAP_MB * 0.4, 'bellek tavanı × alan başına bütçe kap sınırının %40\'ını aşıyor');
+    // Dosya sayfaları da bütçede (26 Aralık 2026 gece yük testi: 301 açık alanda anon 223 MB + dosya sayfaları 179 MB > 384 MB,
+    // disk beklemesi %19). Açık alanların dosyaları işletim sisteminin önbelleğinde kalmalı: tavan × (alan belleği + dosya)
+    // kap sınırının yarısını aşmaz; kalanı Node, bağlantılar ve yeni açılan alanlar içindir. Eski kodda (300 × (0,5 + 0,2) =
+    // 210 MB > 192 MB) kırmızı.
+    const dosyaMb = statSync(join(d, 'demo', `${kimlikler[0]}.db`)).size / 1048576;
+    assert.ok((acikEnCok(1000) - 1) * (ALAN_BASINA_MB + dosyaMb) <= KAP_MB * 0.5,
+      `bellek tavanı × (alan ${ALAN_BASINA_MB} MB + dosya ${dosyaMb.toFixed(2)} MB) kap sınırının yarısını aşıyor`);
   } finally { alanlar.kapat(); rmSync(d, { recursive: true, force: true }); }
 });

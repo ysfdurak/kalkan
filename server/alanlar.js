@@ -17,9 +17,13 @@ const KIMLIK = /^[A-Za-z0-9_-]{22}$/;
 // aynı nedenle 200'e çıkarılmıştı). Yük testi: 40 → p95 73 ms, 100 → 18 ms.
 // Bellek hesabı: alan başına 0,22–0,26 MB (Kalkan, yerel ölçüm: 400 alan açıp sorgu) ile 0,45–0,6 MB (Zimmet ölçümü);
 // hesapta üst değer 0,6 MB. Yük testinde 100 açık alanla en çok 147–193 MB; DEMO_MAX 200 → +100 × 0,6 = +60 MB ≈ 255 MB
-// (384 MB kap sınırının %66'sı). Tavan 300 alan: ≈ 313 MB (%82). DEMO_MAX tavandan büyük verilirse açık alan tavanda kalır
-// (açılışta günlüğe yazılır; kap sınırı da büyütülmeli). Koruma: tests/alanlar.test.js.
-export const ACIK_TAVAN = 300;
+// (384 MB kap sınırının %66'sı). DEMO_MAX tavandan büyük verilirse açık alan tavanda kalır (açılışta günlüğe yazılır; kap
+// sınırı da büyütülmeli). Koruma: tests/alanlar.test.js, tests/alan-bellek.test.js.
+// Tavan 300 → 200 (26 Aralık 2026): hesap yalnız açık alanların anonim belleğini sayıyordu. Gece yük testinde (DEMO_MAX 5000,
+// 1000 ziyaretçi) 301 açık alanla anon bellek 223 MB, demo dosyalarının sayfaları 179 MB oldu: 384 MB'ı aşınca dosya
+// sayfaları önbellekten düştü, yeniden açılan alan diskten okundu (disk beklemesi %19, olay döngüsü 432 ms). Bütçe dosya
+// sayfalarını da sayar: Zimmet 200 alanla aynı kapta yeşil. Canlıda DEMO_MAX 200: değişmez, hepsi bellekte.
+export const ACIK_TAVAN = 200;
 /** Bellekte açık tutulacak alan sayısı: DEMO_MAX kadar demo alanı + vitrin, en çok ACIK_TAVAN + vitrin. */
 export const acikEnCok = (demoMax) => Math.min(Math.max(1, Number(demoMax) || 1), ACIK_TAVAN) + 1;
 // Kullanımdaki alan kapatılmaz (yük testi, Aralık 2026): alanı almış bir istek gövdesini okurken (await) alan kapanırsa
