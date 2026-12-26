@@ -26,6 +26,11 @@ export function loadConfig(env = process.env) {
   } catch {
     errors.push('APP_URL geçerli bir adres olmalı (ör. https://kalkan.ysfdurak.com/).');
   }
+  // Kip açıkça yazılır (26 Aralık 2026): eskiden ayar yoksa demo açılırdı; elle kurulumda unutulan ayar uygulamayı girişsiz
+  // açardı. Artık ayarsız başlamaz. Aşağıdaki denetimler eskisi gibi hesaplanır ki tek hata yerine hepsi birden görünsün.
+  if (env.DEMO_MODE !== 'true' && env.DEMO_MODE !== 'false') {
+    errors.push('DEMO_MODE yazılmamış. Örnek veriyle denemek için: npm run demo (ya da DEMO_MODE=true). Kurum kurulumu için: DEMO_MODE=false. Ayar unutulunca uygulama girişsiz açılmasın diye varsayılan yok.');
+  }
   const demo = env.DEMO_MODE !== 'false';
   const yukTestiAnahtari = String(env.YUK_TESTI_ANAHTARI || '').trim() || null;
   if (yukTestiAnahtari && !/^[A-Za-z0-9_-]{32,128}$/.test(yukTestiAnahtari)) errors.push('YUK_TESTI_ANAHTARI: en az 32 harf/rakam/tire olmalı (üretmek için: openssl rand -hex 32).');

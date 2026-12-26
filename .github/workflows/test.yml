@@ -45,11 +45,11 @@ jobs:
       - name: Ekran testleri (sayılar, geçersiz giriş, boş form, rastgele kullanım, telefon düzeni)
         run: |
           python3 -m playwright install --with-deps chromium
-          DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ DAKIKALIK_ISTEK=5000 DEMO_PER_IP_HOUR=100 npm start > ekran.log 2>&1 &
+          DEMO_MODE=true DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ DAKIKALIK_ISTEK=5000 DEMO_PER_IP_HOUR=100 npm start > ekran.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
           # Zaman matrisi: saati değiştirilebilir sunucuyla (tests/ekran/zaman-sunucu.js) saate bağlı ekranlar 38 anda
-          DATA_DIR=./tmp/zaman PORT=8083 APP_URL=http://localhost:8083/ DAKIKALIK_ISTEK=5000 DEMO_PER_IP_HOUR=100 node tests/ekran/zaman-sunucu.js > zaman.log 2>&1 &
+          DEMO_MODE=true DATA_DIR=./tmp/zaman PORT=8083 APP_URL=http://localhost:8083/ DAKIKALIK_ISTEK=5000 DEMO_PER_IP_HOUR=100 node tests/ekran/zaman-sunucu.js > zaman.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8083/healthz && break; sleep 1; done
           python3 tests/ekran/zaman_matrisi.py --adres http://localhost:8083/ --ayar tests/ekran/ekran.json
           python3 tests/tarayici/duzeltme_test.py "$(which google-chrome)" http://localhost:8082/   # yanlış işlemin geri alınması (KAL-05)

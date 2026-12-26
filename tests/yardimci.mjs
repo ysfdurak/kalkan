@@ -36,7 +36,7 @@ export const ramakKala = { tur: 'ramak_kala', kategori: 'kayma', bolge: 'TP', ac
 export const kod = (fn) => { try { fn(); } catch (e) { return e.kod; } return 'kabul'; };
 
 export async function sunucu(env, { simdi } = {}) {
-  const config = loadConfig({ DATA_DIR: env.DATA_DIR ?? mkdtempSync(join(tmpdir(), 'kalkan-t18-')), APP_URL: 'http://127.0.0.1/', DAKIKALIK_ISTEK: '5000', DEMO_PER_IP_HOUR: '50', ...env });
+  const config = loadConfig({ DEMO_MODE: 'true', DATA_DIR: env.DATA_DIR ?? mkdtempSync(join(tmpdir(), 'kalkan-t18-')), APP_URL: 'http://127.0.0.1/', DAKIKALIK_ISTEK: '5000', DEMO_PER_IP_HOUR: '50', ...env });
   assert.deepEqual(config.errors, []);
   const giden = [];
   const app = createApp({ config, ...(simdi ? { simdi } : {}), fetchFn: async (_u, o) => { giden.push(String(o.body)); return new Response(null, { status: 204 }); } });
