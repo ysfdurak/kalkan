@@ -361,6 +361,29 @@ sayfanın kendi dosyalarını saklar.
 
 > 🧪 **Burada bir test daha yapalım:** gerçek Android telefonda uçak kipinde QR okutmak.
 
+## 9g. Kip açıkça yazılır: varsayılan yok (26 Aralık 2026)
+
+**Sorun.** Kalkan iki kipte çalışır: demo (giriş yok, her ziyaretçiye örnek verili alan) ve kurum (giriş var, gerçek veri). Hangisinde açılacağını `DEMO_MODE` söyler. Kod "`false` yazmıyorsa demo" diyordu. Kurum kiti `false` yazdığı için kitle kurulan yerde sorun yoktu; ama depoyu elle kuran biri ayarı unutursa uygulama **girişsiz** açılır, gerçek veri şifresiz bir ekrana girilirdi. Hata vermediği için de fark edilmezdi.
+
+**Karar.** Varsayılan kaldırıldı. `DEMO_MODE` `true` ya da `false` değilse sunucu başlamaz ve ne yazılacağını söyler.
+
+| Seçenek | Ayar unutulursa | Neden seçilmedi / seçildi |
+| --- | --- | --- |
+| Varsayılan demo (eski) | Girişsiz açılır, kimse fark etmez | Sessiz ve güvensiz |
+| Varsayılan kurum | Kurum kipinde açılmaya çalışır; `BILDIRIM_KODU` yoksa durur | Depoyu deneyen meraklı da "kurum" hatası görür, nedenini anlamaz |
+| **Varsayılan yok (seçilen)** | Başlamaz, iki seçeneği de söyler | Hata o gün düzeltilir; hangi kipin istendiği hiç tahmin edilmez |
+
+**Bedeli ve karşılığı.** `npm start` artık tek başına açılmaz. Depoyu indirip deneyen kişi için `npm run demo` eklendi: `node server/index.js --demo`. Bayrak yalnız `DEMO_MODE` hiç yazılmamışsa `true` sayar; yazılı bir değeri ezmez. Ortam değişkeni yerine bayrak seçildi çünkü `DEMO_MODE=true npm start` yazımı Windows komut satırında çalışmaz.
+
+**Portföy sunucusu nasıl etkilenmedi.** Sunucudaki ayar dosyası (`.env`) elle tutulur ve güncelleme onu değiştirmez. Kip bu yüzden `deploy/docker-compose.ortak.yml` içine yazıldı. Docker Compose'ta `environment:` altındaki değer `env_file:` ile gelen değerin **üstüne geçer**; yani `.env` ne derse desin portföy sunucusu demo açılır ve bu satır kodla aynı commit'te gelir. Kurum kiti bu dosyadaki ortam ayarlarını almaz (yalnız bellek tavanı kalır), kendi `.env`'i `false` yazar.
+
+**Nerede.** `server/config.js` (denetim), `server/index.js` (`--demo`), `deploy/docker-compose.ortak.yml`, `package.json` (`demo`, `start:dev`), iş akışlarında sunucuyu başlatan satırlar.
+
+**Test.** `tests/kip.test.js`: kip yokken ve tanınmayan değerlerde (`evet`, `TRUE`, `1`) hata; sunucu gerçekten çıkış kodu 1 ile duruyor; dağıtım dosyası, demo komutu ve iş akışları kipi yazıyor. Denetim silinince üç testten ikisi kırmızı oluyor (denendi).
+
+- 🧪 **Burada bir test daha yapalım:** sunucuda güncelleme kurulduktan sonra `docker exec kalkan printenv DEMO_MODE` → `true`. `.env`'de satır hiç olmasa da böyle çıkmalı.
+- 💡 **Şöyle daha iyi olur:** yeni bir kip ya da "kapalıysa güvensiz" bir ayar eklenirken aynı soru sorulur: ayar unutulursa ne olur? Cevap "sessizce açık kalır" ise varsayılan konmaz.
+
 ## 10. Mülakat soruları
 
 **S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
@@ -391,6 +414,8 @@ Kıyas sorusu: **Bir İSG denetçisi DÖF listene bakınca ilk neyi sorar?** "Bu
 her DÖF'ün türü var; yüksek risk yalnız talimat ya da KKD ile düşürülürse uyarı çıkar, çünkü 6331 md. 5 toplu
 korunmayı kişisel korunmadan önce ister.
 
+- **Bir ayarın varsayılanını neden kaldırdınız?** Kip ayarı unutulunca uygulama girişsiz açılıyordu ve hata vermiyordu. "Güvenli varsayılan" (kurum) da yanlış kipte açılmaya çalışıp anlaşılmaz bir hata verirdi. Varsayılanı kaldırınca unutulan ayar o gün, ne yazılacağını söyleyen bir iletiyle ortaya çıkıyor; ilk kez deneyen için de `npm run demo` var (9g).
+
 ## 11. Kendini test et
 
 <details><summary>1. Bir risk O=0,5, F=6, Ş=40. Puanı ve sınıfı?</summary>120, önemli (70–200).</details>
@@ -415,6 +440,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2026-12-26 | – | Kip açıkça yazılır: `DEMO_MODE` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 9g). |
 | 2026-12-24 | 0.8.0 | Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (157 → 44 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | 0.8.0 | KAL-07: risk kaydı düzeltme ve "artık geçerli değil"; KAL-06: bildirim sayfası bağlantı yokken açılır (`web/sw.js`); KAL-09: üst çubukta "Rol:" kırılmaz (bkz. 9f). |
 | 2026-12-24 | 0.7.0 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |

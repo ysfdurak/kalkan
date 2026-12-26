@@ -147,7 +147,7 @@ Yük testi 100 eşzamanlı ziyaretçide %4 HTTP 500 (`database is not open`) bul
 
 ```bash
 export ANAHTAR=$(openssl rand -hex 32)
-YUK_TESTI_ANAHTARI=$ANAHTAR DEMO_MAX=1000 PORT=8095 APP_URL=http://127.0.0.1:8095/ node --max-old-space-size=192 server/index.js &
+DEMO_MODE=true YUK_TESTI_ANAHTARI=$ANAHTAR DEMO_MAX=1000 PORT=8095 APP_URL=http://127.0.0.1:8095/ node --max-old-space-size=192 server/index.js &
 python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --adres http://127.0.0.1:8095/ --senaryo tests/yuk/senaryo.py \
   --kullanici 15 --sure 120 --anahtar $ANAHTAR --har 'tmp/yuk-{rol}.har'
 node ../ysfdurak.com/sablonlar/kurum-paketi/yuk/oynat.mjs --har tmp/yuk-calisan.har:8,tmp/yuk-amir.har:3,tmp/yuk-uzman.har:1,tmp/yuk-mudur.har:1 --adres http://127.0.0.1:8095/ \

@@ -10,7 +10,7 @@ import { loadConfig } from '../server/config.js';
 import { createApp, geriBildirimMeta } from '../server/app.js';
 
 async function sayfa(env, yollar) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'kalkan-gb-')), APP_URL: 'http://127.0.0.1/', ...env });
+  const config = loadConfig({ DEMO_MODE: 'true', DATA_DIR: mkdtempSync(join(tmpdir(), 'kalkan-gb-')), APP_URL: 'http://127.0.0.1/', ...env });
   assert.deepEqual(config.errors, []);
   const app = createApp({ config });
   const srv = createServer(app.handle);

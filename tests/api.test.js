@@ -14,7 +14,7 @@ const MCP_ANAHTAR = 'k'.repeat(40);
 
 async function sunucu(env) {
   const dataDir = mkdtempSync(join(tmpdir(), 'kalkan-api-'));
-  const config = loadConfig({ DATA_DIR: dataDir, APP_URL: 'http://127.0.0.1/', ...env });
+  const config = loadConfig({ DEMO_MODE: 'true', DATA_DIR: dataDir, APP_URL: 'http://127.0.0.1/', ...env });
   assert.deepEqual(config.errors, []);
   const app = createApp({ config });
   if (app.kurumStore) demoKatalogu(app.kurumStore);

@@ -39,9 +39,12 @@ Node.js 22.13 ya da üstü gerekir.
 
 ```bash
 npm install
-npm run start:dev      # http://localhost:8080 → "Deneme alanını aç"
+npm run demo           # örnek veriyle açar: http://localhost:8080 → "Deneme alanını aç"
+npm run start:dev      # geliştirirken: aynısı, gevşek istek sınırlarıyla (macOS/Linux)
 npm test               # kurallar, sentetik veri, API, MCP
 ```
+
+`npm start` tek başına açılmaz: uygulama hangi kipte çalışacağının (`DEMO_MODE=true` demo, `DEMO_MODE=false` kurum) açıkça yazılmasını ister. Varsayılan yok; unutulan bir ayar uygulamayı girişsiz açmasın diye.
 
 Kurum kurulumu (gerçek veri, giriş, fotoğraf): [docs/SUNUCU_KURULUMU.md](docs/SUNUCU_KURULUMU.md). MCP: [docs/MCP.md](docs/MCP.md).
 
