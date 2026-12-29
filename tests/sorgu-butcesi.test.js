@@ -81,7 +81,7 @@ const UCLAR = {
   'GET /api/riskler/:id': (o) => o.iste('uzman', '/api/riskler/R-01'),
   'GET /api/dof': (o) => o.iste('uzman', '/api/dof'),
   'GET /api/dof/:id': (o) => o.iste('uzman', `/api/dof/${o.dof}`),
-  'POST /api/dof': (o) => o.iste('uzman', '/api/dof', { risk: 'R-01', aciklama: 'Rampa 3 yaya bariyeri ve zemin işareti yenilenecek.', onlemTuru: 'muhendislik', sorumlu: 'K-SKARA', termin: '2027-01-15' }),
+  'POST /api/dof': (o) => o.iste('uzman', '/api/dof', { risk: 'R-01', aciklama: 'Rampa 3 yaya bariyeri ve zemin işareti yenilenecek.', onlemTuru: 'muhendislik', sorumlu: 'K-SKARA', termin: '2099-01-15' }),
   'GET /api/kontroller': (o) => o.iste('uzman', '/api/kontroller'),
   'GET /api/duzeltmeler': (o) => o.iste('uzman', '/api/duzeltmeler'),
   'GET /api/denetim': (o) => o.iste('uzman', '/api/denetim?limit=150'),
