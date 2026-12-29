@@ -24,3 +24,10 @@ test('metin olmayan ve boş dosya anlaşılır iletiyle reddedilir', () => {
   assert.throws(() => satirlariOku(Buffer.from([65, 0, 66, 0, 1])), /metin \(CSV\) ya da \.xlsx değil/);
   assert.throws(() => satirlariOku(Buffer.alloc(0)), /boş/);
 });
+
+test('bozuk satır sessiz geçmez: hiçbir satır yazılmaz, satır numarası söylenir (29 Aralık 2026)', () => {
+  const oku = (m) => satirlariOku(Buffer.from(m));
+  assert.throws(() => oku('Kod;Ad;Kısa ad\nA1;"Rampa;R\nA2;Koridor;K\nA3;Ofis;O\n'), /2\. satır.*tırnak/);
+  assert.throws(() => oku('Kod;Ad;Kısa ad\nA1;Rampa;R\nA2;Kori;dor;K\nA3;Ofis;O\n'), (e) => e.ayrinti?.[0]?.satir === 3);
+  assert.equal(oku('Kod;Ad;Kısa ad\nA1;Rampa\nA2;Koridor\nA3;Ofis;O\n').length, 4, 'boş son sütunu yazılmamış satır sağlamdır');
+});

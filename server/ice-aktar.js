@@ -8,7 +8,7 @@
 import { inflateRawSync } from 'node:zlib';
 import { KONTROL_TURLERI } from '../src/cekirdek/katalog.js';
 import { KuralHatasi } from '../src/cekirdek/kurallar.js';
-import { IceAktarmaHatasi, ayracBul, csvAyristir, metinCoz } from '../src/cekirdek/ice-aktarma.js';
+import { IceAktarmaHatasi, alanSayisiDenetle, kodMetni, metinCoz, satirlariOku as paketSatirlari, yazmaEngeli } from '../src/cekirdek/ice-aktarma.js';
 import { adAnahtari } from '../src/cekirdek/ortak-metin.js';
 
 export const ICE_AKTAR_SINIRI = 2 * 1024 * 1024;
@@ -36,10 +36,25 @@ export function satirlariOku(ham) {
   if (ham[0] === 0xd0 && ham[1] === 0xcf) throw new KuralHatasi('Eski Excel biçimi (.xls) okunmuyor: Excel\'de "Farklı kaydet → Excel Çalışma Kitabı (.xlsx)" ya da "CSV UTF-8" seçin.');
   // Kodlama (UTF-8, UTF-16, Türkçe Excel'in Windows-1254'ü), ayraç ve tırnak kuralı ortak pakette (src/cekirdek/ice-aktarma.js).
   try {
-    const { metin } = metinCoz(ham);
-    return csvAyristir(metin, ayracBul(metin));
+    const { satirlar, ayrac, uyarilar } = paketSatirlari(metinCoz(ham).metin);
+    // "Tek satır hatalıysa hiçbir şey yazılmaz" kuralı okuyucuyu da kapsar (29 Aralık 2026): fazla ayraçla kayan ya da yanlış
+    // yerdeki tırnağın yuttuğu satır sessiz geçmez. Sonunda isteğe bağlı sütunu yazılmamış kısa satır sağlamdır.
+    const bas = satirlar.findIndex((s) => s.some((h) => h.trim()));
+    if (bas < 0) return satirlar;
+    const d = alanSayisiDenetle(satirlar, bas, ayrac);
+    const sorunlu = (yazmaEngeli({ ...d, uyarilar: [...uyarilar, ...d.uyarilar] })?.satirlar ?? []).filter((x) => x.neden !== 'dolduruldu');
+    if (sorunlu.length) {
+      const hatalar = sorunlu.map((x) => ({ satir: x.satir, hata: kodMetni(x.neden) }));
+      throw new KuralHatasi(`${hatalar.length} satır hatalı; hiçbir satır yazılmadı. ${hatalar.slice(0, 5).map((x) => `${x.satir}. satır: ${x.hata}`).join(' ')}`, { ayrinti: hatalar });
+    }
+    return satirlar;
   } catch (err) {
-    if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.kod === 'bos' ? 'Dosya boş.' : 'Dosya metin (CSV) ya da .xlsx değil.');
+    if (err instanceof IceAktarmaHatasi) {
+      if (['kapanmayan-tirnak', 'baslik-uyusmuyor', 'kodlama'].includes(err.kod)) {
+        throw new KuralHatasi(`${err.ayrinti.dosyaSatiri ? `${err.ayrinti.dosyaSatiri}. satır: ` : ''}${kodMetni(err.kod)} Hiçbir satır yazılmadı.`);
+      }
+      throw new KuralHatasi(err.kod === 'bos' ? 'Dosya boş.' : 'Dosya metin (CSV) ya da .xlsx değil.');
+    }
     throw err;
   }
 }
