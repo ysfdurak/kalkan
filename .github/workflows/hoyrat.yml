@@ -10,7 +10,7 @@ permissions:
 jobs:
   hoyrat:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Kur
-        run: npm ci && pip install playwright==1.* && python3 -m playwright install --with-deps chromium
+        run: npm ci && pip install playwright==1.* && python3 -m playwright install chromium
       - name: Demo kipinde ekranlar
         if: matrix.bolum != 'dosya'
         run: |
