@@ -126,6 +126,9 @@ textarea { min-height: 84px; resize: vertical; }
 
 /* Rozetler */
 .rozet { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px; font-size: .8rem; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+/* Liste satırındaki uzun rozet ("Kapandı · 30. gün fotoğrafı bekleniyor") alt satıra kırılır; geniş yazı tipli telefonda
+   360 px + %125 yazıda satırı 35 px taşırıyordu (gece ajanı, 30 Aralık 2026). Tabloda tek satır kalır. */
+li .rozet { white-space: normal; max-width: 100%; }
 .rozet.r { color: #fff; }
 .rozet.r.tolerans_yok { background: var(--c-tolerans_yok); }
 .rozet.r.esasli { background: var(--c-esasli); }
