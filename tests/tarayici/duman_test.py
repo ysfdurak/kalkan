@@ -34,6 +34,14 @@ with sync_playwright() as p:
             if yol == "#/masa":
                 assert sayfa.evaluate("[...document.querySelectorAll('main li')].some(li => li.innerText.includes('Doğrulama bekliyor') && li.querySelector('.foto-sira img'))"), f"{ad}: onay bekleyen DÖF'te kanıt fotoğrafı yok"
             sayfa.screenshot(path=str(cikti / f"{rol}-{ad}.png"), full_page=False)
+        # "İçeriğe geç" (31 Aralık 2026): klavyeyle basınca "Bulunamadı" ekranı açılıyor, yarım bildirim gidiyordu. Son rol çalışan, ekran #/bildir.
+        sayfa.locator("main textarea").first.fill("Rampa 2'de yarım kalan bildirim")
+        sayfa.locator("a.atla").focus()
+        sayfa.keyboard.press("Enter")
+        sayfa.wait_for_timeout(500)
+        assert "Ramak kala" in sayfa.locator("main h1").first.inner_text() and sayfa.url.endswith("#/bildir"), f"{ad}: İçeriğe geç ekrandan çıkardı: {sayfa.url}"
+        assert sayfa.locator("main textarea").first.input_value() == "Rampa 2'de yarım kalan bildirim", f"{ad}: İçeriğe geç yarım bildirimi sildi"
+        assert sayfa.evaluate("document.activeElement.id") == "icerik", f"{ad}: İçeriğe geç odağı taşımadı"
         sayfa.evaluate("() => fetch('api/rol', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({rol: 'uzman'})})")
         # Kıyas (Aralık 2026): DÖF açarken önlem türü (kontrol hiyerarşisi) zorunlu, listede rozet olarak görünür
         if ad == "masaustu":
