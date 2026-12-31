@@ -1,0 +1,286 @@
+{
+ "_aciklama": "Bozma testi (ysfdurak.com/araclar/bozma): her satır bir iş kuralı; kural bozulunca testler kırmızı olmalı.",
+ "komut": "npm test",
+ "hizli": "node --disable-warning=ExperimentalWarning --test tests/kural-sinirlari.test.js tests/kurallar.test.js tests/yontem.test.js",
+ "rastgele": {
+  "kaynak": [
+   "src/cekirdek/kurallar.js",
+   "server/servis.js"
+  ]
+ },
+ "kurallar": [
+  {
+   "id": "ramak-esik",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  ramakKalaEsik: 3,",
+   "yeni": "  ramakKalaEsik: 4,",
+   "kural": "90 günde 3 ramak kala, olasılığı yükselt uyarısı verir"
+  },
+  {
+   "id": "ramak-gun",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  ramakKalaGun: 90,",
+   "yeni": "  ramakKalaGun: 60,",
+   "kural": "Ramak kala penceresi 90 gün"
+  },
+  {
+   "id": "dof-geri-gun",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  dofGeriGun: 30,",
+   "yeni": "  dofGeriGun: 20,",
+   "kural": "Kapanan DÖF'ün konusu 30 gün içinde gelirse yeniden açılır"
+  },
+  {
+   "id": "yeniden-kontrol",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  yenidenKontrolGun: 30,",
+   "yeni": "  yenidenKontrolGun: 45,",
+   "kural": "Kalıcılık fotoğrafı 30 gün sonra istenir"
+  },
+  {
+   "id": "dayanak-gun",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  dayanakGun: 90,",
+   "yeni": "  dayanakGun: 95,",
+   "kural": "Puan düşüşünün dayanağı en çok 90 günlük"
+  },
+  {
+   "id": "kontrol-uyari",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  kontrolUyariGun: 30,",
+   "yeni": "  kontrolUyariGun: 25,",
+   "kural": "Periyodik kontrole 30 gün kala yaklaşıyor"
+  },
+  {
+   "id": "tolerans-termin",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  toleransYokTerminGun: 7,",
+   "yeni": "  toleransYokTerminGun: 9,",
+   "kural": "Tolerans gösterilemez riske 7 günden uzak termin gerekçe ister"
+  },
+  {
+   "id": "esasli-termin",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  esasliTerminGun: 90,",
+   "yeni": "  esasliTerminGun: 100,",
+   "kural": "Esaslı riske 90 günden uzak termin uyarır"
+  },
+  {
+   "id": "termin-sinir",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (gun <= ayar.toleransYokTerminGun) return null;",
+   "yeni": "if (gun < ayar.toleransYokTerminGun) return null;",
+   "kural": "Tam 7. gün uyarı vermez"
+  },
+  {
+   "id": "esasli-sinir",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (gun <= ayar.esasliTerminGun) return null;",
+   "yeni": "if (gun < ayar.esasliTerminGun) return null;",
+   "kural": "Tam 90. gün uyarı vermez"
+  },
+  {
+   "id": "uygunsuzken-dusus",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "['uygunsuz', 'gecti'].includes(k.durum.durum));",
+   "yeni": "['uygunsuz'].includes(k.durum.durum));",
+   "kural": "Kontrolün süresi geçmişken puan düşürülemez"
+  },
+  {
+   "id": "dof-kapali-sart",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "const dofTamam = dof && dof.durum === 'kapandi';",
+   "yeni": "const dofTamam = !!dof;",
+   "kural": "Puan yalnız kapanmış DÖF'le düşer"
+  },
+  {
+   "id": "dayanak-bir-kez",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "dof.sonDayanak >= dof.kapanis)",
+   "yeni": "dof.sonDayanak > dof.kapanis)",
+   "kural": "Aynı kapanış ikinci kez dayanak olamaz (aynı an dahil)"
+  },
+  {
+   "id": "dayanak-eski",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "Math.max(dof.kapanis, dof.kalicilik_tarih ?? 0)) > ayar.dayanakGun)",
+   "yeni": "Math.max(dof.kapanis, dof.kalicilik_tarih ?? 0)) >= ayar.dayanakGun)",
+   "kural": "90. gündeki DÖF hâlâ dayanak olur"
+  },
+  {
+   "id": "dayanak-kalicilik",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "Math.max(dof.kapanis, dof.kalicilik_tarih ?? 0)",
+   "yeni": "dof.kapanis",
+   "kural": "Kalıcılık fotoğrafı DÖF'ün dayanak süresini yeniler"
+  },
+  {
+   "id": "onlem-90",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (gunFarki(simdi, t) > ayar.dayanakGun)",
+   "yeni": "if (gunFarki(simdi, t) >= ayar.dayanakGun)",
+   "kural": "90. gündeki önlem kaydı geçerli"
+  },
+  {
+   "id": "onlem-bugun",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (gunFarki(t, simdi) > 0) throw new KuralHatasi('Henüz",
+   "yeni": "if (gunFarki(t, simdi) >= 0) throw new KuralHatasi('Henüz",
+   "kural": "Bugün uygulanan önlem kabul edilir"
+  },
+  {
+   "id": "hiyerarsi-200",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (eskiR >= 200 && t.sira >= 4)",
+   "yeni": "if (eskiR > 200 && t.sira >= 4)",
+   "kural": "R=200 esaslıdır: yalnız idari/KKD önlemde uyarır"
+  },
+  {
+   "id": "hiyerarsi-idari",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "t.sira >= 4)",
+   "yeni": "t.sira >= 5)",
+   "kural": "İdari önlem de hiyerarşi uyarısı verir"
+  },
+  {
+   "id": "siddet-idari",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (t.kod === 'idari' && yeni[2] < eski[2])",
+   "yeni": "if (t.kod === 'idari' && yeni[2] < 0)",
+   "kural": "İdari önlemle şiddet düşüşü uyarır"
+  },
+  {
+   "id": "amir-kapatamaz",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "['dogrulama', 'kapandi', ['uzman']]",
+   "yeni": "['dogrulama', 'kapandi', ['uzman', 'amir']]",
+   "kural": "Amir DÖF'ü kapatamaz"
+  },
+  {
+   "id": "amir-geri-ceviremez",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "['dogrulama', 'yapiliyor', ['uzman']]",
+   "yeni": "['dogrulama', 'yapiliyor', ['uzman', 'amir']]",
+   "kural": "Doğrulamadan geri çevirmek uzmanındır"
+  },
+  {
+   "id": "iptal-geri-uzman",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "['iptal', 'yapiliyor', ['uzman']]",
+   "yeni": "['iptal', 'yapiliyor', ['uzman', 'amir']]",
+   "kural": "Yanlış iptali yalnız uzman geri alır"
+  },
+  {
+   "id": "foto-sart",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (hedef === 'dogrulama' && !(ek.sonraFotoSayisi > 0))",
+   "yeni": "if (false)",
+   "kural": "Doğrulamaya fotoğrafsız gidilmez"
+  },
+  {
+   "id": "kontrol-son-gun",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "else if (kalanGun < 0) durum = 'gecti';",
+   "yeni": "else if (kalanGun <= 0) durum = 'gecti';",
+   "kural": "Kontrolün son günü henüz geçmiş sayılmaz"
+  },
+  {
+   "id": "kontrol-30",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "else if (kalanGun <= ayar.kontrolUyariGun)",
+   "yeni": "else if (kalanGun < ayar.kontrolUyariGun)",
+   "kural": "Tam 30 gün kala yaklaşıyor"
+  },
+  {
+   "id": "kontrol-uygunsuz-once",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "if (son.sonuc === 'uygunsuz') durum = 'uygunsuz';\n  else if (kalanGun < 0) durum = 'gecti';",
+   "yeni": "if (kalanGun < 0) durum = 'gecti';\n  else if (son.sonuc === 'uygunsuz') durum = 'uygunsuz';",
+   "kural": "Uygunsuz kontrol, süresi geçse de uygunsuz görünür"
+  },
+  {
+   "id": "kontrol-gelecek",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": ".filter((k) => gunFarki(k.tarih, simdi) <= 0)",
+   "yeni": "",
+   "kural": "Gelecek tarihli kontrol bugünkü durumu değiştirmez"
+  },
+  {
+   "id": "kontrol-ayni-gun",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "(b.sira ?? 0) - (a.sira ?? 0)",
+   "yeni": "(a.sira ?? 0) - (b.sira ?? 0)",
+   "kural": "Aynı güne iki kontrolde sonra girilen geçerli"
+  },
+  {
+   "id": "ay-sonu",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "Math.min(d.getUTCDate(), sonGun)",
+   "yeni": "d.getUTCDate()",
+   "kural": "31 Ocak + 1 ay şubatın son günüdür"
+  },
+  {
+   "id": "oneri-tekrar",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "liste.filter((o) => o.kanitTarih > sonGozden)",
+   "yeni": "liste.filter((o) => o.kanitTarih >= sonGozden)",
+   "kural": "Uzmanın baktığı kanıt yeniden önerilmez (aynı an)"
+  },
+  {
+   "id": "rd-180",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "kalanGun <= 180 ? 'yaklasiyor'",
+   "yeni": "kalanGun < 180 ? 'yaklasiyor'",
+   "kural": "RD geçerliliğine 180 gün kala yaklaşıyor"
+  },
+  {
+   "id": "rd-son-gun",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "durum: kalanGun < 0 ? 'gecti' : kalanGun <= 180",
+   "yeni": "durum: kalanGun <= 0 ? 'gecti' : kalanGun <= 180",
+   "kural": "RD'nin son günü henüz geçmiş sayılmaz"
+  },
+  {
+   "id": "kaza-tatil",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "return !tatil.has(t);",
+   "yeni": "return true;",
+   "kural": "Tatil günü iş günü sayılmaz"
+  },
+  {
+   "id": "kaza-son-gun",
+   "dosya": "src/cekirdek/kurallar.js",
+   "eski": "durum: bildirimTarihi <= sonGun ?",
+   "yeni": "durum: bildirimTarihi < sonGun ?",
+   "kural": "Son gün yapılan bildirim süresindedir"
+  },
+  {
+   "id": "kalicilik-erken",
+   "dosya": "src/cekirdek/katalog.js",
+   "eski": "  kalicilikErkenGun: 7,",
+   "yeni": "  kalicilikErkenGun: 9,",
+   "kural": "Kalıcılık fotoğrafı en çok 7 gün erken eklenir"
+  },
+  {
+   "id": "dof-gorur",
+   "dosya": "server/servis.js",
+   "eski": "oturum?.rol !== 'amir' || benMi(oturum, d.sorumlu)",
+   "yeni": "true",
+   "kural": "Amir yalnız kendine atanan DÖF'ü görür"
+  },
+  {
+   "id": "anonim-saat",
+   "dosya": "server/servis.js",
+   "eski": "anonimMi(b) && oturum?.rol !== 'uzman' && t != null ?",
+   "yeni": "false ?",
+   "kural": "İsimsiz bildirimin tam saati uzman dışına gösterilmez"
+  },
+  {
+   "id": "iptal-kontrol",
+   "dosya": "server/servis.js",
+   "eski": "FROM kontrol WHERE iptal IS NULL`), (k)",
+   "yeni": "FROM kontrol WHERE 1`), (k)",
+   "kural": "Düzeltilen (iptal) kontrol hesaba girmez: ekipman listesi"
+  }
+ ]
+}

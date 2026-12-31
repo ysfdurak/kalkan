@@ -113,6 +113,7 @@ Konteyner sertleştirmesi (compose): salt okunur kök, `/tmp` tmpfs, `cap_drop: 
 | Test dosyası | Neyi korur |
 | --- | --- |
 | `kurallar.test.js` | Fine-Kinney sınırları, kanıtsız düşüşün reddi, DÖF makinesi (amir kapatamaz, fotoğrafsız doğrulama yok), kontrol durumu, önerilerin eşiği ve gözden geçirme sonrası susması |
+| `kural-sinirlari.test.js`, `bozma.json` | Kuralların tam sınırı (90. gün, R = 200, kontrolün son günü). `bozma.json` 39 kuralı listeler; haftalık bozma testi her birini bilerek bozar, testler kırmızı olmalı (ysfdurak.com `araclar/bozma`) |
 | `uretici.test.js` | Altı hikâye deseni veride; aynı tohum aynı veri; kapanmış DÖF penceresinde bağlı bildirim yok (3 farklı gün kaymasıyla); gelecekte kayıt yok |
 | `tarama18.test.js` | Aralık 2026 taraması: anonim bildirenin adı hiçbir kayıtta yok, bugün tarihli kontrol 24 saatin hepsinde sayılır, puan düşürme ve doğrulama kuralları atlanamaz, bildirim sınırı bir telefonu durdurur ötekini durdurmaz |
 | `tarama18-yeniden.test.js`, `tarayici/kuyruk_test.py` | Yeniden denetim: eşzamanlı yükleme sınırı, çizim kodu kanıt sayılmaz, eski sürüm izleri, JPEG sonundaki konum verisi; bekleyen bildirimin metni kaybolmaz ve başkasının adıyla gitmez |
