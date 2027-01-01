@@ -1,6 +1,6 @@
 // Anonim kullanım ölçümü ve geri bildirim düğmesi (ortak servis: olcum.ysfdurak.com; kaynak: ysfdurak.com → sunucu/olcum).
 // Yalnız resmî demo adresinde yüklenir: kurum kurulumları dışarıya hiç istek atmaz.
-// Gönderilenler: ekran adı ("masa", "pano"…), aktif süre, cihaz türü, dil. Bildirim, risk ya da kişi içeriği gönderilmez; çerez yok; DNT/GPC'ye uyar.
+// Gönderilenler: ekran adı ("masa", "pano"…), yapılan işlemin adı ("bildirim gönderdi"), aktif süre, cihaz türü, dil. Bildirim, risk ya da kişi içeriği gönderilmez; çerez yok; DNT/GPC'ye uyar.
 if (location.hostname === 'kalkan.ysfdurak.com') {
   window.olcumKuyruk ||= [];
   const s = document.createElement('script');
@@ -95,6 +95,23 @@ function baglantiHatasi(kayit, sebep, yanit = false) {
   const m = yanit ? (kayit ? YANIT_YAZ : YANIT_OKU) : kayit ? BAGLANTI_YAZ : BAGLANTI_OKU;
   const h = new ApiHatasi(m, 0, 'ag'); h.ag = true; h.cause = sebep; return h;
 }
+/**
+ * Anonim ölçümde sayılan işlemler (1 Ocak 2027): istek başarıyla bitince yalnız adı gider ("islem:bildirim"). Kod, kişi, not ve
+ * gövde gitmez. window.olcumKuyruk yalnız resmî demo adresinde vardır; kurum kurulumunda bu işlev hiçbir şey yapmaz.
+ * Yol listesi sunucudaki uçlarla tests/islem-olcumu.test.js'de karşılaştırılır.
+ */
+const OLCUM_ISLEM = [
+  [/^bildirim$/, 'islem:bildirim'],
+  [/^bildirimler\/[^/]+\/isle$/, 'islem:bildirim_isle'],
+  [/^riskler\/[^/]+\/(?:puan|gozden)$/, 'islem:risk_degerlendir'],
+  [/^dof$/, 'islem:dof_ac'],
+  [/^dof\/[^/]+\/durum$/, 'islem:dof_durum'],
+  [/^kontroller$/, 'islem:kontrol'],
+];
+function olcumIslem(yol) {
+  const ad = OLCUM_ISLEM.find(([k]) => k.test(yol))?.[1];
+  if (ad && window.olcumKuyruk) window.olcumKuyruk.push(['olay', ad]);
+}
 async function api(yol, govde, secenek = {}) {
   const istek = { method: govde === undefined ? 'GET' : 'POST', headers: {}, credentials: 'same-origin' };
   if (govde !== undefined) {
@@ -110,6 +127,7 @@ async function api(yol, govde, secenek = {}) {
     if (veri.kod === 'alan_yok' && !secenek.sessiz) { D.alan = false; location.hash = '#/'; }
     throw new ApiHatasi(veri.hata || 'İstek başarısız oldu.', r.status, veri.kod, veri.ayrinti);
   }
+  if (govde !== undefined) olcumIslem(yol);
   return veri;
 }
 
