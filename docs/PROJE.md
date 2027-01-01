@@ -385,6 +385,23 @@ sayfanın kendi dosyalarını saklar.
 - 🧪 **Burada bir test daha yapalım:** sunucuda güncelleme kurulduktan sonra `docker exec kalkan printenv DEMO_MODE` → `true`. `.env`'de satır hiç olmasa da böyle çıkmalı.
 - 💡 **Şöyle daha iyi olur:** yeni bir kip ya da "kapalıysa güvensiz" bir ayar eklenirken aynı soru sorulur: ayar unutulursa ne olur? Cevap "sessizce açık kalır" ise varsayılan konmaz.
 
+## 9h. Telefonda açılış: sırayla inen betikler (1 Ocak 2027)
+
+**Sorun.** Canlıda gerçek kısıtlamalı ölçüm LCP'yi ~3,2 sn buldu (bütçe 4 sn). Bütçe içinde, ama istek sırası ~600 ms'nin boşa gittiğini gösteriyordu: `ortak-zaman.js` ancak `ortak-arayuz.js` bitince, `app.js` de ancak `ortak-zaman.js` bitince isteniyordu. Yeni bir engelleyen betik eklense bütçe aşılırdı.
+
+**Kök neden.** `<head>`'deki `<meta http-equiv="Content-Security-Policy">` Chrome'un önden tarayıcısını (preload scanner) kapatır. Bu satırdan sonraki her engelleyen `<script src>` bir öncekinin çalışması bitince istenir; `defer` olan `app.js` bile önündeki engelleyen betiği bekler. Yavaş 4G'de her halka bir gidiş-dönüş (~580 ms). Aynı sorun Zimmet'te LCP'yi 5,1 sn'ye çıkarmıştı.
+
+**Karar.** `ortak-arayuz.js` ve `ortak-zaman.js` `defer`; sıra korunur (ikisi de `app.js`'ten önce yazılı, `defer` betikler yazıldıkları sırayla çalışır). İki dosya yalnız `OrtakArayuz` ve `OrtakZaman` nesnelerini tanımlar; sayfaya yazmaz, `document.write` ya da `readyState` kullanmaz, `app.js` onları çalışırken kullanır. CSP meta satırı bilerek duruyor (dosya başka yerden sunulursa korur). Kalkan yalnız Türkçe olduğu için İngilizce ilk boyama sorunu yok. Yerel ölçüm (Lighthouse, gerçek kısıtlama, ikişer ölçüm):
+
+| | LCP | İlk boyama | `app.js` istendi |
+| --- | --- | --- | --- |
+| Önceki hâli | ~3520 ms | ~2120 ms | ~2040 ms |
+| İki betik `defer` | ~2290 ms | ~1480 ms | ~720 ms (HTML'le birlikte) |
+
+**Test.** `tests/acilis.test.js`: `<head>`'de engelleyen betik yok (gerekçeli istisna `GEREKCELI` listesine nedeniyle yazılır), ortak dosyalar `app.js`'ten önce. Eski sayfada birinci test kırmızı (denendi).
+
+- 💡 **Şöyle daha iyi olur:** `<head>`'e yeni betik eklenirken `defer` yazılır. Engelleyen betik ancak ilk boyamadan önce çalışması gerekiyorsa eklenir ve nedeni yanına yazılır.
+
 ## 10. Mülakat soruları
 
 **S: Neden puanı sistem otomatik değiştirmiyor? Veri zaten var.**
@@ -441,6 +458,7 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2027-01-01 | Yayınlanmadı | Telefonda açılış: `ortak-arayuz.js` ve `ortak-zaman.js` `defer`; CSP meta satırı önden tarayıcıyı kapattığı için sırayla iniyorlardı. Yerel ölçüm LCP ~3520 → ~2290 ms (bkz. 9h). `tests/acilis.test.js` |
 | 2026-12-26 | 0.8.2 | Kip açıkça yazılır: `DEMO_MODE` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 9g). |
 | 2026-12-24 | 0.8.0 | Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (157 → 44 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | 0.8.0 | KAL-07: risk kaydı düzeltme ve "artık geçerli değil"; KAL-06: bildirim sayfası bağlantı yokken açılır (`web/sw.js`); KAL-09: üst çubukta "Rol:" kırılmaz (bkz. 9f). |
