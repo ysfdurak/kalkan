@@ -442,6 +442,12 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
 
     // --- Oturum gerektirenler (rol denetimi serviste) -------------------------
     if (!oturum) return json(res, 401, { hata: 'Giriş yapmalısınız.', kod: 'giris' });
+    // Sayfa başka hesapla açıldıysa (öteki sekmede çıkılıp yeniden girildi) işlem şimdiki kişinin adına yazılmaz. Başlığı
+    // göndermeyen istemci (önbellekteki eski sayfa, CSV bağlantısı) eskisi gibi çalışır. Demoda hesap yok, rol seçilir: denetlenmez.
+    const sayfaninHesabi = req.headers['x-hesap'];
+    if (!config.demo && sayfaninHesabi && coz(sayfaninHesabi) !== (oturum.eposta ?? oturum.kisi)) {
+      return json(res, 409, { hata: `Bu sekme başka bir hesapla açıldı; tarayıcıda şu an ${oturum.ad} oturumu var. Kaydedilmedi: yazdığını kopyalayıp sayfayı yenile.`, kod: 'hesap_degisti' });
+    }
     // Kilitli hesaplar (ek karar 19 Aralık 2026): İSG uzmanı (Ayarlar yetkisi) yanlış parola kilidini görür ve açar; açma
     // denetim kaydına yazılır. Operasyon yöneticisi ve müdür açamaz (hesap yönetimi uzmanda); kimse kendi kilidini açamaz.
     if (path === '/api/kilitler' || path === '/api/kilitler/ac') {
@@ -511,7 +517,7 @@ export function createApp({ config, log = () => {}, simdi = Date.now, fetchFn = 
     if ((m = /^\/api\/riskler\/(R-\d{2,9})\/gecerlilik$/.exec(path))) return json(res, 200, servis.riskGecerlilik(oturum, m[1], g));
     if (path === '/api/dof') {
       const r = servis.dofAc(oturum, g);
-      kanca.gonder('dof_acildi', { id: r.id, risk: String(g.risk), onlemTuru: g.onlemTuru ?? null, sorumlu: g.sorumlu ?? null, termin: g.termin ?? null });
+      if (!r.tekrar) kanca.gonder('dof_acildi', { id: r.id, risk: String(g.risk), onlemTuru: g.onlemTuru ?? null, sorumlu: g.sorumlu ?? null, termin: g.termin ?? null });
       return json(res, 201, r);
     }
     if ((m = /^\/api\/dof\/(D-\d{3,9})\/durum$/.exec(path))) return json(res, 200, servis.dofDurum(oturum, m[1], g));

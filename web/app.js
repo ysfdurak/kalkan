@@ -86,9 +86,13 @@ class ApiHatasi extends Error {
 // işaretlenir: bağlantısız kuyruk ve ekranlar onu ağ hatası olarak tanımaya devam eder.
 // (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
 const BAGLANTI_OKU = 'Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.';
-const BAGLANTI_YAZ = 'Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.';
-function baglantiHatasi(kayit, sebep) {
-  const m = kayit ? BAGLANTI_YAZ : BAGLANTI_OKU;
+// Yazma isteği sunucuya ulaşıp yalnız yanıtı kaybolmuş olabilir: "kaydedilmedi" demek yanlış, ikinci kayıt açtırıyordu (1 Ocak 2027).
+const BAGLANTI_YAZ = 'Bağlantı koptu, kaydedilip edilmediği bilinmiyor. Yazdıkların silinmedi; bağlantı gelince tekrar dene.';
+// 200 durumuyla HTML: araya giren ağ girişi ya da vekil sayfası. Sunucuya hiç ulaşılmadı; "kaydedildi" denmez.
+const YANIT_OKU = 'Sunucudan beklenmeyen bir yanıt geldi. Araya ağın giriş sayfası girmiş olabilir; sayfayı yenile.';
+const YANIT_YAZ = 'Sunucudan beklenmeyen bir yanıt geldi, kaydedilmemiş olabilir. Araya ağın giriş sayfası girmiş olabilir: yeni bir sekmede aç, sonra burada tekrar dene. Yazdıkların silinmedi.';
+function baglantiHatasi(kayit, sebep, yanit = false) {
+  const m = yanit ? (kayit ? YANIT_YAZ : YANIT_OKU) : kayit ? BAGLANTI_YAZ : BAGLANTI_OKU;
   const h = new ApiHatasi(m, 0, 'ag'); h.ag = true; h.cause = sebep; return h;
 }
 async function api(yol, govde, secenek = {}) {
@@ -97,9 +101,11 @@ async function api(yol, govde, secenek = {}) {
     if (govde instanceof Blob) { istek.body = govde; istek.headers['Content-Type'] = govde.type || 'application/octet-stream'; }
     else { istek.body = JSON.stringify(govde); istek.headers['Content-Type'] = 'application/json'; }
   }
+  // Sayfanın açıldığı hesap: başka sekmede hesap değiştiyse sunucu 409 döner, işlem yeni kişinin adına yazılmaz.
+  if (D.oturum && !D.demo) istek.headers['X-Hesap'] = encodeURIComponent(D.oturum.kisi);
   let r;
   try { r = await fetch(`api/${yol}`, istek); } catch (e) { throw baglantiHatasi(istek.method !== 'GET', e); }
-  const veri = await r.json().catch(() => ({}));
+  const veri = await r.json().catch((e) => { if (r.ok) throw baglantiHatasi(istek.method !== 'GET', e, true); return {}; });
   if (!r.ok) {
     if (veri.kod === 'alan_yok' && !secenek.sessiz) { D.alan = false; location.hash = '#/'; }
     throw new ApiHatasi(veri.hata || 'İstek başarısız oldu.', r.status, veri.kod, veri.ayrinti);
@@ -114,6 +120,15 @@ async function api(yol, govde, secenek = {}) {
  * taşır (ortak telefonda başkası girince onun adıyla gitmesin); anonim bildirimde telefonda da kimlik tutulmaz.
  */
 const istemciKimligi = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
+/** Form başına kimlik: aynı içerikle yeniden basmak (yanıtı kaybolan kayıt) ikinci kayıt açmaz; içerik değişirse yeni kayıttır. */
+function tekKayit() {
+  let son = null, kimlik = null;
+  return (govde) => {
+    const icerik = JSON.stringify(govde);
+    if (icerik !== son) { son = icerik; kimlik = istemciKimligi(); }
+    return { ...govde, istemciId: kimlik };
+  };
+}
 const agHatasi = (e) => e instanceof TypeError || e?.ag === true;
 function kuyrukIslem(mod, fn) {
   return new Promise((ok, red) => {
@@ -909,11 +924,16 @@ function puanFormu(r) {
   // Kontrol hiyerarşisi uyarısı kayıttan önce okunur (gerekçe sonra değiştirilemez); ikinci basış onaydır.
   const KAYDET = 'Puanı değiştir';
   let uyariOkundu = false;
+  // Ekrandaki eski puan istekle gider: başka sekmede ya da başka uzmanca değiştiyse sunucu durur (409). Form açık kalır ve
+  // "puan düşüyor" denetimi artık güncel puana bakar.
+  const gorulen = () => ({ o: r.o, f: r.f, s: r.s });
+  const puanDegisti = (e) => { if (e.kod !== 'puan_degisti' || !e.ayrinti) return; Object.assign(r, e.ayrinti); uyariSifirla(); kontrol(); };
   const kaydet = el('button', { class: 'dugme', type: 'button', onclick: () => islem(kaydet, hata, async () => {
     const onlem = !dofSec.value && onlemMetin.value.trim()
       ? { aciklama: onlemMetin.value, tur: onlemTur.value, sorumlu: onlemSorumlu.value, uygulama: onlemTarih.value, fotolar: await onlemFoto.al() } : undefined;
-    const s = await api(`riskler/${r.id}/puan`, { ...p.deger(), gerekce: gerekce.value, dof: dofSec.value || undefined, onlem, uyariOkundu, ekip: ekip.deger() }).catch((e) => {
+    const s = await api(`riskler/${r.id}/puan`, { ...p.deger(), gerekce: gerekce.value, dof: dofSec.value || undefined, onlem, uyariOkundu, gorulen: gorulen(), ekip: ekip.deger() }).catch((e) => {
       if (e.kod === 'uyari') { uyariOkundu = true; kaydet.textContent = 'Uyarıyı okudum, yine de değiştir'; }
+      puanDegisti(e);
       throw e;
     });
     toast(`${r.id}: ${sayi(s.eskiR)} → ${sayi(s.yeniR)} (${s.sinif})${s.onlem ? ` · ${s.onlem}` : ''}`);
@@ -922,7 +942,7 @@ function puanFormu(r) {
   const uyariSifirla = () => { uyariOkundu = false; kaydet.textContent = KAYDET; };
   for (const x of [p.so, p.sf, p.ss, dofSec, onlemTur]) x.addEventListener('change', uyariSifirla);
   const gozden = el('button', { class: 'dugme ikincil', type: 'button', onclick: () => islem(gozden, hata, async () => {
-    await api(`riskler/${r.id}/gozden`, { gerekce: gerekce.value, ekip: ekip.deger() }); toast(`${r.id} gözden geçirildi.`); yonlendir();
+    await api(`riskler/${r.id}/gozden`, { gerekce: gerekce.value, gorulen: gorulen(), ekip: ekip.deger() }).catch((e) => { puanDegisti(e); throw e; }); toast(`${r.id} gözden geçirildi.`); yonlendir();
   }) }, 'Gözden geçirdim, değişiklik yok');
   return bolum('Puanı güncelle', 'Gerekçe iki düğme için de zorunlu: denetimde "neden?" sorusunun cevabı.', p.dugum, dususKutu, el('label', {}, 'Gerekçe', gerekce), ekip.dugum, el('div', { class: 'dugmeler' }, kaydet, gozden), hata);
 }
@@ -953,9 +973,9 @@ function dofAcFormu(r) {
   termin.addEventListener('input', terminKontrol);
   const terminGerekce = el('textarea', { maxlength: 400, placeholder: 'Ör. Rampa 3 vardiya boyunca kapatıldı; bariyer tedarik süresi 3 hafta, o zamana kadar yaya geçişi yok.' });
   const gerekceKutu = el('label', { class: 'gizli' }, 'Uzun termin gerekçesi (durdurma ya da geçici önlem)', terminGerekce);
-  const hata = hataKutusu();
+  const hata = hataKutusu(), tek = tekKayit();
   const d = el('button', { class: 'dugme', type: 'button', onclick: () => islem(d, hata, async () => {
-    const s = await api('dof', { risk: r.id, aciklama: aciklama.value, onlemTuru: tur.value, sorumlu: sorumlu.value, termin: termin.value, terminGerekce: terminGerekce.value || undefined }).catch((e) => {
+    const s = await api('dof', tek({ risk: r.id, aciklama: aciklama.value, onlemTuru: tur.value, sorumlu: sorumlu.value, termin: termin.value, terminGerekce: terminGerekce.value || undefined })).catch((e) => {
       if (e.kod === 'uyari') { gerekceKutu.classList.remove('gizli'); terminGerekce.focus(); }
       throw e;
     });
@@ -1147,12 +1167,12 @@ function kontrolFormu(kontroller) {
   const raporNo = el('input', { type: 'text', maxlength: 40, placeholder: 'Ör. KE-2026-118 (raf, forklift ve elektrikte zorunlu)' });
   const not = el('input', { type: 'text', maxlength: 300, placeholder: 'Bulgu ya da onarım (uygunsuz, kısmen ya da son kontrolü uygunsuz ekipmanda zorunlu)' });
   const foto = fotoSecici({ etiket: 'Rapor fotoğrafı (isteğe bağlı)', enCok: 1 });
-  const hata = hataKutusu();
+  const hata = hataKutusu(), tek = tekKayit();
   const d = el('button', { class: 'dugme', type: 'button', onclick: () => islem(d, hata, async () => {
     if (!varlik.value) throw new Error('Kontrol edilen ekipmanı seç.');
     if (!tarihG.value) throw new Error('Kontrol tarihini seç.');
     if (!sonuc.value) throw new Error('Kontrolün sonucunu seç.');
-    const r = await api('kontroller', { varlik: varlik.value, tarih: tarihG.value, sonuc: sonuc.value, yapan: yapan.value, raporNo: raporNo.value, not: not.value, fotolar: await foto.al() });
+    const r = await api('kontroller', tek({ varlik: varlik.value, tarih: tarihG.value, sonuc: sonuc.value, yapan: yapan.value, raporNo: raporNo.value, not: not.value, fotolar: await foto.al() }));
     toast(`Kontrol kaydedildi: ${D.katalog.kontrolDurumlari[r.durum.durum]}.`); yonlendir();
   }) }, 'Kaydet');
   return el('details', { class: 'kart' }, el('summary', {}, 'Kontrol kaydı gir'), el('div', { class: 'izgara' }, el('label', {}, 'Ekipman', varlik), el('label', {}, 'Tarih', tarihG), el('label', {}, 'Sonuç', sonuc)),
@@ -1526,7 +1546,7 @@ async function rolSec(rol) {
 async function soyleyerek(is) {
   document.getElementById('ust-hata')?.remove();
   try { await is(); return true; } catch (err) {
-    const p = el('p', { class: 'form-hata', role: 'alert', id: 'ust-hata' }, err.ag ? 'Bağlantı yok, işlem yapılmadı. Bağlantı gelince tekrar dene.' : err.message);
+    const p = el('p', { class: 'form-hata', role: 'alert', id: 'ust-hata' }, err.message);
     document.querySelector('main').prepend(p);
     p.scrollIntoView({ block: 'nearest' });
     return false;
@@ -1568,6 +1588,18 @@ async function oturumYenile() {
   if ((D.alan || !D.demo) && !D.katalog) { try { D.katalog = await api('katalog', undefined, { sessiz: true }); } catch { /* alan yoksa sonra */ } }
   ustBar();
   kuyruguGonder();   // giriş yapılınca ya da rol değişince bekleyenler gider
+}
+
+/** Başka sekmede çıkış yapılıp başka hesapla girildiyse söylenir; yarım form silinmesin diye sayfa kendiliğinden yenilenmez. */
+async function hesapDenetle() {
+  const acilan = D.oturum;
+  if (D.demo || !acilan || document.hidden) return;   // demoda hesap yok, rol seçilir
+  const o = await api('oturum', undefined, { sessiz: true }).catch(() => null);
+  if (!o || D.oturum !== acilan || o.oturum?.kisi === acilan.kisi) return;
+  document.getElementById('hesap-degisti')?.remove();
+  $('icerik').prepend(el('p', { class: 'form-hata', role: 'alert', id: 'hesap-degisti' },
+    o.oturum ? `Bu sekme ${acilan.ad} hesabıyla açıldı; tarayıcıda şu an ${o.oturum.ad} oturumu var. Buradan kayıt yapılmaz. ` : `${acilan.ad} oturumu başka sekmede kapatıldı. `,
+    el('button', { type: 'button', class: 'dugme kucuk ikincil', onclick: () => location.reload() }, 'Sekmeyi yenile')));
 }
 
 function ustBar() {
@@ -1618,6 +1650,13 @@ async function yonlendir() {
     await sayfa(yeni, param, q);
   } catch (e) {
     if (benim !== sira) return;
+    // Başka sekmede hesap değişti ya da oturum kapandı: ekran zaten yeniden çiziliyor, üst çubuk ve menü de şimdiki kişiye döner.
+    if (D.oturum && (e.kod === 'hesap_degisti' || e.kod === 'giris')) {
+      const eski = D.oturum.kisi;
+      await oturumYenile().catch(() => {});
+      if (benim !== sira) return;
+      if (D.oturum?.kisi !== eski) { if (D.oturum) toast(`Oturum değişti: şu an ${D.oturum.ad}.`); return yonlendir(); }
+    }
     yeni.replaceChildren(el('div', { class: 'kart' }, el('h1', {}, e.durum === 403 ? 'Bu sayfa bu rol için değil' : e.durum === 404 ? 'Bulunamadı' : 'Bir sorun oldu'), el('p', {}, e.message),
       el('a', { class: 'dugme', href: D.oturum ? ROL_ANASAYFA[D.oturum.rol] : '#/' }, 'Başlangıca dön')));
   }
@@ -1636,6 +1675,7 @@ async function yonlendir() {
 // "İçeriğe geç" adresi değiştirmez: değiştirseydi yönlendirme ekranı yeniden çizer, yarım form giderdi (31 Aralık 2026).
 document.querySelector('.atla')?.addEventListener('click', (e) => { e.preventDefault(); $('icerik').focus(); });
 window.addEventListener('hashchange', yonlendir);
+document.addEventListener('visibilitychange', hesapDenetle);
 window.addEventListener('online', () => {
   // Çevrimdışı açılmış ekranda form yarım olabilir: yeniden çizilmez, yalnız üst çubuk ve kuyruk yenilenir
   if (D.cevrimdisi) oturumYenile().catch(() => {}); else kuyruguGonder();

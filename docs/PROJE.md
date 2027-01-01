@@ -279,7 +279,7 @@ Ortak gece yük testine eklenen ajan (`ysfdurak.com/sablonlar/kurum-paketi/yuk/a
 
 **Bağlantı kopunca ham "Failed to fetch" (orta).** `fetch` yalnız ağ düzeyinde düşer ve tarayıcının İngilizce iletisini taşır
 (Chrome "Failed to fetch", Safari "Load failed"); kod bunu `e.message` ile olduğu gibi gösteriyordu. *Çözüm:* `api()` ağ hatasını yakalar,
-okuma için "Sunucuya ulaşılamıyor…", kayıt için "Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi." iletisiyle düşer.
+okuma için "Sunucuya ulaşılamıyor…", kayıt için "Bağlantı koptu, kaydedilip edilmediği bilinmiyor…" iletisiyle düşer (1 Ocak 2027'ye kadar "kaydedilmedi" diyordu; oysa sunucu yazmış, yalnız yanıt kaybolmuş olabilir). 200 durumuyla JSON olmayan yanıt da (ağın giriş sayfası) ağ hatası sayılır.
 Bağlantısız bildirim kuyruğu (IndexedDB) ağ hatasını `agHatasi` ile tanır; yeni hata `ag=true`, `durum=0` taşır ve `agHatasi` bunu da kabul eder. Bağlantı yokken ramak kala bildirimi yine telefonda saklanıyor (yerelde denendi: kuyrukta 1 kayıt, "Bağlantı yok: bildirimin telefonda saklandı").
 
 > **Öğretici not:** Bağlantısız kuyruğu olan bir uygulamada hata iletisini değiştirirken hatanın *türünü* koru. Kuyruk "bu ağ hatası mı?" diye
@@ -459,6 +459,9 @@ korunmayı kişisel korunmadan önce ister.
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
 | 2027-01-01 | Yayınlanmadı | Telefonda açılış: `ortak-arayuz.js` ve `ortak-zaman.js` `defer`; CSP meta satırı önden tarayıcıyı kapattığı için sırayla iniyorlardı. Yerel ölçüm LCP ~3520 → ~2290 ms (bkz. 9h). `tests/acilis.test.js` |
+| 2027-01-01 | Yayınlanmadı | Puan değiştirirken risk başka sekmede ya da başka uzmanca değiştiyse Kalkan durur ve güncel puanı söyler; yazılan gerekçe formda kalır. |
+| 2027-01-01 | Yayınlanmadı | Bağlantı kopup yanıt gelmediyse "kaydedilmedi" denmez; aynı faaliyeti ya da kontrolü yeniden göndermek ikinci kayıt açmaz (`istemciId`, bildirimdekiyle aynı). Araya ağın giriş sayfası girince "kaydedildi" görünmez, bekleyen bildirim telefondan silinmez. |
+| 2027-01-01 | Yayınlanmadı | Başka sekmede hesap değiştiyse eski sekmeden yapılan işlem yeni kişinin adına yazılmaz (`X-Hesap` başlığı, 409); ekran değişince üst çubuk şimdiki kişiyi gösterir. |
 | 2026-12-26 | 0.8.2 | Kip açıkça yazılır: `DEMO_MODE` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 9g). |
 | 2026-12-24 | 0.8.0 | Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (157 → 44 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | 0.8.0 | KAL-07: risk kaydı düzeltme ve "artık geçerli değil"; KAL-06: bildirim sayfası bağlantı yokken açılır (`web/sw.js`); KAL-09: üst çubukta "Rol:" kırılmaz (bkz. 9f). |

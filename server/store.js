@@ -193,6 +193,11 @@ function semaKur(db, gecici) {
   if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'rapor_no')) db.exec('ALTER TABLE kontrol ADD COLUMN rapor_no TEXT');
   // 24 Aralık 2026 (KAL-05): yanlış girilen kontrol silinmez, bu sütunla hesaptan çıkar (servis.gecerliKontrol).
   if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'iptal')) db.exec('ALTER TABLE kontrol ADD COLUMN iptal INTEGER');
+  // 1 Ocak 2027: yanıtı kaybolan DÖF, risk ve kontrol kaydı yeniden gönderilince ikinci kez yazılmasın (bildirimdeki istemci kimliği).
+  for (const tablo of ['risk', 'dof', 'kontrol']) {
+    if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some((c) => c.name === 'istemci_id')) db.exec(`ALTER TABLE ${tablo} ADD COLUMN istemci_id TEXT`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${tablo}_istemci ON ${tablo} (istemci_id) WHERE istemci_id IS NOT NULL`);
+  }
   if (!gecici) eskiIzler(db);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bildirim_istemci ON bildirim (istemci_id) WHERE istemci_id IS NOT NULL');
   if (gecici) {
