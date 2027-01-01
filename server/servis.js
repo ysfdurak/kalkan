@@ -73,6 +73,19 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
   const yetki = (oturum, y) => {
     if (!oturum || !ROLLER[oturum.rol]?.yetki.includes(y)) throw new KuralHatasi('Bu işlem için yetkiniz yok.', { durum: 403, kod: 'yetki' });
   };
+  /** Yanıtı kaybolan kayıt yeniden gönderilince ikinci kez yazılmaz: aynı istemciId ile yazılmış kaydın numarası (yoksa null). */
+  const istemciKimligi = (g) => {
+    if (g.istemciId == null) return null;
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(String(g.istemciId))) throw new KuralHatasi('İstemci kimliği geçersiz.');
+    return String(g.istemciId);
+  };
+  /** Ekrandaki puan (g.gorulen) kayıttakinden farklıysa durur: bayat ekrandan "düşürülen" puan aslında yükseliyordu. Göndermeyen eski istemci geçer. */
+  const puanGuncelMi = (r, gorulen) => {
+    if (!gorulen || typeof gorulen !== 'object' || ['o', 'f', 's'].every((a) => Number(gorulen[a]) === r[a])) return;
+    const R = puan(r.o, r.f, r.s), yaz = (x) => String(x).replace('.', ',');
+    throw new KuralHatasi(`Bu riskin puanı sen ekranı açtıktan sonra değişti. Şimdiki puan: O ${yaz(r.o)} × F ${yaz(r.f)} × Ş ${yaz(r.s)} = ${yaz(R)}. Kaydedilmedi; yazdıkların duruyor. Buna göre yeniden bak ve tekrar kaydet.`,
+      { durum: 409, kod: 'puan_degisti', ayrinti: { o: r.o, f: r.f, s: r.s, R } });
+  };
   /** Oturumdaki kişi bu kodla anılan kişi mi? Kurumda kişi kodu (personel kodu) ya da e-posta olabilir. */
   const benMi = (oturum, kod) => !!kod && (kod === oturum?.kisi || (!!oturum?.eposta && kod === oturum.eposta));
   /**
@@ -921,6 +934,9 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
     riskEkle(oturum, g, { islemIcinde = false } = {}) {
       yetki(oturum, 'puanla');
       const an = simdi();
+      const istemciId = islemIcinde ? null : istemciKimligi(g);
+      const onceki = istemciId && store.get('SELECT id, o, f, s FROM risk WHERE istemci_id = ?', istemciId);
+      if (onceki) return { id: onceki.id, R: puan(onceki.o, onceki.f, onceki.s), tekrar: true };
       const bolge = bolgeAl(g.bolge);
       if (!bolge) throw new KuralHatasi('Bölge seçin.');
       const tehlike = metin(g.tehlike, 'Tehlike', { min: 5, max: 200 });
@@ -934,8 +950,8 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
       }
       const yaz = () => {
         const id = store.sonrakiId('risk', 'R-', 2);
-        store.run('INSERT INTO risk (id, bolge, tehlike, risk, onlem, o, f, s, kontrol, olusturma) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          id, bolge.kod, tehlike, riskMetni, onlem, o, f, s, JSON.stringify(kontrol), an);
+        store.run('INSERT INTO risk (id, bolge, tehlike, risk, onlem, o, f, s, kontrol, olusturma, istemci_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          id, bolge.kod, tehlike, riskMetni, onlem, o, f, s, JSON.stringify(kontrol), an, istemciId);
         store.run(`INSERT INTO puan_gecmisi (risk, tarih, tur, yeni_o, yeni_f, yeni_s, gerekce, onaylayan, ekip) VALUES (?, ?, 'ilk', ?, ?, ?, ?, ?, ?)`,
           id, an, o, f, s, metin(g.gerekce || 'Bildirimden yeni tehlike olarak eklendi.', 'Gerekçe', { max: 400 }), oturum.kisi, ekip.length ? JSON.stringify(ekip) : null);
         store.denetim(oturum.kisi, 'risk_eklendi', id, { R: puan(o, f, s) }, an);
@@ -953,6 +969,7 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
       yetki(oturum, 'puanla');
       const an = simdi();
       const r = etkinRisk(id);
+      puanGuncelMi(r, g.gorulen);
       const dof = g.dof ? dayanak(dofOku(store.get('SELECT * FROM dof WHERE id = ? AND risk = ?', String(g.dof), id))) : null;
       if (g.dof && !dof) throw new KuralHatasi('Seçilen DÖF bu riske ait değil.');
       if (g.yeniOnlem && !g.onlem) throw new KuralHatasi('Yalnız metinle önlem yazmak puan düşüşü için yeterli değil: önlemi sorumlu, uygulama tarihi ve fotoğrafla kaydedin.', { kod: 'kanitsiz_dusus' });
@@ -1004,6 +1021,7 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
       yetki(oturum, 'puanla');
       const an = simdi();
       const r = etkinRisk(id);
+      puanGuncelMi(r, g.gorulen);
       const gerekce = metin(g.gerekce, 'Gerekçe', { min: 10, max: 400 });
       const ekip = ekipDogrula(g.ekip);
       store.islem(() => {
@@ -1146,6 +1164,9 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
     dofAc(oturum, g) {
       yetki(oturum, 'dof_ac');
       const an = simdi();
+      const istemciId = istemciKimligi(g);
+      const onceki = istemciId && store.get('SELECT id FROM dof WHERE istemci_id = ?', istemciId);
+      if (onceki) return { id: onceki.id, uyarilar: [], tekrar: true };
       const r = etkinRisk(String(g.risk));
       const aciklama = metin(g.aciklama, 'Faaliyet', { min: 10, max: 400 });
       const tur = onlemTuru(g.onlemTuru);
@@ -1166,7 +1187,7 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
       const bildirim = g.bildirim ? store.get('SELECT id FROM bildirim WHERE id = ? AND risk = ?', String(g.bildirim), r.id)?.id ?? null : null;
       return store.islem(() => {
         const id = store.sonrakiId('dof', 'D-', 3);
-        store.run(`INSERT INTO dof (id, risk, aciklama, onlem_turu, sorumlu, termin, durum, olusturma, bildirim) VALUES (?, ?, ?, ?, ?, ?, 'acik', ?, ?)`, id, r.id, aciklama, tur, sorumlu.kod, termin, an, bildirim);
+        store.run(`INSERT INTO dof (id, risk, aciklama, onlem_turu, sorumlu, termin, durum, olusturma, bildirim, istemci_id) VALUES (?, ?, ?, ?, ?, ?, 'acik', ?, ?, ?)`, id, r.id, aciklama, tur, sorumlu.kod, termin, an, bildirim, istemciId);
         store.run('INSERT INTO dof_olay (dof, tarih, kim, eski, yeni, not_metni) VALUES (?, ?, ?, NULL, ?, ?)', id, an, oturum.kisi, 'acik', uyari ? `DÖF açıldı. Uzun termin gerekçesi: ${terminGerekce}` : 'DÖF açıldı.');
         store.denetim(oturum.kisi, 'dof_acildi', id, { risk: r.id, sorumlu: sorumlu.kod, onlemTuru: tur, terminGerekce: uyari ? terminGerekce : undefined, uyarilar: uyarilar.length ? uyarilar : undefined }, an);
         return { id, uyarilar };
@@ -1266,6 +1287,9 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
     kontrolEkle(oturum, g, { duzeltme = false } = {}) {
       if (!duzeltme) yetki(oturum, 'kontrol_gir');   // düzeltmede yetki ve işlem kontrolDuzelt'tedir
       const an = simdi();
+      const istemciId = duzeltme ? null : istemciKimligi(g);
+      const tekrar = istemciId && store.get('SELECT id, varlik FROM kontrol WHERE istemci_id = ?', istemciId);
+      if (tekrar) return { id: tekrar.id, durum: varlikDurumu(varlikAl(tekrar.varlik), an).durum, tekrar: true };
       const v = varlikAl(g.varlik);
       if (!v) throw new KuralHatasi('Kontrol edilen varlığı seçin.');
       if (kullanimDisi()[v.kod]) throw new KuralHatasi(`${v.ad} kullanım dışı. Yeniden kullanılacaksa önce İSG uzmanı kullanıma alsın.`, { durum: 409 });
@@ -1293,8 +1317,8 @@ export function servisOlustur({ store: depo, simdi = Date.now, demo = true, foto
       }
       return (duzeltme ? (fn) => fn() : store.islem)(() => {
         const id = store.sonrakiId('kontrol', 'K-', 4);
-        store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, rapor_no, kaydeden, kayit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-          id, v.kod, v.tur, tarih, g.sonuc, not, yapan, raporNo, oturum.kisi, an);
+        store.run('INSERT INTO kontrol (id, varlik, tur, tarih, sonuc, not_metni, yapan, rapor_no, kaydeden, kayit, istemci_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          id, v.kod, v.tur, tarih, g.sonuc, not, yapan, raporNo, oturum.kisi, an, istemciId);
         fotoEkle(g.fotolar, 'kontrol', id, 'rapor', oturum.kisi, an);
         store.denetim(oturum.kisi, 'kontrol_eklendi', id, { varlik: v.kod, sonuc: g.sonuc, raporNo: raporNo ?? undefined, not: not ?? undefined }, an);
         return { id, durum: varlikDurumu(v, an).durum };

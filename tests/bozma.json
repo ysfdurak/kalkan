@@ -1,7 +1,7 @@
 {
  "_aciklama": "Bozma testi (ysfdurak.com/araclar/bozma): her satır bir iş kuralı; kural bozulunca testler kırmızı olmalı.",
  "komut": "npm test",
- "hizli": "node --disable-warning=ExperimentalWarning --test tests/kural-sinirlari.test.js tests/kurallar.test.js tests/yontem.test.js",
+ "hizli": "node --disable-warning=ExperimentalWarning --test tests/kural-sinirlari.test.js tests/kurallar.test.js tests/yontem.test.js tests/kayit-guvencesi.test.js",
  "rastgele": {
   "kaynak": [
    "src/cekirdek/kurallar.js",
@@ -281,6 +281,27 @@
    "eski": "FROM kontrol WHERE iptal IS NULL`), (k)",
    "yeni": "FROM kontrol WHERE 1`), (k)",
    "kural": "Düzeltilen (iptal) kontrol hesaba girmez: ekipman listesi"
+  },
+  {
+   "id": "bayat-puan",
+   "dosya": "server/servis.js",
+   "eski": "Number(gorulen[a]) === r[a])) return;",
+   "yeni": "Number(gorulen[a]) >= r[a])) return;",
+   "kural": "Bayat ekrandan puan değişmez; güncel puan söylenir"
+  },
+  {
+   "id": "tek-dof",
+   "dosya": "server/servis.js",
+   "eski": "store.get('SELECT id FROM dof WHERE istemci_id = ?', istemciId)",
+   "yeni": "store.get('SELECT id FROM dof WHERE istemci_id = ? AND 0', istemciId)",
+   "kural": "Yanıtı kaybolan DÖF yeniden gönderilince ikinci kez açılmaz"
+  },
+  {
+   "id": "eski-hesap",
+   "dosya": "server/app.js",
+   "eski": "coz(sayfaninHesabi) !== (oturum.eposta ?? oturum.kisi)",
+   "yeni": "coz(sayfaninHesabi) === ''",
+   "kural": "Başka hesapla açılmış sekmeden şimdiki kişinin adına yazılmaz"
   }
  ]
 }
