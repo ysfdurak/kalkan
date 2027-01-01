@@ -309,6 +309,13 @@
    "eski": "Math.max(satirlar.length, no - 1 || 0)",
    "yeni": "satirlar.length",
    "kural": "Excel'de arada boş satır varken hata gerçek satır numarasıyla söylenir"
+  },
+  {
+   "id": "ayni-ad-hesap",
+   "dosya": "tools/kullanici.js",
+   "eski": "if (ayniAd.length) {",
+   "yeni": "if (false) {",
+   "kural": "Hesap silinince aynı adla açık kalan hesap söylenir"
   }
  ]
 }

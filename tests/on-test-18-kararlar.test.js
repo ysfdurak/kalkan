@@ -178,6 +178,19 @@ test('K3b kurum: adını yazdıran bildirimin birleşen anonim bildirime adı s�
   assert.equal(liste.bildiren, 'Anonim');
 });
 
+test('hesap silinince aynı adlı açık hesap söylenir, kendiliğinden silinmez; aynı adlı yoksa söylenmez', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kalkan-ad-'));
+  const arac = (...a) => { const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'tools/kullanici.js', ...a], { env: { ...process.env, DATA_DIR: dir, KALKAN_PAROLA: 'cok-gizli-parola-1' }, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  try {
+    for (const [e, ad, rol] of [['isil@firma.test', 'Işıl Koç', 'amir'], ['isil.koc@firma.test', 'IŞIL  KOÇ', 'uzman'], ['isil2@firma.test', 'Işil Kaç', 'uzman']]) arac('ekle', e, ad, rol);
+    const ilk = arac('sil', 'isil@firma.test');
+    assert.match(ilk, /Silindi[\s\S]*aynı adla 1 hesap daha açık[\s\S]*isil\.koc@firma\.test/);
+    assert.ok(!ilk.includes('isil2@firma.test'), 'başka ad listelenmez');
+    assert.match(arac('liste'), /isil\.koc@firma\.test/, 'adaş olabilir: silinmez');
+    assert.ok(!arac('sil', 'isil.koc@firma.test').includes('DİKKAT'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 // --- K4 içe aktarma ---------------------------------------------------------------------------------------------------
 function xlsx(satirlar) {
   const paylasilan = [];
