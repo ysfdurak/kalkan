@@ -17,7 +17,8 @@ export { KuralHatasi };
 
 const metin = (v, ad, { min = 0, max = 600 } = {}) => {
   const s = String(v ?? '').trim();
-  if (s.length < min) throw new KuralHatasi(min > 1 ? `${ad} en az ${min} karakter olmalı.` : `${ad} boş olamaz.`);
+  // Yapıştırılan görünmez karakterler (sıfır genişlikli boşluk) uzunluğa sayılmaz
+  if (s.replace(/\p{DI}/gu, '').length < min) throw new KuralHatasi(min > 1 ? `${ad} en az ${min} karakter olmalı.` : `${ad} boş olamaz.`);
   if (s.length > max) throw new KuralHatasi(`${ad} en fazla ${max} karakter olabilir.`);
   return s;
 };

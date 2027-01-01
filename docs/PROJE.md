@@ -441,6 +441,8 @@ korunmayı kişisel korunmadan önce ister.
 
 | Tarih | Sürüm | Ne |
 | --- | --- | --- |
+| 2027-01-01 | Yayınlanmadı | Risk metni iki sekmede düzeltilince iki düzeltme de durur: yalnız değişen alan gönderilir. |
+| 2027-01-01 | Yayınlanmadı | Arada boş satır olan Excel listesinde hata, dosyadaki gerçek satır numarasıyla söylenir. Yalnız görünmez karakterden oluşan metin boş sayılır. |
 | 2027-01-01 | Yayınlanmadı | Puan değiştirirken risk başka sekmede ya da başka uzmanca değiştiyse Kalkan durur ve güncel puanı söyler; yazılan gerekçe formda kalır. |
 | 2027-01-01 | Yayınlanmadı | Bağlantı kopup yanıt gelmediyse "kaydedilmedi" denmez; aynı faaliyeti ya da kontrolü yeniden göndermek ikinci kayıt açmaz (`istemciId`, bildirimdekiyle aynı). Araya ağın giriş sayfası girince "kaydedildi" görünmez, bekleyen bildirim telefondan silinmez. |
 | 2027-01-01 | Yayınlanmadı | Başka sekmede hesap değiştiyse eski sekmeden yapılan işlem yeni kişinin adına yazılmaz (`X-Hesap` başlığı, 409); ekran değişince üst çubuk şimdiki kişiyi gösterir. |

@@ -302,6 +302,13 @@
    "eski": "coz(sayfaninHesabi) !== (oturum.eposta ?? oturum.kisi)",
    "yeni": "coz(sayfaninHesabi) === ''",
    "kural": "Başka hesapla açılmış sekmeden şimdiki kişinin adına yazılmaz"
+  },
+  {
+   "id": "xlsx-satir-no",
+   "dosya": "server/ice-aktar.js",
+   "eski": "Math.max(satirlar.length, no - 1 || 0)",
+   "yeni": "satirlar.length",
+   "kural": "Excel'de arada boş satır varken hata gerçek satır numarasıyla söylenir"
   }
  ]
 }

@@ -62,3 +62,13 @@ test('kurum: sekmede kalan eski hesap adına yazılmaz (409); başlık gönderme
   assert.equal((await s.uzman('/api/bildirim', b, baslik('ayse@firma.test'))).durum, 201, 'bildirimin kendi "yazan" denetimi var');
   assert.equal((await s.tarayici()('/api/riskler', yeniRisk, baslik('ayse@firma.test'))).veri.kod, 'giris');
 });
+
+test('risk metni: yalnız değişen alanı gönderen iki sekmenin düzeltmesi de durur; görünmez karakter metin sayılmaz', () => {
+  const { servis } = alan();
+  const id = servis.riskEkle(UZMAN, yeniRisk).id, gerekce = 'Yazım yanlışı düzeltildi';
+  servis.riskDuzelt(UZMAN, id, { tehlike: 'Yağ sızıntısı olan zemin', gerekce });
+  servis.riskDuzelt(UZMAN, id, { risk: 'Düşme, kırık ve kesik', gerekce });
+  const r = servis.riskDetay(UZMAN, id);
+  assert.deepEqual([r.tehlike, r.risk, r.bolge], ['Yağ sızıntısı olan zemin', 'Düşme, kırık ve kesik', 'TP']);
+  assert.throws(() => servis.riskDuzelt(UZMAN, id, { tehlike: '\u200b'.repeat(8), gerekce }), /en az 5 karakter/);
+});
