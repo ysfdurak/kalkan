@@ -867,7 +867,9 @@ function riskDuzeltFormu(r) {
   const hata = hataKutusu();
   const neden = () => { if (gerekce.value.trim().length < 5) throw new Error('Gerekçeyi yaz.'); return gerekce.value; };
   const kaydet = el('button', { class: 'dugme ikincil', type: 'button', onclick: () => islem(kaydet, hata, async () => {
-    await api(`riskler/${r.id}/duzelt`, { tehlike: tehlike.value, risk: risk.value, bolge: bolge.value, gerekce: neden() });
+    // Yalnız değişen alan gider: bayat sekmeden riski düzeltmek, öteki sekmede düzeltilen tehlike adını geri alıyordu (1 Ocak 2027)
+    const degisen = Object.fromEntries(Object.entries({ tehlike: tehlike.value, risk: risk.value, bolge: bolge.value }).filter(([a, v]) => v !== r[a]));
+    await api(`riskler/${r.id}/duzelt`, { ...degisen, gerekce: neden() });
     toast(`${r.id} düzeltildi.`); yonlendir();
   }) }, 'Metni ya da bölgeyi düzelt');
   const kaldir = el('button', { class: 'dugme ikincil', type: 'button', onclick: () => islem(kaldir, hata, async () => {

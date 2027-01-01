@@ -13,6 +13,7 @@ import { mkdirSync } from 'node:fs';
 import { loadConfig } from '../server/config.js';
 import { createApp } from '../server/app.js';
 import { ROLLER } from '../src/cekirdek/katalog.js';
+import { adAnahtari } from '../src/cekirdek/ortak-metin.js';
 
 const config = loadConfig({ ...process.env, DEMO_MODE: 'false', BILDIRIM_KODU: process.env.BILDIRIM_KODU || 'araccalisiyor' });
 // Elle kurulumda veri klasörü sunucu hiç başlamadan yoksa SQLite anlaşılmaz bir hatayla düşüyordu (ön test, 18 Aralık 2026).
@@ -63,7 +64,7 @@ if (komut === 'ekle') {
   for (const k of db.all('SELECT eposta, ad, rol FROM kullanici ORDER BY rol, eposta')) console.log(`${k.eposta}\t${k.ad}\t${ROLLER[k.rol]?.ad}`);
 } else if (komut === 'sil') {
   const e = String(eposta || '').trim().toLowerCase();
-  const k = db.get('SELECT eposta, kisi, rol FROM kullanici WHERE eposta = ?', e);
+  const k = db.get('SELECT eposta, ad, kisi, rol FROM kullanici WHERE eposta = ?', e);
   if (!k) console.log('Böyle bir kullanıcı yok.');
   else if (!acikDofIsi(k, 'silinemedi')) cikis = 1;
   else {
@@ -71,6 +72,13 @@ if (komut === 'ekle') {
     db.run('DELETE FROM kullanici WHERE eposta = ?', e);
     db.denetim('arac', 'kullanici_silindi', e, devret ? { devredilen: devret } : null);
     console.log('Silindi.');
+    // Kişinin başka e-postayla ikinci hesabı açık kalmasın; adaş da olabilir, bu yüzden silinmez, söylenir (1 Ocak 2027)
+    const ayniAd = db.all('SELECT eposta, ad, rol FROM kullanici ORDER BY eposta').filter((x) => adAnahtari(x.ad) === adAnahtari(k.ad));
+    if (ayniAd.length) {
+      console.log(`DİKKAT: aynı adla ${ayniAd.length} hesap daha açık:`);
+      for (const x of ayniAd) console.log(`  ${x.eposta}  ${x.ad}  ${ROLLER[x.rol]?.ad ?? x.rol}`);
+      console.log('Aynı kişiyse onu da silin: node tools/kullanici.js sil <e-posta>');
+    }
   }
 } else {
   console.log('Komutlar: ekle, liste, sil. Ayrıntı dosyanın başında.');

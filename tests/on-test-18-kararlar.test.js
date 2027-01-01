@@ -178,12 +178,25 @@ test('K3b kurum: adını yazdıran bildirimin birleşen anonim bildirime adı s�
   assert.equal(liste.bildiren, 'Anonim');
 });
 
+test('hesap silinince aynı adlı açık hesap söylenir, kendiliğinden silinmez; aynı adlı yoksa söylenmez', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kalkan-ad-'));
+  const arac = (...a) => { const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'tools/kullanici.js', ...a], { env: { ...process.env, DATA_DIR: dir, KALKAN_PAROLA: 'cok-gizli-parola-1' }, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  try {
+    for (const [e, ad, rol] of [['isil@firma.test', 'Işıl Koç', 'amir'], ['isil.koc@firma.test', 'IŞIL  KOÇ', 'uzman'], ['isil2@firma.test', 'Işil Kaç', 'uzman']]) arac('ekle', e, ad, rol);
+    const ilk = arac('sil', 'isil@firma.test');
+    assert.match(ilk, /Silindi[\s\S]*aynı adla 1 hesap daha açık[\s\S]*isil\.koc@firma\.test/);
+    assert.ok(!ilk.includes('isil2@firma.test'), 'başka ad listelenmez');
+    assert.match(arac('liste'), /isil\.koc@firma\.test/, 'adaş olabilir: silinmez');
+    assert.ok(!arac('sil', 'isil.koc@firma.test').includes('DİKKAT'));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 // --- K4 içe aktarma ---------------------------------------------------------------------------------------------------
 function xlsx(satirlar) {
   const paylasilan = [];
   const si = (v) => { const i = paylasilan.indexOf(v); return i >= 0 ? i : paylasilan.push(v) - 1; };
   const kac = (v) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const sayfa = `<?xml version="1.0"?><worksheet><sheetData>${satirlar.map((r, i) => `<row r="${i + 1}">${r.map((v, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" t="s"><v>${si(v)}</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const sayfa = `<?xml version="1.0"?><worksheet><sheetData>${satirlar.map((r, i) => !r ? '' : `<row r="${i + 1}">${r.map((v, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" t="s"><v>${si(v)}</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`;
   const ss = `<?xml version="1.0"?><sst>${paylasilan.map((v) => `<si><t>${kac(v)}</t></si>`).join('')}</sst>`;
   const dosyalar = [['xl/worksheets/sheet1.xml', sayfa, 8], ['xl/sharedStrings.xml', ss, 0]];
   const yerel = [], merkez = [];
@@ -199,6 +212,26 @@ function xlsx(satirlar) {
   son.writeUInt32LE(0x06054b50, 0); son.writeUInt16LE(dosyalar.length, 8); son.writeUInt16LE(dosyalar.length, 10); son.writeUInt32LE(md.length, 12); son.writeUInt32LE(ofset, 16);
   return Buffer.concat([...yerel, md, son]);
 }
+test('.xlsx: arada boş satır varken hata dosyadaki satır numarasıyla söylenir, kayıt aynı okunur', async (t) => {
+  const s = await kurum(t, { BOS_KATALOG: '1' });
+  const yukle = (govde) => s.uzman('/api/katalog/bolgeler', govde);
+  const B = ['Kod', 'Ad'], bos = null;   // null: satır dosyada hiç yok
+  let r = await yukle(xlsx([B, bos, bos, bos, ['DEP-A', 'Depo A'], bos, ['kötü kod', 'Hatalı']]));
+  assert.equal(r.durum, 400);
+  assert.match(r.veri.hata, /(^|\D)7\. satır: Kod "kötü kod"/);
+  assert.deepEqual(r.veri.ayrinti.map((x) => x.satir), [7]);
+  r = await yukle(xlsx([B, bos, ['DEP-A', 'Depo A'], ...Array(3000).fill(bos), ['DEP-B', 'Depo B']]));
+  assert.deepEqual([r.durum, r.veri.eklenen], [200, 2], 'boş satırlar satır sınırına sayılmaz');
+  // LibreOffice biçimlendirilmiş son satırı (1.048.576) yazar: boş satır sayılır, okuma uzamaz
+  const seyrek = [B, ['DEP-C', 'Depo C']]; seyrek[1_048_575] = [];
+  const t0 = Date.now();
+  r = await yukle(xlsx(seyrek));
+  assert.deepEqual([r.durum, r.veri.eklenen], [200, 1]);
+  assert.ok(Date.now() - t0 < 20_000);
+  // Başlığı 3. satırda olan dosya
+  r = await yukle(xlsx([bos, bos, B, ['DEP-A', 'X']]));
+  assert.match(r.veri.hata, /4\. satır/);
+});
 const win1254 = (metin) => Buffer.from([...metin].map((c) => ({ 'ş': 0xfe, 'Ş': 0xde, 'ğ': 0xf0, 'Ğ': 0xd0, 'ı': 0xfd, 'İ': 0xdd, 'ö': 0xf6, 'Ö': 0xd6, 'ü': 0xfc, 'Ü': 0xdc, 'ç': 0xe7, 'Ç': 0xc7 })[c] ?? c.charCodeAt(0)));
 
 test('K4 kurum boş katalogla açılır (demo deposunun 29 ekipmanı yok); şablon, Windows-1254 CSV ve .xlsx içe aktarılır', async (t) => {

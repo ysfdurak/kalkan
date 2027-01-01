@@ -108,7 +108,11 @@ function xlsxOku(ham) {
       const deger = t === 's' ? paylasilan[Number(v)] ?? '' : t === 'inlineStr' ? metinler(ic) : v != null ? xmlCoz(v) : '';
       satir[r ? sutunNo(r) : satir.length] = deger;
     }
-    satirlar.push(Array.from(satir, (x) => x ?? ''));
+    // Boş satırlar dosyada hiç yazılmaz: satır, kendi numarasındaki (r) yere konur, arası boş kalır. Yoksa "7. satır" hatası
+    // "3. satır" diye söyleniyordu (1 Ocak 2027). Numara yoksa ya da geriye gidiyorsa art arda dizilir.
+    const no = Number(/^<row\b[^>]*?\sr="(\d{1,7})"/.exec(m[0])?.[1]);
+    // Aradaki satırlar dizide delik kalır (LibreOffice 1.048.576. satırı da yazabilir; bir milyon boş dizi kurulmaz).
+    satirlar[Math.max(satirlar.length, no - 1 || 0)] = Array.from(satir, (x) => x ?? '');
   }
   return satirlar;
 }

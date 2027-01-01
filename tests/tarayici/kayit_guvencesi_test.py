@@ -93,6 +93,19 @@ try:
         denetle("düşüş kutusu güncel puana göre açılır", B.get_by_text("Puan düşüyor: dayanağı ne?").is_visible())
         denetle("puan değişmedi", api(B, f"riskler/{no}")["R"] == 450)
 
+        # Risk metni iki sekmede: ikisi de durur (B'nin ekranı A'nın düzeltmesinden önce açıldı)
+        risk_ac(A, no)
+        risk_ac(B, no)
+        for s, etiket, metin in ((A, "Tehlike", "Yağ sızıntısı olan zemin"), (B, "Risk", "Düşme, kırık ve kesik")):
+            f = s.locator("#risk-duzelt")
+            f.locator("summary").click()
+            f.locator(f"label:text-matches('^{etiket}$') input").fill(metin)
+            f.locator("input[placeholder^='Neden? Ör. Tehlike adı']").fill("Yazım düzeltildi")
+            with s.expect_response(lambda r: r.url.endswith("/duzelt") and r.status == 200):
+                f.get_by_role("button", name="Metni ya da bölgeyi düzelt").click()
+        r = api(A, f"riskler/{no}")
+        denetle("risk metni: iki sekmenin düzeltmesi de durur", (r["tehlike"], r["risk"]) == ("Yağ sızıntısı olan zemin", "Düşme, kırık ve kesik"), (r["tehlike"], r["risk"]))
+
         # Araya giren 200 HTML sayfası
         html = lambda r: r.fulfill(status=200, content_type="text/html", body="<html>Ağ girişi</html>") if r.request.method == "POST" else r.fallback()
         A.route("**/api/**", html)
